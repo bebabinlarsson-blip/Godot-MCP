@@ -111,7 +111,10 @@ jobs:
           use-dotnet: false
 
       # setup-godot keeps one `godot` alias, so keep 4.7 before installing 4.8.
-      - run: cp "$GODOT4" "$RUNNER_TEMP/godot47"
+      # Remove the 4.7 folder: with a cache hit the action keeps it and picks 4.7 again.
+      - run: |
+          cp "$GODOT4" "$RUNNER_TEMP/godot47"
+          rm -r "$(dirname "$(readlink -f "$GODOT4")")"
 
       - uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
         with:
