@@ -28,6 +28,7 @@ from godot_ai.middleware import (
     HintOpTypoOnManage,
     ParseStringifiedParams,
     PreserveGodotCommandErrorData,
+    ResolveLegacyToolNames,
     StripClientWrapperKwargs,
     TrackMcpSessions,
 )
@@ -35,6 +36,7 @@ from tests.conftest import create_test_server as create_server
 
 EXPECTED_ORDER: tuple[type, ...] = (
     PreserveGodotCommandErrorData,
+    ResolveLegacyToolNames,
     StripClientWrapperKwargs,
     ParseStringifiedParams,
     FoldFlatManageParams,
@@ -52,7 +54,7 @@ EXPECTED_ORDER: tuple[type, ...] = (
 def test_godot_ai_middleware_registered_in_documented_order() -> None:
     """First-added is outermost; reorder fails with the actual list named.
 
-    Filters ``mcp.middleware`` to entries whose class is one of the six
+    Filters ``mcp.middleware`` to entries whose class is one of the seven
     godot_ai middleware classes. FastMCP itself adds internal middleware
     (e.g. ``DereferenceRefsMiddleware`` — see ``fastmcp/server/server.py``
     around the ``DereferenceRefsMiddleware`` append in ``__init__``); the

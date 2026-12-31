@@ -7,7 +7,7 @@ from pathlib import Path
 
 from tests.unit._gdscript_text import get_func_block
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "plugin" / "addons" / "godot_ai"
+PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "addons" / "godot_ai"
 
 
 def _get_call_expression(source: str, function_name: str) -> str:
@@ -29,7 +29,7 @@ def _get_call_expression(source: str, function_name: str) -> str:
 def test_focus_in_uses_async_cooled_down_refresh_instead_of_blocking_sweep() -> None:
     """Focus-in should keep automatic refresh without blocking the editor thread."""
 
-    dock = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     owner = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
 
     assert "NOTIFICATION_APPLICATION_FOCUS_IN" in dock
@@ -41,14 +41,14 @@ def test_focus_in_uses_async_cooled_down_refresh_instead_of_blocking_sweep() -> 
 def test_client_status_refresh_runs_on_background_thread_and_reaps_on_main() -> None:
     """Blocking client probes should run off-thread; UI updates should be reaped on main."""
 
-    dock = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     owner = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
 
     assert "var _refresh_thread: Thread" in owner
     assert "_refresh_thread.start" in owner
     assert "ClientConfigurator.check_status" in owner
     assert "_poll_refresh()" in get_func_block(owner, "func _process(_delta: float) -> void:")
-    assert "Thread" not in get_func_block(dock, "func _process(_delta: float) -> void:")
+    assert "Thread" not in dock
     assert "func present_client_status_refresh_results(" in dock
 
 
@@ -56,7 +56,7 @@ def test_client_status_refresh_coalesces_and_manual_refresh_bypasses_cooldown() 
     """Duplicate automatic refreshes should coalesce; manual actions stay explicit."""
 
     owner = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
-    dock = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
 
     assert "if RefreshState.has_worker_alive(_refresh_state):" in owner
     assert "_refresh_pending = true" in owner
@@ -64,26 +64,16 @@ def test_client_status_refresh_coalesces_and_manual_refresh_bypasses_cooldown() 
     assert "_request_client_status_refresh(true)" in dock
 
 
-def test_clients_window_open_requests_nonblocking_refresh() -> None:
-    """Opening Clients & Tools should not schedule a deferred synchronous sweep."""
-
-    source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
-    block = get_func_block(source, "func _on_open_clients_window() -> void:")
-
-    assert "_request_client_status_refresh(" in block
-    assert "_refresh_all_client_statuses.call_deferred" not in block
-
-
 def test_initial_paint_warms_worker_call_graph_before_threading() -> None:
     """The owner warms every worker dependency before starting its thread."""
 
-    dock = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     owner = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
-    build = get_func_block(dock, "func _build_ui() -> void:")
+    ready = get_func_block(dock, "func _ready() -> void:")
     request = get_func_block(owner, "func request_status_refresh(")
     warm = get_func_block(owner, "func _warm_worker_bytecode() -> void:")
 
-    assert "_perform_initial_client_status_refresh()" in build
+    assert "_request_client_status_refresh(false)" in ready
     assert request.index("_warm_worker_bytecode()") < request.index("_refresh_thread.start")
     assert "client_status_probe_snapshot(" in request
     assert "JsonStrategy." in warm and "TomlStrategy." in warm and "CliStrategy." in warm
@@ -109,7 +99,7 @@ def test_client_status_refresh_defers_while_editor_filesystem_is_busy() -> None:
 def test_focus_refresh_is_opportunistic_while_editor_filesystem_is_busy() -> None:
     """Focus-in status refresh should never be treated as important editor work."""
 
-    dock = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     owner = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     focus = _focus_in_block(dock)
     request = get_func_block(owner, "func request_status_refresh(")
@@ -139,9 +129,7 @@ def test_deferred_manual_refresh_replays_through_async_request_path_only() -> No
 def test_worker_uses_main_thread_probe_snapshot_for_cli_paths() -> None:
     """CLI path discovery caches should not be mutated from the refresh worker."""
 
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     configurator_source = (PLUGIN_ROOT / "client_configurator.gd").read_text(encoding="utf-8")
     cli_source = (PLUGIN_ROOT / "clients" / "_cli_strategy.gd").read_text(encoding="utf-8")
     request_block = get_func_block(owner_source, "func request_status_refresh(")
@@ -160,27 +148,19 @@ def test_worker_uses_main_thread_probe_snapshot_for_cli_paths() -> None:
 def test_status_aggregates_resolve_shared_attach_launch_once() -> None:
     """Claude Desktop and Codex must not each pay cold launch discovery."""
 
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     worker_block = get_func_block(owner_source, "func _run_status_refresh(")
 
     assert worker_block.count("resolve_attach_launch(") == 1
-    call = _get_call_expression(
-        worker_block, "check_status_details_for_url_with_cli_path"
-    )
+    call = _get_call_expression(worker_block, "check_status_details_for_url_with_cli_path")
     assert "resolved_launch" in call
 
 
 def test_handler_client_status_sweep_is_deferred_to_worker() -> None:
     """WebSocket dispatch delegates to the one plugin-lifetime worker owner."""
 
-    source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(
-        encoding="utf-8"
-    )
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
+    source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(encoding="utf-8")
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     handler_block = get_func_block(source, "func check_client_status")
     worker_block = get_func_block(owner_source, "func _run_status_refresh(")
 
@@ -195,20 +175,12 @@ def test_handler_client_status_sweep_is_deferred_to_worker() -> None:
 def test_client_status_worker_has_one_owner_and_is_joined_before_script_swap() -> None:
     """Aggregate errors stay actionable and the sole owner joins its Thread."""
 
-    handler_source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(
-        encoding="utf-8"
-    )
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
-    configurator_source = (PLUGIN_ROOT / "client_configurator.gd").read_text(
-        encoding="utf-8"
-    )
+    handler_source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(encoding="utf-8")
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
+    configurator_source = (PLUGIN_ROOT / "client_configurator.gd").read_text(encoding="utf-8")
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
 
-    entry_block = get_func_block(
-        configurator_source, "static func _client_status_sweep_entry"
-    )
+    entry_block = get_func_block(configurator_source, "static func _client_status_sweep_entry")
     teardown_block = get_func_block(owner_source, "func quiesce(")
     finish_block = get_func_block(owner_source, "func _poll_refresh()")
 
@@ -312,7 +284,7 @@ def test_check_uv_version_caches_for_session() -> None:
         "through check_uv_version (e.g. future inspectors / debug helpers)."
     )
 
-    dock_source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock_source = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     install_block = get_func_block(dock_source, "func _on_install_uv() -> void:")
     assert "ClientConfigurator.invalidate_uv_detection()" in install_block, (
         "_on_install_uv must invalidate uv detection via the configurator "
@@ -363,9 +335,7 @@ def test_force_refresh_invalidates_cli_finder_cache() -> None:
         "cached entry (positive and negative)."
     )
 
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     request_block = get_func_block(
         owner_source,
         "func request_status_refresh(",
@@ -379,7 +349,7 @@ def test_force_refresh_invalidates_cli_finder_cache() -> None:
         "explicit-user-action callsite re-detects newly-installed CLIs."
     )
 
-    dock_source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock_source = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     focus_in_block = _focus_in_block(dock_source)
     assert "invalidate_cli_cache" not in focus_in_block, (
         "Focus-in must NOT flush — focus fires dozens of times per "
@@ -389,7 +359,7 @@ def test_force_refresh_invalidates_cli_finder_cache() -> None:
 
 def test_cli_finder_cache_is_mutex_guarded() -> None:
     """`CliFinder.find()` runs on action-worker threads
-    (`_run_client_action_worker` in `mcp_dock.gd`) and `invalidate()` runs on
+    (`client_job_owner.gd`) and `invalidate()` runs on
     the main thread (force-refresh path). Godot `Dictionary` is not safe for
     concurrent mutation, so `_cache` / `_searched` access must be guarded by
     a `Mutex`. The mutex must NOT be held across `_resolve()` (which forks
@@ -441,16 +411,6 @@ def test_cli_finder_cache_is_mutex_guarded() -> None:
         "thread for the duration of `bash -lc` / `which` — exactly the "
         "main-thread blocking the off-thread design exists to avoid."
     )
-
-
-def test_configure_all_uses_cached_status_not_dot_color() -> None:
-    """Configure-all must not make correctness decisions from stale UI colors."""
-
-    source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
-    block = get_func_block(source, "func _on_configure_all_clients() -> void:")
-
-    assert 'get("status", Client.Status.NOT_CONFIGURED)' in block
-    assert "dot.color" not in block
 
 
 def _focus_in_block(source: str) -> str:

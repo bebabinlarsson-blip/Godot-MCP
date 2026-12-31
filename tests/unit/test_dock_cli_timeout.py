@@ -192,12 +192,8 @@ def test_all_automatic_mutations_hold_one_global_claim_through_verification() ->
 
     owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     ordinary = get_func_block(owner_source, "func _run_action(")
-    migration = get_func_block(owner_source, "func _run_post_update_repin(")
     assert "ClientConfigurator.configure(" in ordinary
     assert "ClientConfigurator.remove(" in ordinary
-    assert "ClientConfigurator.configure(" in migration, (
-        "post-update/M6 must enter the same cross-install authority path as ordinary actions"
-    )
 
 
 def test_client_owner_persists_unproven_mutation_and_blocks_update_quiescence() -> None:
@@ -206,8 +202,6 @@ def test_client_owner_persists_unproven_mutation_and_blocks_update_quiescence() 
     finalize = get_func_block(owner_source, "func _finalize_action(")
     poll_refresh = get_func_block(owner_source, "func _poll_refresh() -> void:")
     quiesce = get_func_block(owner_source, "func quiesce(")
-    post_update = get_func_block(owner_source, "func _run_post_update_repin(")
-    begin_post_update = get_func_block(owner_source, "func begin_post_update_repin(")
     init = get_func_block(owner_source, "func _init() -> void:")
     mark = get_func_block(owner_source, "func _mark_mutation_termination_unproven(")
 
@@ -224,56 +218,37 @@ def test_client_owner_persists_unproven_mutation_and_blocks_update_quiescence() 
     assert poll_refresh.count("var data := payload as Dictionary") == 1
     assert "or MutationLock.is_locked()" in quiesce
     assert '"ok": not termination_unproven' in quiesce
-    assert "MutationLock.is_locked()" in begin_post_update
-    assert begin_post_update.index("MutationLock.is_locked()") < begin_post_update.index(
-        "_post_update_thread != null"
-    )
-    assert 'prewarm.get("termination_failed", false)' in post_update
-    assert post_update.index('prewarm.get("termination_failed", false)') < post_update.index(
-        "for probe in probes:"
-    )
 
 
 def test_dock_dispatches_configure_and_remove_to_worker_thread() -> None:
     """Issue #239: the Configure / Remove buttons must not block main."""
 
-    dock_source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock_source = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
 
     # Dock intent -> root routing -> one plugin-lifetime worker owner.
-    assert "func _dispatch_client_action(" in dock_source
     assert "client_action_requested.emit(" in dock_source
     assert "Thread.new()" not in dock_source
     assert "func request_action(" in owner_source
     assert "Thread.new()" in owner_source
     assert "func _poll_actions(" in owner_source
     assert "_client_jobs.request_action(" in plugin_source
-    # The two button handlers should NOT call McpClientConfigurator
-    # directly — that would re-introduce the main-thread block. They
-    # forward to the dispatcher.
-    on_configure = get_func_block(
-        dock_source, "func _on_configure_client(client_id: String) -> void:"
-    )
-    on_remove = get_func_block(dock_source, "func _on_remove_client(client_id: String) -> void:")
-    assert "_dispatch_client_action(" in on_configure
-    assert "_dispatch_client_action(" in on_remove
-    assert "McpClientConfigurator.configure(" not in on_configure, (
-        "Configure handler must dispatch to a worker, not call the "
-        "configurator inline (issue #239)."
-    )
-    assert "McpClientConfigurator.remove(" not in on_remove, (
-        "Remove handler must dispatch to a worker, not call the configurator inline (issue #239)."
-    )
+    # The row button must not call the configurator directly: that would bring
+    # back the main-thread block.
+    pressed = get_func_block(dock_source, "func _on_client_pressed(id: String) -> void:")
+    assert "client_action_requested.emit(" in pressed
+    assert "ClientConfigurator.configure(" not in dock_source
+    assert "ClientConfigurator.remove(" not in dock_source
 
 
 def test_mcp_mutations_share_the_owner_and_have_end_to_end_deferred_headroom() -> None:
     handler_source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(encoding="utf-8")
     owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
-    python_handler = (
-        REPO_ROOT / "src" / "godot_ai" / "handlers" / "client.py"
-    ).read_text(encoding="utf-8")
+    python_handler = (REPO_ROOT / "src" / "godot_ai" / "handlers" / "client.py").read_text(
+        encoding="utf-8"
+    )
     batch_source = (PLUGIN_ROOT / "handlers" / "batch_handler.gd").read_text(encoding="utf-8")
     request = get_func_block(handler_source, "func _request_client_action(")
     finalize = get_func_block(owner_source, "func _finalize_action(")
@@ -307,10 +282,7 @@ def test_root_owned_workers_quiesce_during_update_and_plugin_exit() -> None:
     assert "func quiesce(" in owner_source
     quiesce = get_func_block(owner_source, "func quiesce(")
     assert "_refresh_thread.wait_to_finish()" in quiesce
-    assert "_post_update_thread.wait_to_finish()" in quiesce
     assert "_action_threads.values()" in quiesce
-    install_block = get_func_block(plugin_source, "func install_downloaded_update(")
-    assert "_client_jobs.quiesce(" in install_block
     prepare = get_func_block(plugin_source, "func prepare_for_update_reload()")
     assert "_vision_routing.shutdown()" in prepare
     assert "_dispatcher.quiesce_for_script_swap()" in prepare
@@ -320,51 +292,33 @@ def test_root_owned_workers_quiesce_during_update_and_plugin_exit() -> None:
     assert prepare.index("_dispatcher.quiesce_for_script_swap()") < prepare.index(
         "_dispatcher.clear()"
     )
-    assert "var script_quiesced := prepare_for_update_reload()" in install_block
-    ## Each main-thread phase names itself in the dock and yields a frame first,
-    ## so the label repaints instead of the dock freezing on "Downloading…".
-    for label, work in (
-        ("Verifying signed update…", "ReleaseVerifier.verify_manifest("),
-        ("Staging the verified tree…", "UpdateInstaller.stage("),
-        ("Waiting for client workers…", "_client_jobs.quiesce("),
-    ):
-        phase = f'await _present_install_phase("{label}")'
-        assert phase in install_block, label
-        assert install_block.index(phase) < install_block.index(work), label
-    present = get_func_block(
-        plugin_source, "func _present_install_phase(status_text: String) -> void:"
-    )
-    assert '"install_in_flight": true' in present
-    assert "await tree.process_frame" in present
     exit_block = get_func_block(plugin_source, "func _exit_tree() -> void:")
     assert "_client_jobs.quiesce()" in exit_block
 
 
-def test_composition_and_post_update_barriers_precede_every_normal_start_effect() -> None:
+def test_composition_barriers_precede_every_normal_start_effect() -> None:
     """Endpoint probes, client work, update discovery, and server start have one release seam."""
 
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
     enter = get_func_block(plugin_source, "func _enter_tree() -> void:")
     compose = get_func_block(
         plugin_source,
-        "func _continue_enter_tree_after_update_barrier() -> void:",
+        "func _compose_and_start() -> void:",
     )
     activation = get_func_block(plugin_source, "func _activate_startup_endpoints() -> void:")
-    begin = get_func_block(plugin_source, "func _begin_startup_release() -> void:")
     release = get_func_block(plugin_source, "func _release_normal_startup() -> void:")
 
-    assert "_continue_enter_tree_after_update_barrier()" in enter
+    assert "_compose_and_start()" in enter
     assert compose.index("add_control_to_dock(") < compose.index("_activate_startup_endpoints()")
     ordered_activation = (
-        "prepare_major_upgrade_endpoints(",
         "v4_endpoint_ports_status()",
         'if not bool(override.get("ok", false)):',
         "ClientConfigurator.capture_endpoint_policy()",
         "_resolve_ws_port(",
-        '_set_endpoint_policy(resolved_policy)',
+        "_set_endpoint_policy(resolved_policy)",
         "ClientConfigurator.warm_env_snapshot(_endpoint_policy)",
         "_lifecycle.configure(_capture_lifecycle_plan())",
-        "_begin_startup_release()",
+        "_release_normal_startup()",
     )
     positions = [activation.index(step) for step in ordered_activation]
     assert positions == sorted(positions)
@@ -372,16 +326,7 @@ def test_composition_and_post_update_barriers_precede_every_normal_start_effect(
         assert effect not in compose
         assert effect not in activation
     assert "_resolve_ws_port(" not in compose
-    assert "_begin_startup_release()" not in compose
-    expected_call = """_client_jobs.begin_post_update_repin(
-        str(_post_update_outcome.get("from_version", "")),
-        str(_post_update_outcome.get("to_version", "")),
-        bool(_post_update_outcome.get(
-            "replace_owned_mismatches",
-            _post_update_outcome.get("manual_migration", false),
-        )),
-    )"""
-    assert "".join(expected_call.split()) in "".join(begin.split())
+    assert "_release_normal_startup()" not in compose
     for effect in (
         "_client_jobs.activate()",
         "_update_manager.check_for_updates.call_deferred()",
@@ -396,15 +341,10 @@ def test_pending_migration_is_a_root_authority_gate_for_every_start_path() -> No
     """M6 release state is enforced below the UI; STOP deliberately stays available."""
 
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
-    dock_source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
     snapshot = get_func_block(plugin_source, "func _lifecycle_snapshot_for_dock()")
     lifecycle_action = get_func_block(
         plugin_source,
         "func _on_dock_lifecycle_action_requested(action: int) -> void:",
-    )
-    dev_action = get_func_block(
-        plugin_source,
-        "func _on_dock_dev_server_action_requested(action: int) -> void:",
     )
     internal_start = get_func_block(plugin_source, "func _start_server() -> void:")
 
@@ -413,59 +353,42 @@ def test_pending_migration_is_a_root_authority_gate_for_every_start_path() -> No
     assert lifecycle_action.index("if not _normal_start_released:") < lifecycle_action.index(
         "match action:"
     )
-    assert "action != Dock.DevServerAction.STOP and not _normal_start_released" in dev_action
-    assert dev_action.index("not _normal_start_released") < dev_action.index("match action:")
     assert internal_start.index("if not _normal_start_released:") < internal_start.index(
         "_lifecycle.start_server()"
     )
     for signature, effect in (
         ("func restart_or_start_managed_server() -> bool:", "has_managed_server()"),
-        ("func force_restart_server() -> bool:", "_lifecycle.force_restart_server()"),
         ("func recover_incompatible_server(", "_lifecycle.request_replacement()"),
     ):
         block = get_func_block(plugin_source, signature)
         assert block.index("if not _normal_start_released:") < block.index(effect)
 
-    update_buttons = get_func_block(dock_source, "func _update_dev_section_buttons() -> void:")
-    assert 'get("normal_start_released", false)' in update_buttons
-    assert update_buttons.index("elif not normal_start_released:") < update_buttons.index(
-        'text = "Server Start Blocked"'
-    )
-
 
 def test_dock_action_dispatch_gates_on_self_update_in_progress() -> None:
-    """The same gate the refresh worker honors must protect Configure / Remove."""
+    """A worker inside a half-replaced script crashes the editor (#235)."""
 
-    dock_source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
-    block = get_func_block(dock_source, "func _dispatch_client_action(")
-    assert "_is_self_update_in_progress" in block, (
-        "Configure / Remove dispatch must short-circuit during the "
-        "install-update window — a worker mid-call into a half-overwritten "
-        "_cli_strategy.gd SIGABRTs (same root cause as the refresh-worker "
-        "gate in #235). The flag lives on McpUpdateManager; the dock's "
-        "gate consults it via `_is_self_update_in_progress()`."
-    )
+    dock_source = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
+    block = get_func_block(dock_source, "func present_client_work_snapshot(")
+    assert 'snapshot.get("accepting_work"' in block
+    assert "button.disabled = _busy_clients.has(id) or not accepting" in block
 
 
 def test_status_refresh_apply_skips_rows_with_in_flight_action() -> None:
     """A concurrent refresh result must not stomp the 'Configuring…' badge."""
 
-    dock_source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock_source = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     apply_block = get_func_block(dock_source, "func present_client_status_refresh_results(")
-    assert "var busy := _busy_client_actions()" in apply_block
-    assert "if busy.has(" in apply_block
+    assert "_busy_clients.has(id)" in apply_block
 
 
 def test_dock_keeps_only_value_edges_to_root_owned_runtime_state() -> None:
     """The replaceable view must not retain plugin, transport, or log owners."""
 
-    dock_source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
-    log_viewer_source = (PLUGIN_ROOT / "dock_panels" / "log_viewer.gd").read_text(encoding="utf-8")
+    dock_source = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
 
     for field in ("var _plugin", "var _connection", "var _log_buffer"):
         assert field not in dock_source
-    assert "var _log_buffer" not in log_viewer_source
     for method in (
         "get_server_status(",
         "recover_incompatible_server(",
@@ -475,16 +398,14 @@ def test_dock_keeps_only_value_edges_to_root_owned_runtime_state() -> None:
         "has_managed_server(",
     ):
         assert method not in dock_source
-    assert "signal status_snapshot_requested" in dock_source
     assert "func present_transport_snapshot(" in dock_source
     assert "func present_lifecycle_snapshot(" in dock_source
-    assert "func present_log_snapshot(" in dock_source
     assert "_dock.present_transport_snapshot(" in plugin_source
     assert "_dock.present_lifecycle_snapshot(" in plugin_source
 
 
 def test_dock_emits_endpoint_setting_values_and_root_owns_persistence() -> None:
-    dock_source = (PLUGIN_ROOT / "mcp_dock.gd").read_text(encoding="utf-8")
+    dock_source = (PLUGIN_ROOT / "godot_mcp_dock.gd").read_text(encoding="utf-8")
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
     configurator_source = (PLUGIN_ROOT / "client_configurator.gd").read_text(encoding="utf-8")
 
@@ -503,16 +424,3 @@ def test_dock_emits_endpoint_setting_values_and_root_owns_persistence() -> None:
     )
     assert "ClientConfigurator.apply_endpoint_settings(changes.duplicate(true))" in routed
     assert "func apply_endpoint_settings(changes: Dictionary) -> Dictionary:" in configurator_source
-
-
-def test_post_update_drift_is_deferred_to_configure_not_a_startup_barrier() -> None:
-    """#999: an entry that is not provably ours is left alone and named, never a block."""
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
-    post_update = get_func_block(owner_source, "func _run_post_update_repin(")
-    result = get_func_block(owner_source, "func _post_update_result(")
-
-    assert "automatic migration refused" not in post_update
-    assert post_update.count("deferred.append(") == 2
-    assert "entry_drift_is_version_pin_only(" in post_update
-    assert "ClientConfigurator.configure(" in post_update, "#890 write restriction stays"
-    assert '"deferred": deferred.duplicate(true)' in result

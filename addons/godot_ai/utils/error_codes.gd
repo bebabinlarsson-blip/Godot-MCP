@@ -54,6 +54,8 @@ const EVAL_GAME_NOT_READY := "EVAL_GAME_NOT_READY"
 ## still-unlabeled bucket from #487/#488 — so "your eval code never finished"
 ## stops reading as an internal fault in telemetry and agent-facing errors.
 const EVAL_HUNG := "EVAL_HUNG"
+## The command needs pixels or the GPU and the editor runs with --headless.
+const RENDERER_REQUIRED := "RENDERER_REQUIRED"
 ## #518: the eval completed but its serialized result is too large for the
 ## debugger + WebSocket pipeline. Without this the reply is dropped silently
 ## (the debugger TCP peer discards messages over ~8 MiB) and the request rides

@@ -20,24 +20,20 @@ spec.loader.exec_module(gates)
 
 def _fixture(root: Path) -> None:
     sources = {
-        "plugin/addons/godot_ai/utils/server_lifecycle.gd": (
+        "addons/godot_ai/utils/server_lifecycle.gd": (
             "var _host\nvar _episode := {}\nfunc run():\n\t_host.beta()\n\t_host.alpha = 1\n"
         ),
-        "plugin/addons/godot_ai/utils/update_manager.gd": (
-            "var _plugin\nvar _dock\nvar _unrelated\n"
-        ),
-        "plugin/addons/godot_ai/utils/client_job_owner.gd": "",
-        "plugin/addons/godot_ai/mcp_dock.gd": (
+        "addons/godot_ai/utils/update_manager.gd": ("var _plugin\nvar _dock\nvar _unrelated\n"),
+        "addons/godot_ai/utils/client_job_owner.gd": "",
+        "addons/godot_ai/godot_mcp_dock.gd": (
             "var _client_status_refresh_thread\n"
             "static var _orphaned_client_action_threads := []\nvar _unrelated\n"
             "func start():\n    var worker := Thread.new()\n"
         ),
-        "plugin/addons/godot_ai/handlers/client_handler.gd": (
+        "addons/godot_ai/handlers/client_handler.gd": (
             "var _status_workers := []\nfunc start():\n    var worker := Thread.new()\n"
         ),
-        "plugin/addons/godot_ai/connection.gd": (
-            'var result := {"recovery_action": "retry_tokenless"}\n'
-        ),
+        "addons/godot_ai/connection.gd": ('var result := {"recovery_action": "retry_tokenless"}\n'),
         "src/godot_ai/sessions/registry.py": (
             "class Session:\n    current_scene: str\n    error_watermark: dict[str, int]\n\n"
             "class PendingCommandLimitError:\n    def __init__(self):\n"
@@ -55,12 +51,6 @@ def _fixture(root: Path) -> None:
             "            return True\n"
         ),
         "src/godot_ai/protocol/envelope.py": "class HandshakeMessage:\n    pass\n",
-        "src/godot_ai/release_verify.py": (
-            'ASSET_NAME = "godot-ai-v4-plugin.zip"\n'
-            'PLUGIN_PREFIX = "addons/godot_ai/"\n'
-        ),
-        "script/v4-release": "ASSET_NAME = verifier.ASSET_NAME\n",
-        ".github/workflows/release.yml": "name: release\n",
     }
     for relative, source in sources.items():
         path = root / relative
@@ -82,10 +72,9 @@ def test_collectors_recognize_entries_and_ignore_non_session_self_fields(tmp_pat
         "lifecycle_generic_host_dependencies": 2,
         "non_owner_client_thread_spawns": 2,
         "owner_dependency_cycles": 3,
-        "production_python_gdscript_loc": 42,
+        "production_python_gdscript_loc": 40,
         "python_session_peer_membership_maps": 2,
         "update_manager_plugin_dock_references": 2,
-        "v4_release_plugin_zip_shapes": 1,
     }
     membership = measured["python_session_peer_membership_maps"]["maps"]
     assert [item["field"] for item in membership] == ["_entries", "_connections"]

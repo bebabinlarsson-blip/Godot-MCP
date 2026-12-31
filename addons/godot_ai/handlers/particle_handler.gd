@@ -135,7 +135,9 @@ func set_main(params: Dictionary) -> Dictionary:
 	var node: Node = resolved.node
 	var node_path: String = resolved.path
 
-	var properties: Dictionary = params.get("properties", {})
+	var properties: Variant = params.get("properties", {})
+	if not properties is Dictionary:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "properties must be an object, got %s" % str(properties))
 	if properties.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "properties dict is empty")
 
@@ -193,7 +195,9 @@ func set_process(params: Dictionary) -> Dictionary:
 	var node: Node = resolved.node
 	var node_path: String = resolved.path
 
-	var properties: Dictionary = params.get("properties", {})
+	var properties: Variant = params.get("properties", {})
+	if not properties is Dictionary:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "properties must be an object, got %s" % str(properties))
 	if properties.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "properties dict is empty")
 

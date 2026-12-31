@@ -23,9 +23,7 @@ async def occluder_scaffold_occluder_3d(
         "size": size or [1.0, 1.0, 1.0],
         "node_name": node_name,
     }
-    return await runtime.send_command(
-        "occluder_scaffold_occluder_3d", params, timeout=10.0
-    )
+    return await runtime.send_command("occluder_scaffold_occluder_3d", params, timeout=10.0)
 
 
 async def occluder_scaffold_occluder_2d(
@@ -43,9 +41,7 @@ async def occluder_scaffold_occluder_2d(
         "closed": closed,
         "node_name": node_name,
     }
-    return await runtime.send_command(
-        "occluder_scaffold_occluder_2d", params, timeout=10.0
-    )
+    return await runtime.send_command("occluder_scaffold_occluder_2d", params, timeout=10.0)
 
 
 async def occluder_get_occluder_info(

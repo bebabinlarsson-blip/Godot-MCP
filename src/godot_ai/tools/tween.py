@@ -15,7 +15,9 @@ Ops:
            ease_type="in_out", delay=0.0, relative=false)
         Create and run a Tween interpolating a property on a node.
 
-  * preset_animation(node_path, preset="punch_scale", duration=0.3, ...)
+  * preset_animation(node_path, preset="punch_scale", duration=0.3, punch_factor=None,
+           amplitude=None, bob_distance=None, loops=None, target_alpha=None,
+           flash_color=None, target_value=None, drop_offset=None, revolutions=None)
         Execute instant procedural animation presets:
         - punch_scale: impact scale pop and overshoot (punch_factor)
         - shake_2d: screen/node trauma shake with decay (amplitude)

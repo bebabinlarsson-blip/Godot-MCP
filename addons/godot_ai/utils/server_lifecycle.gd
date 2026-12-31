@@ -82,6 +82,8 @@ var _next_episode_id := 0
 var _plan: Dictionary = {}
 var _transport
 var _process_grant
+## Written by the launch worker; read only after that thread is joined.
+var _spawned_pid := 0
 var _replacement_authorization
 var _effect: Dictionary = {}
 
@@ -261,7 +263,7 @@ func teardown_for_editor_exit(live_snapshot: Dictionary = {}) -> void:
 	## it. Recover that exact PID+fingerprint result before deciding whether
 	## there is an owned child to stop or intentionally detach.
 	_adopt_cancelled_launch(_cancel_effect())
-	if _process_grant == null:
+	if _process_grant == null and not _spawned_process_running():
 		_detach_to_dormant("adopted server left running")
 		return
 	if bool(_plan.get("keep_alive", false)):
@@ -271,7 +273,21 @@ func teardown_for_editor_exit(live_snapshot: Dictionary = {}) -> void:
 	if active_lease_count(live) > 0:
 		_detach_to_dormant("active attach lease")
 		return
-	stop_server(true)
+	if _process_grant != null:
+		stop_server(true)
+	if _spawned_process_running():
+		OS.execute("taskkill", ["/PID", str(_spawned_pid), "/T", "/F"])
+		print("MCP | stopped launched server by its process handle (PID %d)" % _spawned_pid)
+	if _process_grant == null and str(_episode.get("state")) != DORMANT:
+		_detach_to_dormant("unproven launch stopped")
+
+
+## Whether the process this editor launched is still there. Godot keeps the
+## Windows handle of what it created, so that PID cannot be reused and needs no
+## PowerShell proof, which can fail on a busy PC. Elsewhere the server itself
+## exits with its owner editor.
+func _spawned_process_running() -> bool:
+	return OS.get_name() == "Windows" and _spawned_pid > 1 and OS.is_process_running(_spawned_pid)
 
 
 func detach_server(reason := "server left running") -> void:
@@ -280,6 +296,7 @@ func detach_server(reason := "server left running") -> void:
 
 func _detach_to_dormant(reason: String) -> void:
 	_cancel_effect()
+	_spawned_pid = 0
 	_process_grant = null
 	_transport = null
 	_replacement_authorization = null
@@ -420,6 +437,28 @@ func _begin_launch_race_recovery(reason: String, message: String) -> bool:
 	return true
 
 
+## Re-probe a port whose occupant did not prove itself, on the launch-race
+## budget. Returns false once the budget is spent, so the caller blocks with
+## the plain message.
+func _begin_occupied_recheck(reason: String, message: String, target: Dictionary) -> bool:
+	var limit := LAUNCH_RACE_RECOVERY_DELAYS_SECONDS.size()
+	if _launch_race_recovery_attempts >= limit:
+		return false
+	var delay := LAUNCH_RACE_RECOVERY_DELAYS_SECONDS[_launch_race_recovery_attempts]
+	_launch_race_recovery_attempts += 1
+	_block(
+		reason,
+		"%s Checking again in %ds (attempt %d of %d)." % [
+			message, int(delay), _launch_race_recovery_attempts, limit,
+		],
+		target,
+	)
+	_launch_race_recovery_pending_episode = int(_episode.get("id", 0))
+	if bool(_plan.get("automatic_effects", true)):
+		_recover_launch_race_after(delay, _launch_race_recovery_pending_episode)
+	return true
+
+
 ## The scheduled launch-race re-probe. Only the episode that lost the race,
 ## and only while its attempt is still pending, may start it: a dock Restart
 ## in between supersedes the timer.
@@ -500,22 +539,28 @@ func _complete_probe(result: Dictionary) -> void:
 			launch_plan["baseline_instance_id"] = str(result.get("baseline_instance_id", ""))
 			_request_effect(LAUNCH, launch_plan)
 		_:
-			_block(
-				str(result.get("reason", "occupied")),
-				str(result.get("message", "The configured endpoint is unavailable.")),
-				result.get("target", {}),
-			)
+			var reason := str(result.get("reason", "occupied"))
+			var message := str(result.get("message", "The configured endpoint is unavailable."))
+			var target: Dictionary = result.get("target", {})
+			## An AI client that starts together with the editor may have bound
+			## the port without answering yet, so look again before giving up.
+			if reason in ["occupied", "ws_occupied"] and _process_grant == null and not target.has("hint"):
+				if _begin_occupied_recheck(reason, message, target):
+					return
+			_block(reason, message, target)
 
 
 func _complete_launch(result: Dictionary) -> void:
 	if not bool(result.get("ok", false)):
 		## The process usually died before its identity could be captured
 		## because it refused to start; it says why in its startup report.
-		_block(
-			str(result.get("reason", "launch_failed")),
+		var reason := str(result.get("reason", "launch_failed"))
+		var message := (
 			str(result.get("message", "Server launch failed."))
-			+ startup_report_summary(str(_plan.get("startup_report", ""))),
+			+ startup_report_summary(str(_plan.get("startup_report", "")))
 		)
+		if reason != "launch_port_taken" or not _begin_launch_race_recovery(reason, message):
+			_block(reason, message)
 		return
 	var pid := int(result.get("pid", 0))
 	var fingerprint := str(result.get("fingerprint", ""))
@@ -813,7 +858,7 @@ func _effect_probe(payload: Dictionary) -> Dictionary:
 		var ws_port := int(live.get("ws_port", 0))
 		if _server_status_compatibility(version, expected_version, ws_port, expected_ws_port).get("compatible", false):
 			if disposition == "owned" and (
-				not PortResolver.find_all_pids_on_port(port).has(int(grant.process_id()))
+				not _serves_port(port, int(grant.process_id()), live)
 				or not grant.matches(int(grant.process_id()), PortResolver.process_fingerprint(int(grant.process_id())))
 			):
 				return _blocked_probe_result("process_authority_mismatch", port, live, false,
@@ -931,6 +976,7 @@ func _effect_launch(payload: Dictionary) -> Dictionary:
 	var pid := int(spawned.pid)
 	if pid <= 1:
 		return {"ok": false, "reason": "launch_failed", "message": "The server process could not be launched."}
+	_spawned_pid = pid
 	## OS.create_process can return before POSIX exec replaces the child image.
 	## Capture only after the command is branded and its exact fingerprint is
 	## stable across two reads; otherwise a legitimate exec looks like PID reuse.
@@ -939,12 +985,20 @@ func _effect_launch(payload: Dictionary) -> Dictionary:
 	var exact_grant := PortResolver.capture_process_kill_grant(pid, true, attempts)
 	var fingerprint_deadline := capture_started + LAUNCH_FINGERPRINT_TIMEOUT_MS
 	while exact_grant.is_empty() and Time.get_ticks_msec() < fingerprint_deadline:
+		## Seen dead twice in a row: more reads will not bring it back.
+		if attempts.slice(-2) == ["not_alive", "not_alive"]:
+			break
 		OS.delay_msec(100)
 		exact_grant = PortResolver.capture_process_kill_grant(pid, true, attempts)
 	var fingerprint := str(exact_grant.get("fingerprint", ""))
+	var reason := ""
+	if fingerprint.is_empty():
+		## A starting server holds the port before it listens on it.
+		var taken := PortResolver.is_port_in_use(port) or not PortResolver.can_bind_local_port(port)
+		reason = "launch_port_taken" if taken else "launch_unproven"
 	return {
 		"ok": not fingerprint.is_empty(),
-		"reason": "launch_unproven" if fingerprint.is_empty() else "",
+		"reason": reason,
 		"message": (
 			_launch_unproven_message(pid, attempts, Time.get_ticks_msec() - capture_started)
 			if fingerprint.is_empty()
@@ -1046,6 +1100,17 @@ func _effect_prove(payload: Dictionary) -> Dictionary:
 		str(capability.get("http", "")) != str(payload.get("http_capability", ""))
 		or str(capability.get("websocket", "")) != str(payload.get("ws_capability", ""))
 	):
+		## A record that is neither ours nor the one from before this launch is
+		## another client's new server. Adopt it once it answers instead of
+		## waiting for our own process to give up.
+		if _authenticated_status_matches_record(
+			_probe_with_capability(port, capability, int(payload.timeout_ms)), capability
+		):
+			return {
+				"ok": false,
+				"reason": "launch_port_taken",
+				"message": "Another godot-ai server started on port %d first." % port,
+			}
 		return {"pending": true, "reason": "capability_pair"}
 	var live := _probe_with_capability(port, capability, int(payload.timeout_ms))
 	if not _authenticated_status_matches_record(live, capability):
@@ -1062,7 +1127,7 @@ func _effect_prove(payload: Dictionary) -> Dictionary:
 	var pid := PortResolver.read_pid_file(str(payload.get("pid_file", "")))
 	if pid <= 1:
 		return {"pending": true, "reason": "pid_file"}
-	if not PortResolver.find_all_pids_on_port(port).has(pid):
+	if not _serves_port(port, pid, live):
 		return {"pending": true, "reason": "listener_pid"}
 	if first_snapshot == null or pid != hinted_pid:
 		first_snapshot = (
@@ -1088,7 +1153,7 @@ func _effect_prove(payload: Dictionary) -> Dictionary:
 		return {"pending": true, "reason": "identity_unavailable"}
 	if (
 		PortResolver.read_pid_file(str(payload.get("pid_file", ""))) != pid
-		or not PortResolver.find_all_pids_on_port(port).has(pid)
+		or not _serves_port(port, pid, final_live)
 		or not PortResolver.process_descends_from(pid, launch_pid, final_snapshot)
 		or not PortResolver.pid_cmdline_is_godot_ai(pid, final_snapshot)
 		or PortResolver.process_fingerprint(pid, final_snapshot) != fingerprint
@@ -1303,7 +1368,6 @@ func _launched_server_kill_grant(payload: Dictionary, launch_pid: int) -> Dictio
 		server_pid <= 1
 		or server_pid == launch_pid
 		or not PortResolver.process_descends_from(server_pid, launch_pid)
-		or not PortResolver.find_all_pids_on_port(port).has(server_pid)
 	):
 		return {}
 	var capability := _read_capability(port)
@@ -1315,7 +1379,7 @@ func _launched_server_kill_grant(payload: Dictionary, launch_pid: int) -> Dictio
 	var live := _probe_with_capability(
 		port, capability, int(payload.get("timeout_ms", DEFAULT_PROBE_TIMEOUT_MS))
 	)
-	if not _authenticated_status_matches_record(live, capability):
+	if not _authenticated_status_matches_record(live, capability) or not _serves_port(port, server_pid, live):
 		return {}
 	var exact := PortResolver.capture_process_kill_grant(server_pid, true)
 	if exact.is_empty():
@@ -1323,7 +1387,7 @@ func _launched_server_kill_grant(payload: Dictionary, launch_pid: int) -> Dictio
 	if (
 		PortResolver.read_pid_file(str(payload.get("pid_file", ""))) != server_pid
 		or not PortResolver.process_descends_from(server_pid, launch_pid)
-		or not PortResolver.find_all_pids_on_port(port).has(server_pid)
+		or not _serves_port(port, server_pid, live)
 		or PortResolver.process_fingerprint(server_pid) != str(exact.fingerprint)
 	):
 		return {}
@@ -1400,16 +1464,15 @@ static func _probe_with_capability(port: int, capability: Dictionary, timeout_ms
 		result.error = "missing_capability"
 		return result
 	## Windows can otherwise spend the whole connect deadline on an unbound
-	## loopback port. This is only an unreachable probe; callers still check
-	## occupancy and prove any later listener before using it.
-	if OS.get_name() == "Windows" and PortResolver.can_bind_local_port(port):
-		## A wildcard listener may already own this port even when Windows lets
-		## a second loopback-only TCPServer bind succeed (SO_REUSEADDR). Confirm
-		## the full listener table before calling it unbound; godot-ai binds
-		## 0.0.0.0 when remote access is enabled.
-		if not PortResolver.is_port_in_use_via_scrape(port):
-			result.error = "port_unbound"
-			return result
+	## loopback port. A wildcard listener can coexist with a loopback bind, so
+	## a successful bind alone does not prove the port is unbound.
+	if (
+		OS.get_name() == "Windows"
+		and PortResolver.can_bind_local_port(port)
+		and not PortResolver.accepts_loopback_connection(port)
+	):
+		result.error = "port_unbound"
+		return result
 	var client := HTTPClient.new()
 	var error := client.connect_to_host("127.0.0.1", port)
 	if error != OK:
@@ -1472,6 +1535,7 @@ static func project_status_payload(parsed: Dictionary) -> Dictionary:
 		"ws_port": int(parsed.get("ws_port", 0)),
 		"instance_id": str(parsed.get("instance_id", "")),
 		"package_path": str(parsed.get("package_path", "")),
+		"pid": int(parsed.get("pid", 0)),
 	}
 	var leases: Variant = parsed.get("active_lease_count")
 	if leases is int or leases is float:
@@ -1482,6 +1546,16 @@ static func project_status_payload(parsed: Dictionary) -> Dictionary:
 	if telemetry is bool:
 		projected.telemetry_enabled = telemetry
 	return projected
+
+
+## Whether `pid` is the process behind the authenticated endpoint. Pass only a
+## `live` status that matched the private capability record: its PID then comes
+## from the listener itself and needs no OS port scrape. It never replaces the
+## lineage, brand and fingerprint checks that authorize a kill.
+static func _serves_port(port: int, pid: int, live: Dictionary) -> bool:
+	if pid > 1 and int(live.get("pid", 0)) == pid:
+		return true
+	return PortResolver.find_all_pids_on_port(port).has(pid)
 
 
 static func _authenticated_status_matches_record(live: Dictionary, capability: Dictionary) -> bool:
@@ -1544,7 +1618,7 @@ static func _blocked_probe_result(
 	if not detail.is_empty():
 		message = "Port %d is occupied by another process (%s)." % [port, detail]
 	if replaceable:
-		message = "Port %d is occupied by godot-ai v%s; choose Replace to continue." % [port, version]
+		message = "Port %d is occupied by godot-ai v%s; choose Replace to continue. If it comes back, quit the AI app that started it." % [port, version]
 	return {
 		"outcome": "blocked",
 		"reason": reason,
@@ -1609,7 +1683,6 @@ static func _server_flags(plan: Dictionary) -> Array[String]:
 		"--port", str(plan.http_port),
 		"--ws-port", str(plan.ws_port),
 		"--pid-file", str(plan.get("pid_file", "")),
-		"--allow-remote",
 	]
 	var startup_report := str(plan.get("startup_report", ""))
 	if not startup_report.is_empty():

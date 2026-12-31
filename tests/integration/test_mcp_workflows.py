@@ -11,8 +11,7 @@ from __future__ import annotations
 import asyncio
 
 ONE_PX_PNG_B64 = (
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4"
-    "nGP4DwABAQEBYY2JxQAAAABJRU5ErkJggg=="
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4DwABAQEBYY2JxQAAAABJRU5ErkJggg=="
 )
 
 
@@ -43,18 +42,15 @@ class TestMcpVerificationWorkflows:
                     "format": "png",
                     "image_base64": ONE_PX_PNG_B64,
                 },
-        )
+            )
 
         task = asyncio.create_task(respond())
-        result = await _bounded(
-            client.call_tool("editor_screenshot", {"include_image": True})
-        )
+        result = await _bounded(client.call_tool("editor_screenshot", {"include_image": True}))
         await _bounded(task)
 
         assert not result.is_error
         assert any(_content_type(block) == "image" for block in result.content), (
-            "include_image=true must expose a real image content block, not only "
-            "metadata text"
+            "include_image=true must expose a real image content block, not only metadata text"
         )
 
     async def test_property_write_can_be_verified_by_readback(self, mcp_stack):
@@ -90,7 +86,7 @@ class TestMcpVerificationWorkflows:
                         {"name": "name", "type": "String", "value": "Marker"},
                     ]
                 },
-        )
+            )
 
         task = asyncio.create_task(respond())
         write = await _bounded(
@@ -99,15 +95,11 @@ class TestMcpVerificationWorkflows:
                 {"path": "/Main/Marker", "property": "visible", "value": False},
             )
         )
-        read = await _bounded(
-            client.call_tool("node_get_properties", {"path": "/Main/Marker"})
-        )
+        read = await _bounded(client.call_tool("node_get_properties", {"path": "/Main/Marker"}))
         await _bounded(task)
 
         assert write.data["value"] is False
-        visible = next(
-            prop for prop in read.data["properties"] if prop["name"] == "visible"
-        )
+        visible = next(prop for prop in read.data["properties"] if prop["name"] == "visible")
         assert visible["value"] is False
 
     async def test_scene_open_can_be_verified_by_hierarchy_readback(self, mcp_stack):
@@ -138,15 +130,11 @@ class TestMcpVerificationWorkflows:
                         },
                     ],
                 },
-        )
+            )
 
         task = asyncio.create_task(respond())
-        opened = await _bounded(
-            client.call_tool("scene_open", {"path": "res://levels/arena.tscn"})
-        )
-        hierarchy = await _bounded(
-            client.call_tool("scene_get_hierarchy", {"depth": 3})
-        )
+        opened = await _bounded(client.call_tool("scene_open", {"path": "res://levels/arena.tscn"}))
+        hierarchy = await _bounded(client.call_tool("scene_get_hierarchy", {"depth": 3}))
         await _bounded(task)
 
         assert opened.data["path"] == "res://levels/arena.tscn"

@@ -117,7 +117,7 @@ untouched - routing applies to single-image captures.
 
 ## Developer notes
 
-- `plugin/addons/godot_ai/vision_routing.gd` - routing core, per-provider
+- `addons/godot_ai/vision_routing.gd` - routing core, per-provider
   workers (OpenAI chat-completions + Gemini generateContent dialects),
   encrypted key storage, per-provider model id, UI construction. The
   `PROVIDERS` constant curates everything repo-owned (label, dialect,
@@ -126,5 +126,4 @@ untouched - routing applies to single-image captures.
   `mcp_debugger_plugin.gd::_on_screenshot_response` (game captures).
 - Server-side metadata forwarding: `src/godot_ai/handlers/editor.py`.
 - Tests: `tests/unit/test_runtime_handlers.py` (routed metadata + image-block
-  omission) and `test_project/tests/test_vision_routing.gd` (key storage,
-  prompt, deferred-reply conversion).
+  omission).

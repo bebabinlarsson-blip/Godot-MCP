@@ -17,6 +17,9 @@ func _init(undo_redo: EditorUndoRedoManager, connection: McpConnection = null) -
 
 func scaffold_csv(params: Dictionary) -> Dictionary:
 	var path: String = params.get("path", "res://localization.csv")
+	var path_err = McpPathValidator.write_error(path, "path")
+	if path_err != null:
+		return path_err
 	if not path.begins_with("res://"):
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Path must begin with res://")
 
@@ -68,6 +71,9 @@ func scaffold_csv(params: Dictionary) -> Dictionary:
 
 func add_entry(params: Dictionary) -> Dictionary:
 	var path: String = params.get("path", "res://localization.csv")
+	var path_err = McpPathValidator.write_error(path, "path")
+	if path_err != null:
+		return path_err
 	var key: String = params.get("key", "").strip_edges()
 	var translations: Dictionary = params.get("translations", {})
 
@@ -165,6 +171,9 @@ func set_locale(params: Dictionary) -> Dictionary:
 	var old_locale: String = TranslationServer.get_locale()
 	TranslationServer.set_locale(locale)
 	var new_locale: String = TranslationServer.get_locale()
+	if new_locale.is_empty():
+		TranslationServer.set_locale(old_locale)
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Not a locale code: %s" % locale)
 
 	return {
 		"data": {
@@ -199,6 +208,9 @@ func translate(params: Dictionary) -> Dictionary:
 
 func extract_strings(params: Dictionary) -> Dictionary:
 	var root_dir: String = params.get("root_dir", "res://")
+	var root_dir_err = McpPathValidator.read_error(root_dir, "root_dir")
+	if root_dir_err != null:
+		return root_dir_err
 	var regex := RegEx.new()
 	## Matches tr("string") and tr('string')
 	regex.compile("tr\\(\\s*[\"']([^\"']+)[\"']\\s*\\)")

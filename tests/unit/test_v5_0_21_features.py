@@ -12,7 +12,6 @@ from godot_ai.handlers import export as export_handlers
 from godot_ai.handlers import loader as loader_handlers
 from godot_ai.handlers import undo_redo as undo_redo_handlers
 from godot_ai.handlers import xr as xr_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -63,9 +62,7 @@ async def test_display_handlers():
     assert cmd == "display_get_display_info"
 
     # set_window_rect
-    await display_handlers.display_set_window_rect(
-        runtime, size=[1920, 1080], position=[100, 100]
-    )
+    await display_handlers.display_set_window_rect(runtime, size=[1920, 1080], position=[100, 100])
     cmd, params = runtime.last_command
     assert cmd == "display_set_window_rect"
     assert params["size"] == [1920, 1080]
@@ -193,9 +190,7 @@ async def test_xr_handlers():
     runtime = _FakeRuntime()
 
     # scaffold_xr_rig
-    await xr_handlers.xr_scaffold_xr_rig(
-        runtime, parent_path="World", rig_name="VRPlayer"
-    )
+    await xr_handlers.xr_scaffold_xr_rig(runtime, parent_path="World", rig_name="VRPlayer")
     cmd, params = runtime.last_command
     assert cmd == "xr_scaffold_xr_rig"
     assert params["rig_name"] == "VRPlayer"
@@ -206,9 +201,7 @@ async def test_xr_handlers():
     assert cmd == "xr_get_xr_status"
 
     # generate_xr_startup_script
-    await xr_handlers.xr_generate_xr_startup_script(
-        runtime, save_path="res://scripts/xr_boot.gd"
-    )
+    await xr_handlers.xr_generate_xr_startup_script(runtime, save_path="res://scripts/xr_boot.gd")
     cmd, params = runtime.last_command
     assert cmd == "xr_generate_xr_startup_script"
     assert params["save_path"] == "res://scripts/xr_boot.gd"
@@ -232,16 +225,3 @@ async def test_undo_redo_handlers():
     await undo_redo_handlers.undo_redo_redo(runtime)
     cmd, _ = runtime.last_command
     assert cmd == "undo_redo_redo"
-
-
-@pytest.mark.asyncio
-async def test_tools_registered_in_server():
-    server = create_server()
-    tools = {t.name for t in await server.list_tools()}
-
-    assert "display_manage" in tools
-    assert "loader_manage" in tools
-    assert "compute_manage" in tools
-    assert "export_manage" in tools
-    assert "xr_manage" in tools
-    assert "undo_redo_manage" in tools

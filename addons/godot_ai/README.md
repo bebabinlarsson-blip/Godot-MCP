@@ -9,22 +9,18 @@ Google Antigravity, Claude Code, Cursor, Windsurf, VS Code, OpenAI Codex, and
 other MCP clients with your editor — inspect scenes, create nodes, modify
 properties, run tests, evaluate GDScript, and more, all from a prompt.
 
-Install **Godot MCP Omni** (`addons/godot_omni`) alongside this addon for the
-full 1,820-operation engine surface.
-
 ## Quick Start
 
-1. Copy this `addons/godot_ai/` folder (and `addons/godot_omni/`) into your
-   project so they sit under `res://addons/`.
-2. Enable the plugins: **Project > Project Settings > Plugins > Godot MCP Core**
-   and **Godot MCP Omni**.
+1. Copy this `addons/godot_ai/` folder into your project so it sits under
+   `res://addons/`.
+2. Enable the plugin: **Project > Project Settings > Plugins > Godot MCP Core**.
 3. Install Python 3.11–3.14 and [uv](https://docs.astral.sh/uv/getting-started/installation/)
    (`uvx`) on the machine running Godot. Configure a supported local client
    from the Godot MCP dock, or follow the pinned client examples in the
    [repository README](https://github.com/bebabinlarsson-blip/Godot-MCP#quick-start-3-simple-steps).
 
 The enabled plugin starts or adopts a compatible local Python server and connects
-over WebSocket. Cloud clients require an authenticated public tunnel.
+over WebSocket.
 
 ## Requirements
 

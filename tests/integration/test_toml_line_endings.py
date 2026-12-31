@@ -11,7 +11,7 @@ from tests.integration._self_update_fixture import PLUGIN_ROOT, godot_bin_or_ski
 
 pytestmark = pytest.mark.editor
 
-DRIVER = '''@tool
+DRIVER = """@tool
 extends Node
 func _ready() -> void:
     if Engine.is_editor_hint():
@@ -41,7 +41,7 @@ func run() -> void:
     receipt.store_string(JSON.stringify(results))
     receipt.close()
     get_tree().quit()
-'''
+"""
 
 
 def test_toml_writes_preserve_crlf_user_values_and_valid_final_newline(tmp_path: Path) -> None:
@@ -50,20 +50,32 @@ def test_toml_writes_preserve_crlf_user_values_and_valid_final_newline(tmp_path:
     shutil.copytree(PLUGIN_ROOT, project / "addons" / "godot_ai")
     (project / "project.godot").write_text(
         'config_version=5\n[application]\nconfig/name="TOML lines"\n'
-        '[autoload]\nDriver="*res://driver.gd"\n', encoding="utf-8")
+        '[autoload]\nDriver="*res://driver.gd"\n',
+        encoding="utf-8",
+    )
     (project / "driver.gd").write_text(DRIVER, encoding="utf-8")
-    user = ('enabled = false\r\nstartup_timeout_sec = 91\r\n'
-            'enabled_tools = [\r\n  "scene_get_hierarchy",\r\n  "editor_state",\r\n]\r\n'
-            'note = """first\r\nsecond"""\r\ntool_timeout_sec = 777\r\n')
+    user = (
+        "enabled = false\r\nstartup_timeout_sec = 91\r\n"
+        'enabled_tools = [\r\n  "scene_get_hierarchy",\r\n  "editor_state",\r\n]\r\n'
+        'note = """first\r\nsecond"""\r\ntool_timeout_sec = 777\r\n'
+    )
     entry = '[mcp_servers.godot_ai]\r\ncommand = "uvx"\r\nargs = ["godot-ai@3.2.5", "attach"]\r\n'
     other = '[other]\r\nkeep = "untouched"\r\n'
-    for name, source in {"existing": entry + user, "append": other,
-                         "remove": entry + user + other}.items():
+    for name, source in {
+        "existing": entry + user,
+        "append": other,
+        "remove": entry + user + other,
+    }.items():
         raw = source.encode("utf-8")
         tomllib.loads(raw.decode("utf-8"))
         (project / f"{name}.toml").write_bytes(raw)
-    log = run_godot_editor(project, godot, allow_headless=False, timeout=90,
-                           environment={"GODOT_AI_DISABLE_TELEMETRY": "true"})
+    log = run_godot_editor(
+        project,
+        godot,
+        allow_headless=False,
+        timeout=90,
+        environment={"GODOT_AI_DISABLE_TELEMETRY": "true"},
+    )
     assert "SCRIPT ERROR:" not in log
     results = json.loads((project / "result.json").read_bytes())
     assert set(results) == {"fresh", "existing", "append", "remove"}

@@ -1,4 +1,5 @@
 """Real-editor evidence for the documented preload freshness limit (#938)."""
+
 from __future__ import annotations
 
 import json
@@ -21,27 +22,30 @@ def test_rerun_warns_about_stale_preload_and_fresh_editor_observes_edit(tmp_path
     godot = godot_bin_or_skip()
     project = tmp_path / "preload-cache"
     (project / "tests").mkdir(parents=True)
-    shutil.copytree(ROOT / "plugin/addons/godot_ai", project / "addons/godot_ai")
+    shutil.copytree(ROOT / "addons/godot_ai", project / "addons/godot_ai")
     config = project / "project.godot"
     config.write_text('config_version=5\n[application]\nconfig/name="Preload cache regression"\n')
     (project / "tests/helper.gd").write_text(
         '@tool\nextends RefCounted\nstatic func value() -> String:\n\treturn "old"\n'
     )
     (project / "expected.txt").write_text("old")
-    (project / "tests/test_cache.gd").write_text('''@tool
+    (project / "tests/test_cache.gd").write_text("""@tool
 extends McpTestSuite
 const Helper = preload("res://tests/helper.gd")
 func suite_name() -> String:
     return "cache"
 func test_value() -> void:
     assert_eq(Helper.value(), FileAccess.get_file_as_string("res://expected.txt"))
-''')
+""")
     imported = subprocess.run(
         [godot, "--headless", "--editor", "--path", str(project), "--import"],
-        capture_output=True, text=True, timeout=90, check=False,
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
     )
     assert imported.returncode == 0, imported.stdout + imported.stderr
-    (project / "driver.gd").write_text('''@tool
+    (project / "driver.gd").write_text("""@tool
 extends Node
 var frames := 15
 var retained: GDScript
@@ -73,8 +77,10 @@ func write_json(path: String, data: Dictionary) -> void:
     var file = FileAccess.open(path, FileAccess.WRITE)
     file.store_string(JSON.stringify(data))
     file.close()
-''')
-    config.write_text(config.read_text(encoding="utf-8") + '[autoload]\nDriver="*res://driver.gd"\n')
+""")
+    config.write_text(
+        config.read_text(encoding="utf-8") + '[autoload]\nDriver="*res://driver.gd"\n'
+    )
     run_godot_editor(project, godot, allow_headless=False, timeout=90)
     before = json.loads((project / "before.json").read_text(encoding="utf-8"))["data"]
     rerun = json.loads((project / "rerun.json").read_text(encoding="utf-8"))["data"]

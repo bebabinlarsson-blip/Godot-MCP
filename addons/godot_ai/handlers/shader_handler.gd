@@ -1,6 +1,7 @@
 @tool
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
 var _undo_redo: EditorUndoRedoManager
@@ -135,10 +136,12 @@ func create_shader(params: Dictionary) -> Dictionary:
 	if path.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "path is required")
 
-	if not path.begins_with("res://"):
-		path = "res://" + path.trim_prefix("/")
+	path = McpPathValidator.as_res(path)
 	if not path.ends_with(".gdshader"):
 		path += ".gdshader"
+	var path_err = McpPathValidator.write_error(path, "path")
+	if path_err != null:
+		return path_err
 
 	var dir_path := path.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir_path):
@@ -156,7 +159,7 @@ func create_shader(params: Dictionary) -> Dictionary:
 	file.store_string(code)
 	file.close()
 
-	EditorInterface.get_resource_filesystem().reimport_files(PackedStringArray([path]))
+	EditorInterface.get_resource_filesystem().update_file(path)
 
 	return {
 		"data": {
@@ -182,10 +185,22 @@ func apply_preset(params: Dictionary) -> Dictionary:
 
 	if shader_path.is_empty():
 		shader_path = "res://shaders/%s.gdshader" % preset
-	elif not shader_path.begins_with("res://"):
-		shader_path = "res://" + shader_path.trim_prefix("/")
+	else:
+		shader_path = McpPathValidator.as_res(shader_path)
 	if not shader_path.ends_with(".gdshader"):
 		shader_path += ".gdshader"
+	var shader_path_err = McpPathValidator.write_error(shader_path, "shader_path")
+	if shader_path_err != null:
+		return shader_path_err
+
+	if not target_node_path.is_empty():
+		var root := EditorInterface.get_edited_scene_root()
+		var receiver := _find_scene_node(root, target_node_path) if root != null else null
+		if receiver == null and root != null and (target_node_path == root.name or target_node_path == "."):
+			receiver = root
+		if receiver == null or not "material" in receiver:
+			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND,
+				"target_node_path must name a CanvasItem that takes a material: %s" % target_node_path)
 
 	var dir_path := shader_path.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir_path):
@@ -196,7 +211,7 @@ func apply_preset(params: Dictionary) -> Dictionary:
 	if file != null:
 		file.store_string(code)
 		file.close()
-		EditorInterface.get_resource_filesystem().reimport_files(PackedStringArray([shader_path]))
+		EditorInterface.get_resource_filesystem().update_file(shader_path)
 
 	var shader := Shader.new()
 	shader.code = code
@@ -211,7 +226,7 @@ func apply_preset(params: Dictionary) -> Dictionary:
 	if not target_node_path.is_empty():
 		var scene_root := EditorInterface.get_edited_scene_root()
 		if scene_root != null:
-			target_node = scene_root.get_node_or_null(NodePath(target_node_path))
+			target_node = _find_scene_node(scene_root, target_node_path)
 			if target_node == null and (target_node_path == scene_root.name or target_node_path == "."):
 				target_node = scene_root
 			if target_node != null:
@@ -239,6 +254,9 @@ func set_param(params: Dictionary) -> Dictionary:
 	var value: Variant = params.get("value")
 	var target_node_path: String = params.get("target_node_path", "")
 	var material_path: String = params.get("material_path", "")
+	var material_path_err = McpPathValidator.read_error(material_path, "material_path")
+	if material_path_err != null:
+		return material_path_err
 
 	if param_name.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "param is required")
@@ -251,14 +269,34 @@ func set_param(params: Dictionary) -> Dictionary:
 	elif not target_node_path.is_empty():
 		var scene_root := EditorInterface.get_edited_scene_root()
 		if scene_root != null:
-			var node := scene_root.get_node_or_null(NodePath(target_node_path))
+			var node := _find_scene_node(scene_root, target_node_path)
 			if node != null and node.get("material") is ShaderMaterial:
 				mat = node.get("material") as ShaderMaterial
 
 	if mat == null:
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "No ShaderMaterial found on target or material path")
 
-	mat.set_shader_parameter(StringName(param_name), value)
+	var uniform: Dictionary = {}
+	var names: PackedStringArray = []
+	for info: Dictionary in (mat.shader.get_shader_uniform_list() if mat.shader != null else []):
+		names.append(info.name)
+		if info.name == param_name:
+			uniform = info
+	if uniform.is_empty():
+		return ErrorCodes.make(ErrorCodes.PROPERTY_NOT_ON_CLASS,
+			"Shader has no uniform '%s'. Uniforms: %s" % [param_name, ", ".join(names)])
+	var typed: Variant = value
+	if uniform.type == TYPE_OBJECT and value is String:
+		var texture_err = McpPathValidator.read_error(value, "value")
+		if texture_err != null:
+			return texture_err
+		typed = load(value) if ResourceLoader.exists(value) else value
+	elif uniform.type != TYPE_OBJECT:
+		typed = NodeHandler._coerce_value(value, uniform.type)
+	if value != null and typeof(typed) != uniform.type:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE,
+			"Uniform '%s' is %s; got %s" % [param_name, type_string(uniform.type), JSON.stringify(value)])
+	mat.set_shader_parameter(StringName(param_name), typed)
 	return {
 		"data": {
 			"param": param_name,
@@ -271,6 +309,9 @@ func set_param(params: Dictionary) -> Dictionary:
 func get_params(params: Dictionary) -> Dictionary:
 	var target_node_path: String = params.get("target_node_path", "")
 	var material_path: String = params.get("material_path", "")
+	var material_path_err = McpPathValidator.read_error(material_path, "material_path")
+	if material_path_err != null:
+		return material_path_err
 
 	var mat: ShaderMaterial = null
 	if not material_path.is_empty():
@@ -280,7 +321,7 @@ func get_params(params: Dictionary) -> Dictionary:
 	elif not target_node_path.is_empty():
 		var scene_root := EditorInterface.get_edited_scene_root()
 		if scene_root != null:
-			var node := scene_root.get_node_or_null(NodePath(target_node_path))
+			var node := _find_scene_node(scene_root, target_node_path)
 			if node != null and node.get("material") is ShaderMaterial:
 				mat = node.get("material") as ShaderMaterial
 

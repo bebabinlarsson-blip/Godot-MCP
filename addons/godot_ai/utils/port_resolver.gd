@@ -57,7 +57,31 @@ static func can_bind_local_port(port: int) -> bool:
 ## every caller uses the same complete check. Callers that want per-scraper
 ## trace counters can pass a hook to `is_port_in_use_via_scrape` directly.
 static func is_port_in_use(port: int) -> bool:
+	if OS.get_name() == "Windows":
+		## Both checks stay in-process. The scrape can cost several seconds, so
+		## keep it for a port that neither binds nor answers.
+		if accepts_loopback_connection(port):
+			return true
+		if can_bind_local_port(port):
+			return false
 	return is_port_in_use_via_scrape(port)
+
+
+## True when something accepts TCP connections on 127.0.0.1:`port`, which
+## includes wildcard listeners. The kernel completes the handshake, so a busy
+## listener still answers at once; Windows retries a closed port for ~2s,
+## hence the short deadline.
+static func accepts_loopback_connection(port: int, timeout_ms := 300) -> bool:
+	var peer := StreamPeerTCP.new()
+	if peer.connect_to_host("127.0.0.1", port) != OK:
+		return false
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while peer.get_status() == StreamPeerTCP.STATUS_CONNECTING and Time.get_ticks_msec() < deadline:
+		OS.delay_msec(5)
+		peer.poll()
+	var connected := peer.get_status() == StreamPeerTCP.STATUS_CONNECTED
+	peer.disconnect_from_host()
+	return connected
 
 
 ## `trace` mirrors `find_all_pids_on_port`'s hook: one call per OS
@@ -123,14 +147,12 @@ static func find_all_pids_on_port(port: int, trace: Callable = Callable()) -> Ar
 			var netstat_pids := parse_windows_netstat_pids(stdout, port)
 			if not netstat_pids.is_empty():
 				return netstat_pids
-			## An empty per-port parse from a healthy dump IS the answer
-			## ("no listener"). Confirming it through the PowerShell probe
-			## costs a powershell.exe spawn (~1.2s measured) against ~30ms
-			## for the netstat scrape — two such confirmations dominated a
-			## ~7s Windows startup walk. Only fall through when the dump
-			## itself is unusable (netstat absent, or so format-odd that
-			## zero TCP rows parse).
-			if windows_netstat_dump_parseable(stdout):
+			## An empty per-port parse from a healthy dump is the answer
+			## ("no listener") only when the port also binds: some Windows 11
+			## builds list only part of the live listeners. The PowerShell
+			## probe costs a powershell.exe spawn (~1.2s measured) against
+			## ~30ms for netstat, so keep it for a port that will not bind.
+			if windows_netstat_dump_parseable(stdout) and can_bind_local_port(port):
 				var no_listeners: Array[int] = []
 				return no_listeners
 		_trace(trace, "powershell")
@@ -158,10 +180,12 @@ static func _trace(trace: Callable, counter: String) -> void:
 		trace.call(counter)
 
 
+## Some Windows 11 builds report live listeners with state 0 instead of
+## Listen (2), so `-State Listen` misses them. Accept both, not Bound (100).
 static func find_listener_pids_windows(port: int) -> Array[int]:
 	var script := (
-		"Get-NetTCPConnection -LocalPort %d -State Listen "
-		+ "-ErrorAction SilentlyContinue | "
+		"Get-NetTCPConnection -LocalPort %d -ErrorAction SilentlyContinue | "
+		+ "Where-Object { $_.RemotePort -eq 0 -and [int]$_.State -in 0,2 } | "
 		+ "Select-Object -ExpandProperty OwningProcess"
 	) % port
 	var output: Array = []
@@ -289,13 +313,13 @@ static func parse_windows_netstat_listening(stdout: String, port: int) -> bool:
 
 
 ## True when `stdout` looks like a healthy `netstat -ano` dump: at least
-## one row parses as a TCP connection (proto column literally "TCP", an
-## address containing ":", an integer PID in the last column). Locale-
-## independent — protocol names are never localized, unlike the state
+## one TCP row is a listener (foreign address ":0") owned by a real process.
+## Locale-independent — protocol names are never localized, unlike the state
 ## column. Gates whether an empty per-port parse can be trusted as "no
-## listener": a live Windows host always carries TCP rows (svchost/RPC
-## listen on 135 at minimum), so a dump with zero parseable rows means
-## netstat itself is absent/broken and the PowerShell fallback must run.
+## listener": a live Windows host always has listeners (svchost/RPC on 135
+## at minimum). Some Windows 11 builds omit every live listener from netstat
+## and still print connections, so connection rows alone prove nothing and
+## the PowerShell fallback must run.
 static func windows_netstat_dump_parseable(stdout: String) -> bool:
 	for line in stdout.split("\n"):
 		var fields := split_on_whitespace(line.strip_edges())
@@ -303,9 +327,10 @@ static func windows_netstat_dump_parseable(stdout: String) -> bool:
 			continue
 		if fields[0].to_upper() != "TCP":
 			continue
-		if fields[1].find(":") < 0:
+		if not fields[2].ends_with(":0"):
 			continue
-		if fields[fields.size() - 1].is_valid_int():
+		var pid_str := fields[fields.size() - 1]
+		if pid_str.is_valid_int() and int(pid_str) > 0:
 			return true
 	return false
 
@@ -728,20 +753,6 @@ static func wait_for_port_free(port: int, timeout_s: float) -> void:
 			push_warning("MCP | port %d still in use after %.1fs — proceeding anyway" % [port, timeout_s])
 			return
 		OS.delay_msec(100)
-
-
-static func kill_process(pid: int) -> bool:
-	if pid <= 1 or pid == OS.get_process_id():
-		return false
-	if OS.get_name() == "Windows":
-		var output: Array = []
-		return OS.execute("taskkill", ["/PID", str(pid), "/T", "/F"], output, true) == 0
-	return OS.kill(pid) == OK
-
-
-static func kill_processes_on_port(port: int) -> void:
-	for pid in find_all_pids_on_port(port):
-		kill_process(pid)
 
 
 ## Choose a non-Windows-reserved WS port. Returns `configured` when free;

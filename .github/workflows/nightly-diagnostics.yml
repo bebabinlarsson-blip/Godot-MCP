@@ -1,9 +1,8 @@
 name: Nightly diagnostics
 
-# The real-editor updater scenarios on every desktop OS and the locked storm
-# profile on Linux, against a real Godot 4.7.2 editor. These are diagnostics, not release gates:
-# release-qualification.yml and release.yml never read their output. A red
-# run is a regression to investigate. Nothing here needs signing credentials.
+# The real-editor scenarios on every desktop OS and the locked storm profile on
+# Linux, against a real Godot 4.8 editor. These are diagnostics, not release
+# gates.
 on:
   schedule:
     - cron: "17 4 * * *" # 04:17 UTC daily
@@ -20,8 +19,8 @@ env:
   GODOT_AI_DISABLE_TELEMETRY: "true"
 
 jobs:
-  updater-scenarios:
-    name: Real-editor updater scenarios / ${{ matrix.label }} / Godot 4.7.2
+  editor-scenarios:
+    name: Real-editor scenarios / ${{ matrix.label }} / Godot 4.8
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -35,24 +34,26 @@ jobs:
           - os: windows-latest
             label: Windows
     env:
-      GODOT_AI_FLEET_CROSSINGS: "1"
       GODOT_AI_MODE: dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The bridge-failure tests start from the exact final-v3 tree.
-          fetch-depth: 0
 
       - name: Build plugin link
         run: bash script/verify-worktree
 
-      - uses: chickensoft-games/setup-godot@f166999204a4f2722c6fe042fbaa3b3ea0d9c789 # v2
+      # test_project/ is git-ignored: without this the editor has no project to open.
+      - name: Prepare open-world Godot project
+        shell: bash
+        run: python script/ci-prepare-open-world-project.py
+
+      - uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
         with:
-          version: 4.7.2
+          version: 4.8.0
           use-dotnet: false
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
@@ -66,21 +67,17 @@ jobs:
             sudo apt-get update && sudo apt-get install -y xvfb
           fi
 
-      - name: Real-editor updater scenarios on every desktop OS
+      - name: Real-editor scenarios on every desktop OS
         shell: bash
         env:
           GODOT_BIN: godot
         run: |
           mkdir -p diagnostics
           pytest_args=(-v -s --durations=0 --basetemp="${RUNNER_TEMP}/pytest-basetemp"
-            --junitxml=diagnostics/updater-scenarios.xml
-            tests/integration/test_migration_bridge_failures.py
-            tests/integration/test_self_update_upgrade_paths.py
+            --junitxml=diagnostics/editor-scenarios.xml
             tests/integration/test_godot_editor_restart.py
             tests/integration/test_plugin_reload_persistence.py
-            tests/integration/test_qualification_resources.py
-            tests/integration/test_qualification_https.py
-            tests/integration/test_runtime_qualification_driver.py)
+            tests/integration/test_qualification_resources.py)
           if [ "${{ runner.os }}" = "Linux" ]; then
             xvfb-run -a pytest "${pytest_args[@]}"
           else
@@ -106,8 +103,8 @@ jobs:
         shell: bash
         timeout-minutes: 3
         env:
-          # Clean CI checkouts copy the two tracked smoke suites, which contain 17 tests.
-          GODOT_AI_MIN_TESTS: "17"
+          # Clean CI checkouts copy the two tracked smoke suites, which contain 15 tests.
+          GODOT_AI_MIN_TESTS: "15"
         run: bash script/ci-godot-tests
 
       - name: Ten-reload stress test
@@ -120,16 +117,16 @@ jobs:
         timeout-minutes: 2
         run: bash script/ci-quit-test
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: nightly-updater-scenarios-${{ matrix.label }}
+          name: nightly-editor-scenarios-${{ matrix.label }}
           path: diagnostics/
           if-no-files-found: warn
           retention-days: 14
 
   storm-baseline:
-    name: Storm baseline (steady, seed 41001) / Godot 4.7.2
+    name: Storm baseline (steady, seed 41001) / Godot 4.8
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -143,12 +140,17 @@ jobs:
       - name: Build plugin link
         run: bash script/verify-worktree
 
-      - uses: chickensoft-games/setup-godot@f166999204a4f2722c6fe042fbaa3b3ea0d9c789 # v2
+      # test_project/ is git-ignored: without this the editor has no project to open.
+      - name: Prepare open-world Godot project
+        shell: bash
+        run: python script/ci-prepare-open-world-project.py
+
+      - uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
         with:
-          version: 4.7.2
+          version: 4.8.0
           use-dotnet: false
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
@@ -284,7 +286,7 @@ jobs:
           echo "===== mcp-server.log (last 300 lines) ====="
           tail -n 300 diagnostics/mcp-server.log || echo "(log not found)"
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: nightly-storm-baseline

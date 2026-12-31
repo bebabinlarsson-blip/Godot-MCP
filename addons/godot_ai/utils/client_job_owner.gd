@@ -31,13 +31,11 @@ const MCP_ACTION_DEFERRED_GRACE_MSEC := 5 * 1000
 const MAX_MCP_STATUS_WAITERS := 64
 const PHASE_PREWARM := "prewarm"
 const MUTATION_UNPROVEN_META := &"_godot_ai_client_mutation_termination_unproven"
-const POST_UPDATE_UNPROVEN_META := &"_godot_ai_post_update_termination_unproven"
 
 signal snapshot_changed(snapshot: Dictionary)
 signal status_refresh_completed(results: Dictionary)
 signal mcp_status_completed(request_ids: Array[String], payload: Dictionary)
 signal mcp_action_completed(request_id: String, payload: Dictionary)
-signal post_update_repin_completed(result: Dictionary)
 signal action_completed(client_id: String, action: String, result: Dictionary, prewarm: Dictionary)
 signal action_timed_out(client_id: String, action: String, detail: String)
 
@@ -70,14 +68,6 @@ var _action_cancelled: Dictionary = {}
 ## process-lifetime Engine metadata for immediate reload safety; the CLI
 ## strategy's global lock directory is the durable cross-restart authority.
 var _mutation_termination_unproven: Dictionary = {}
-## A successful update enters one pre-activation migration job. It is owned and
-## joined here like every other client worker, while ordinary Dock/MCP work
-## remains closed and the server lifecycle stays dormant.
-var _post_update_thread: Thread
-var _post_update_generation := 0
-var _post_update_cancel_mutex := Mutex.new()
-var _post_update_cancelled := false
-var _post_update_termination_unproven := false
 var _last_snapshot: Dictionary = {}
 
 
@@ -85,17 +75,14 @@ func _init() -> void:
 	var mutations: Variant = Engine.get_meta(MUTATION_UNPROVEN_META, {})
 	if mutations is Dictionary:
 		_mutation_termination_unproven = (mutations as Dictionary).duplicate(true)
-	_post_update_termination_unproven = bool(
-		Engine.get_meta(POST_UPDATE_UNPROVEN_META, false)
-	)
 
 
 func _ready() -> void:
 	## Work can start — and the owner can be activated — before this node is
 	## ready. The composition root adds this child, wires it, and calls
 	## `activate()` inside the plugin's `_enter_tree`; Godot defers a child's
-	## `_ready` until that returns, so this callback runs LAST, after both the
-	## post-update migration thread and the ordinary activation seam.
+	## `_ready` until that returns, so this callback runs LAST, after the
+	## ordinary activation seam.
 	##
 	## Scripts that define `_process` are processing by default, so an inert
 	## owner still has to turn it off here. What it must never do is turn it
@@ -107,13 +94,13 @@ func _ready() -> void:
 
 
 func _has_work_in_flight() -> bool:
-	return _post_update_thread != null or _refresh_thread != null or not _action_threads.is_empty()
+	return _refresh_thread != null or not _action_threads.is_empty()
 
 
 ## Construction is inert. The composition root calls activate only after its
 ## startup barrier has allowed normal client work.
 func activate() -> void:
-	if _refresh_state == RefreshState.SHUTTING_DOWN or _post_update_thread != null:
+	if _refresh_state == RefreshState.SHUTTING_DOWN:
 		return
 	_accepting_work = true
 	set_process(true)
@@ -136,7 +123,6 @@ func snapshot() -> Dictionary:
 		"accepting_work": _accepting_work,
 		"refresh_state": _refresh_state,
 		"refresh_completed": _refresh_completed_msec > 0,
-		"post_update_repin_running": _post_update_thread != null,
 		"busy_actions": busy,
 		"action_names": _action_names.duplicate(true),
 		"action_phases": _read_action_phases(),
@@ -152,7 +138,6 @@ func _publish_snapshot() -> void:
 
 
 func _process(_delta: float) -> void:
-	_poll_post_update_repin()
 	_poll_refresh()
 	_poll_actions()
 	_check_refresh_timeout()
@@ -170,14 +155,10 @@ func quiesce(deadline_msec: int = 0) -> Dictionary:
 	_publish_snapshot()
 	for client_id in _action_threads:
 		_set_action_cancelled(String(client_id), true)
-	_set_post_update_cancelled(true)
 	_refresh_generation += 1
 	if _refresh_thread != null:
 		_refresh_thread.wait_to_finish()
 		_refresh_thread = null
-	if _post_update_thread != null:
-		_record_unproven_post_update_result(_post_update_thread.wait_to_finish())
-		_post_update_thread = null
 	for thread in _action_threads.values():
 		if thread != null:
 			_record_unproven_action_payload((thread as Thread).wait_to_finish())
@@ -198,8 +179,7 @@ func quiesce(deadline_msec: int = 0) -> Dictionary:
 	set_process(false)
 	_publish_snapshot()
 	var termination_unproven := (
-		_post_update_termination_unproven
-		or not _mutation_termination_unproven.is_empty()
+		not _mutation_termination_unproven.is_empty()
 		or MutationLock.is_locked()
 	)
 	return {
@@ -209,230 +189,12 @@ func quiesce(deadline_msec: int = 0) -> Dictionary:
 	}
 
 
-## Re-open the same owner after a pre-activation update failure. Successful
-## activation tears down the plugin instead, so this is only a bail-out path.
+## Re-open the same owner after a quiesce.
 func resume_after_quiesce() -> void:
 	if _refresh_state != RefreshState.SHUTTING_DOWN:
 		return
 	_refresh_state = RefreshState.IDLE
-	_set_post_update_cancelled(false)
 	activate()
-
-
-## Start the hard post-update client barrier. The signed transaction outcome
-## supplies both versions; a mismatch with the code actually loaded fails
-## closed before touching client config or starting the server.
-func begin_post_update_repin(
-	from_version: String, to_version: String, replace_owned_mismatches: bool = false
-) -> Dictionary:
-	## `from_version` is empty when the closed-editor installer put v4 into a
-	## project that had no add-on: nothing was replaced, and owned client
-	## entries still repin to the installed version on this first start.
-	var replaced := from_version.strip_edges()
-	var installed := to_version.strip_edges()
-	if installed.is_empty():
-		return {"ok": false, "error": "Post-update target version is missing."}
-	if installed != ClientConfigurator.get_plugin_version():
-		return {"ok": false, "error": "Post-update target does not match the loaded plugin."}
-	if MutationLock.is_locked():
-		return {"ok": false, "error": MutationLock.recovery_message()}
-	if _post_update_termination_unproven or not _mutation_termination_unproven.is_empty():
-		return {"ok": false, "error": MutationLock.recovery_message()}
-	if (
-		_accepting_work
-		or _post_update_thread != null
-		or _refresh_thread != null
-		or not _action_threads.is_empty()
-		or _refresh_state == RefreshState.SHUTTING_DOWN
-	):
-		return {"ok": false, "error": "Client work is not idle for post-update migration."}
-	ClientConfigurator.warm_env_snapshot()
-	_warm_worker_bytecode()
-	var probes: Array[Dictionary] = []
-	for client_id in ClientConfigurator.client_ids():
-		var probe := ClientConfigurator.client_status_probe_snapshot(client_id)
-		## Manual-only descriptors remain visible in ordinary status UI, but M6
-		## cannot safely parse or rewrite them. In particular Zed owns JSONC and
-		## may contain comments that the strict shared JSON parser must reject.
-		## Keep manual remediation outside the hard startup barrier.
-		if not probe.is_empty() and bool(probe.get("automatic_config_edits", true)):
-			probes.append(probe)
-	var context := ClientConfigurator.capture_launch_context()
-	if context.is_empty():
-		return {"ok": false, "error": "Post-update launch context is unavailable."}
-	_set_post_update_cancelled(false)
-	_post_update_generation += 1
-	_post_update_thread = Thread.new()
-	var start_error := _post_update_thread.start(
-		Callable(self, "_run_post_update_repin").bind(
-			probes,
-			context,
-			replaced,
-			installed,
-			replace_owned_mismatches,
-			_post_update_generation,
-		)
-	)
-	if start_error != OK:
-		_post_update_thread = null
-		return {"ok": false, "error": "Could not start post-update client migration."}
-	set_process(true)
-	_publish_snapshot()
-	return {"ok": true}
-
-
-func _run_post_update_repin(
-	probes: Array[Dictionary],
-	context: Dictionary,
-	from_version: String,
-	to_version: String,
-	replace_owned_mismatches: bool,
-	generation: int,
-) -> Dictionary:
-	var prewarm := ClientConfigurator.prewarm_server_package_blocking(
-		to_version,
-		ClientConfigurator.PREWARM_TIMEOUT_MS,
-		Callable(self, "_is_post_update_cancelled"),
-	)
-	var configured_ids: Array[String] = []
-	var repinned_ids: Array[String] = []
-	var foreign_ids: Array[String] = []
-	var deferred: Array[Dictionary] = []
-	if bool(prewarm.get("termination_failed", false)):
-		return _post_update_result(
-			false,
-			generation,
-			configured_ids,
-			repinned_ids,
-			"Post-update package pre-warm could not be proven stopped; stop relevant uvx processes or reboot before retrying.",
-			prewarm,
-			true,
-		)
-	var server_url := ClientConfigurator.server_url_from(context)
-	var resolved_launch := ClientConfigurator.resolve_attach_launch(context)
-	for probe in probes:
-		if _is_post_update_cancelled():
-			return _post_update_result(false, generation, configured_ids, repinned_ids,
-				"Post-update client migration was cancelled.", prewarm)
-		var client_id := String(probe.get("id", ""))
-		var details := ClientConfigurator.check_status_details_for_url_with_cli_path(
-			client_id,
-			server_url,
-			String(probe.get("cli_path", "")),
-			context,
-			resolved_launch,
-		)
-		var status := int(details.get("status", Client.Status.ERROR))
-		if status == Client.Status.NOT_CONFIGURED:
-			continue
-		if status == Client.Status.ERROR:
-			## One client whose configuration cannot even be read must not
-			## hold every other client and the server itself hostage: leave
-			## it for the dock's Configure and say so.
-			deferred.append({
-				"id": client_id,
-				"reason": "its configuration could not be read: %s"
-				% str(details.get("error_msg", "unknown error")),
-			})
-			continue
-		if status == Client.Status.CONFIGURED:
-			configured_ids.append(client_id)
-			continue
-		if replace_owned_mismatches:
-			## A major migration rewrites only entries that launch Godot AI.
-			## An entry under our name that starts something else is the
-			## user's own server: leave it, name it, let Configure replace it.
-			if not bool(details.get("owned", false)):
-				foreign_ids.append(client_id)
-				continue
-		elif not ClientConfigurator.entry_drift_is_version_pin_only(
-			client_id, from_version, context
-		):
-			## #890's write restriction stands: an entry that is not provably
-			## what Configure wrote before the update is never rewritten here.
-			## But refusing the write is not a reason to refuse the server
-			## (#999): the entry is left untouched, named, and deferred to
-			## the dock's Configure, and startup continues.
-			deferred.append({
-				"id": client_id,
-				"reason": "its godot-ai entry differs from what Configure wrote before the update",
-			})
-			continue
-		var configured := ClientConfigurator.configure(client_id, server_url, context)
-		if str(configured.get("status", "error")) != "ok":
-			return _post_update_result(false, generation, configured_ids, repinned_ids,
-				"%s repin failed: %s" % [client_id, str(configured.get("message", "unknown error"))],
-				prewarm,
-				bool(configured.get("termination_failed", false)),
-				client_id)
-		var verified := ClientConfigurator.check_status_details_for_url_with_cli_path(
-			client_id,
-			server_url,
-			String(probe.get("cli_path", "")),
-			context,
-			resolved_launch,
-		)
-		if int(verified.get("status", Client.Status.ERROR)) != Client.Status.CONFIGURED:
-			return _post_update_result(false, generation, configured_ids, repinned_ids,
-				"%s repin could not be verified." % client_id, prewarm)
-		configured_ids.append(client_id)
-		repinned_ids.append(client_id)
-	configured_ids.sort()
-	repinned_ids.sort()
-	foreign_ids.sort()
-	deferred.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.id) < str(b.id))
-	return _post_update_result(
-		true, generation, configured_ids, repinned_ids, "", prewarm, false, "", foreign_ids, deferred
-	)
-
-
-static func _post_update_result(
-	ok: bool,
-	generation: int,
-	configured_ids: Array[String],
-	repinned_ids: Array[String],
-	error: String,
-	prewarm: Dictionary,
-	termination_failed: bool = false,
-	unsafe_client_id: String = "",
-	foreign_ids: Array[String] = [],
-	deferred: Array[Dictionary] = [],
-) -> Dictionary:
-	return {
-		"ok": ok,
-		"generation": generation,
-		"configured_ids": configured_ids.duplicate(),
-		"repinned_ids": repinned_ids.duplicate(),
-		"error": error,
-		"prewarm": prewarm.duplicate(true),
-		"termination_failed": termination_failed,
-		"unsafe_client_id": unsafe_client_id,
-		## Entries under our name that launch something else; left unchanged.
-		"foreign_ids": foreign_ids.duplicate(),
-		## `{id, reason}` for entries the migration left unchanged because
-		## they were unreadable or drifted beyond the version pin (#999).
-		## They are the dock's Configure job, not a startup barrier.
-		"deferred": deferred.duplicate(true),
-	}
-
-
-func _poll_post_update_repin() -> void:
-	if _post_update_thread == null or _post_update_thread.is_alive():
-		return
-	var payload: Variant = _post_update_thread.wait_to_finish()
-	_post_update_thread = null
-	if _refresh_state == RefreshState.SHUTTING_DOWN:
-		return
-	var result: Dictionary = (
-		(payload as Dictionary).duplicate(true)
-		if payload is Dictionary
-		else {"ok": false, "error": "Post-update client migration returned no result."}
-	)
-	_record_unproven_post_update_result(result)
-	if int(result.get("generation", -1)) != _post_update_generation:
-		return
-	post_update_repin_completed.emit(result)
-	_publish_snapshot()
 
 
 func request_action(client_id: String, action: String) -> bool:
@@ -500,7 +262,7 @@ func _start_action(client_id: String, action: String, request_id: String) -> Dic
 		_action_names.erase(client_id)
 		_action_request_ids.erase(client_id)
 		return {"ok": false, "error": "Could not start client worker thread."}
-	## Same invariant `begin_post_update_repin` states: a live Thread is only
+	## A live Thread is only
 	## ever joined from `_process`, so spawning one must guarantee the poll.
 	set_process(true)
 	_publish_snapshot()
@@ -635,20 +397,6 @@ func _record_unproven_action_result(
 		or bool(prewarm.get("termination_failed", false))
 	):
 		_mark_mutation_termination_unproven(client_id, action)
-
-
-func _record_unproven_post_update_result(payload: Variant) -> void:
-	if not payload is Dictionary:
-		return
-	var result := payload as Dictionary
-	if not bool(result.get("termination_failed", false)):
-		return
-	var client_id := str(result.get("unsafe_client_id", ""))
-	if client_id.is_empty():
-		_post_update_termination_unproven = true
-		Engine.set_meta(POST_UPDATE_UNPROVEN_META, true)
-	else:
-		_mark_mutation_termination_unproven(client_id, "post_update_repin")
 
 
 func _mark_mutation_termination_unproven(client_id: String, action: String) -> void:
@@ -926,19 +674,6 @@ func _is_action_cancelled(client_id: String) -> bool:
 	_action_cancel_mutex.lock()
 	var cancelled := bool(_action_cancelled.get(client_id, false))
 	_action_cancel_mutex.unlock()
-	return cancelled
-
-
-func _set_post_update_cancelled(cancelled: bool) -> void:
-	_post_update_cancel_mutex.lock()
-	_post_update_cancelled = cancelled
-	_post_update_cancel_mutex.unlock()
-
-
-func _is_post_update_cancelled() -> bool:
-	_post_update_cancel_mutex.lock()
-	var cancelled := _post_update_cancelled
-	_post_update_cancel_mutex.unlock()
 	return cancelled
 
 

@@ -51,7 +51,7 @@ static func env_truthy(var_name: String) -> bool:
 
 
 ## #691: EditorInterface / EditorSettings are not thread-safe, and the dock
-## runs Configure / Remove on a worker Thread (mcp_dock.gd
+## runs Configure / Remove on a worker Thread (client_job_owner.gd
 ## `_run_client_action_worker` -> McpClientConfigurator -> McpCliStrategy
 ## `_format_args` -> client_scope()). Same contract as
 ## McpClientConfigurator._editor_setting_lookup: the main thread does a live
@@ -112,14 +112,15 @@ static func client_scope() -> String:
 ## Returns true if telemetry should be active, checking in priority order:
 ##   1. GODOT_AI_DISABLE_TELEMETRY / DISABLE_TELEMETRY env vars
 ##   2. The godot_ai/telemetry_enabled EditorSetting written by the dock UI
-## Defaults to true when neither source has set a preference.
+## Off unless the user turned it on. The server additionally needs
+## GODOT_AI_ENABLE_TELEMETRY and GODOT_AI_TELEMETRY_ENDPOINT to send.
 static func telemetry_enabled() -> bool:
 	if env_truthy("GODOT_AI_DISABLE_TELEMETRY") or env_truthy("DISABLE_TELEMETRY"):
 		return false
 	var es := EditorInterface.get_editor_settings()
 	if es != null and es.has_setting(SETTING_TELEMETRY_ENABLED):
 		return bool(es.get_setting(SETTING_TELEMETRY_ENABLED))
-	return true
+	return false
 
 
 ## Returns whether MCP log lines should echo to the Godot console. Read at

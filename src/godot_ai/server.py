@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import socket
 import time
 from collections.abc import AsyncIterator, Iterable, Sequence
@@ -32,6 +33,7 @@ from godot_ai.middleware import (
     HintOpTypoOnManage,
     ParseStringifiedParams,
     PreserveGodotCommandErrorData,
+    ResolveLegacyToolNames,
     StripClientWrapperKwargs,
     TrackMcpSessions,
 )
@@ -73,6 +75,7 @@ from godot_ai.telemetry import (
     record_telemetry,
     shutdown_if_initialized,
 )
+from godot_ai.tools._meta_tool import MANAGE_OP_ALIASES, publish_manage_tools
 from godot_ai.tools.animation import register_animation_tools
 from godot_ai.tools.animation_tree import register_animation_tree_tools
 from godot_ai.tools.api import register_api_tools
@@ -84,9 +87,9 @@ from godot_ai.tools.body import register_body_tools
 from godot_ai.tools.camera import register_camera_tools
 from godot_ai.tools.character import register_character_tools
 from godot_ai.tools.client import register_client_tools
-from godot_ai.tools.cloud import register_cloud_tools
 from godot_ai.tools.compute import register_compute_tools
 from godot_ai.tools.config import register_config_tools
+from godot_ai.tools.consolidation import SUMMARIES, tool_name_for
 from godot_ai.tools.crypto import register_crypto_tools
 from godot_ai.tools.csg import register_csg_tools
 from godot_ai.tools.curve import register_curve_tools
@@ -163,12 +166,7 @@ from godot_ai.transport.capability import (
     validate_launch_capabilities,
     write_capabilities,
 )
-from godot_ai.transport.origin_guard import (
-    CORSMiddleware,
-    IPNetwork,
-    LocalhostOnlyHTTPMiddleware,
-)
-from godot_ai.transport.rest_gateway import register_rest_gateway
+from godot_ai.transport.origin_guard import IPNetwork, LocalhostOnlyHTTPMiddleware
 from godot_ai.transport.security import BoundedHTTPMiddleware, CapabilityAuthMiddleware
 from godot_ai.transport.websocket import GodotWebSocketServer
 
@@ -206,7 +204,6 @@ class GodotAIFastMCP(FastMCP):
     def http_app(self, *args: Any, **kwargs: Any):
         app = super().http_app(*args, **kwargs)
         transport = kwargs.get("transport", "http")
-        app = CORSMiddleware(app)
         if transport in ("http", "streamable-http"):
             app = StaleMcpSessionDiagnosticMiddleware(app)
         app = BoundedHTTPMiddleware(app)
@@ -216,11 +213,7 @@ class GodotAIFastMCP(FastMCP):
         ## including ``sse`` so ``/godot-ai/status`` and the FastMCP
         ## endpoints are guarded uniformly. ``--allow-host`` (#421) widens
         ## only the Host allowlist to named LAN CIDRs; None = loopback-only.
-        return LocalhostOnlyHTTPMiddleware(
-            app,
-            getattr(self, "_allow_host_networks", None),
-            getattr(self, "_allow_remote", False),
-        )
+        return LocalhostOnlyHTTPMiddleware(app, getattr(self, "_allow_host_networks", None))
 
 
 ## ---------------------------------------------------------------------------
@@ -241,7 +234,6 @@ _CORE_VERB_LINES: tuple[str, ...] = (
     "  scene_get_hierarchy               — paginated scene tree walk\n",
     "  node_get_properties               — full property snapshot\n",
     "  session_activate                  — pin commands to one editor\n",
-    "  ping                              — lightweight engine and server probe\n",
 )
 
 ## Non-core named verbs, grouped into display lines: (separator, ((verb,
@@ -270,366 +262,6 @@ _NAMED_VERB_LINES: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("editor_reload_plugin", "editor"),
             ("animation_create", "animation"),
         ),
-    ),
-)
-
-## Rollup display blocks in advertised order: (domain, text). Excluding a
-## domain drops its ``<domain>_manage`` from registration (core-bearing
-## domains keep only their core verb), so the block drops here too. A
-## ``None`` domain is unconditional text: ``session_manage`` stays
-## registered under any exclusion set, and the bare "\n" is the historical
-## blank line before the tilemap/tileset pair (kept for byte-stability of
-## the no-exclusion output).
-_ROLLUP_BLOCKS: tuple[tuple[str | None, str], ...] = (
-    ("scene", "  scene_manage     create, save_as, get_roots\n"),
-    (
-        "node",
-        "  node_manage      get_children, get_groups, delete, duplicate, rename,\n"
-        "                   move, reparent, add_to_group, remove_from_group\n",
-    ),
-    ("script", "  script_manage    read, detach, find_symbols\n"),
-    (
-        "project",
-        "  project_manage   stop, settings_get, settings_set, set_main_scene,\n"
-        "                   apply_preset, get_info\n",
-    ),
-    (
-        "editor",
-        "  editor_manage    state, selection_get/set, monitors_get, quit, logs_clear,\n"
-        "                   game_eval\n",
-    ),
-    (None, "  session_manage   list\n"),
-    ("testing", "  test_manage      results_get\n"),
-    (
-        "animation",
-        "  animation_manage player_create, delete, validate, add_property_track,\n"
-        "                   add_method_track, set_autoplay, play, stop, list, get,\n"
-        "                   create_simple, preset_fade/slide/shake/pulse\n",
-    ),
-    (
-        "material",
-        "  material_manage  create, set_param, set_shader_param, get, list, assign,\n"
-        "                   apply_to_node, apply_preset\n",
-    ),
-    (
-        "audio",
-        "  audio_manage     player_create, player_set_stream, player_set_playback,\n"
-        "                   play, stop, list, generate_procedural_sfx,\n"
-        "                   scaffold_buses, scaffold_music_player,\n"
-        "                   scaffold_sound_manager, bus_list, bus_add,\n"
-        "                   bus_remove, bus_set_properties, bus_add_effect,\n"
-        "                   bus_save_layout\n",
-    ),
-    (
-        "character",
-        "  character_manage scaffold_2d, scaffold_3d\n",
-    ),
-    (
-        "dialogue",
-        "  dialogue_manage  scaffold_system, create_dialogue\n",
-    ),
-    (
-        "save",
-        "  save_manage      scaffold_save_system, save_slot, load_slot, list_slots,\n"
-        "                   delete_slot\n",
-    ),
-    (
-        "fsm",
-        "  fsm_manage       scaffold_fsm\n",
-    ),
-    (
-        "particle",
-        "  particle_manage  create, set_main, set_process, set_draw_pass, restart,\n"
-        "                   get, apply_preset\n",
-    ),
-    (
-        "camera",
-        "  camera_manage    create, configure, set_limits_2d, set_damping_2d,\n"
-        "                   follow_2d, get, list, apply_preset\n",
-    ),
-    ("signal", "  signal_manage    list, connect, disconnect\n"),
-    (
-        "input_map",
-        "  input_map_manage list, add_action, ensure_action, remove_action,\n"
-        "                   bind_event, ensure_binding\n",
-    ),
-    (
-        "game",
-        "  game_manage      get_scene_tree, get_node_info, get_ui_elements,\n"
-        "                   input_key, input_mouse, input_gamepad, input_action,\n"
-        "                   input_state\n",
-    ),
-    ("autoload", "  autoload_manage  list, add, remove\n"),
-    ("filesystem", "  filesystem_manage read_text, write_text, reimport, scan, search\n"),
-    (
-        "theme",
-        "  theme_manage     create, set_color, set_constant, set_font_size,\n"
-        "                   set_stylebox_flat, apply\n",
-    ),
-    ("ui", "  ui_manage        set_anchor_preset, set_text, build_layout, draw_recipe\n"),
-    (
-        "resource",
-        "  resource_manage  search, load, assign, get_info, create,\n"
-        "                   curve_set_points, environment_create,\n"
-        "                   physics_shape_autofit, physics_shape_generate,\n"
-        "                   gradient_texture_create,\n"
-        "                   noise_texture_create\n",
-    ),
-    ("api", "  api_manage       get_class\n"),
-    ("client", "  client_manage    status, configure, remove\n"),
-    (None, "\n"),
-    (
-        "tilemap",
-        "  tilemap_manage   tilemap_set_cell, tilemap_set_cells_rect,\n"
-        "                   tilemap_clear, tilemap_get_cells\n",
-    ),
-    ("tileset", "  tileset_manage   tileset_get_atlas_tiles, tileset_get_atlas_image\n"),
-    (
-        "gridmap",
-        "  gridmap_manage   gridmap_set_item, gridmap_fill, gridmap_clear,\n"
-        "                   gridmap_get_used_cells, gridmap_list_library_items\n",
-    ),
-    ("csg", "  csg_manage       csg_create, csg_set_operation\n"),
-    (
-        "navigation",
-        "  navigation_manage setup_region_2d, attach_agent_2d, bake_2d,\n"
-        "                   setup_region_3d, attach_agent_3d, bake_3d\n",
-    ),
-    ("custom", "  custom_manage    list, invoke\n"),
-    (
-        "omni",
-        "  omni_manage      eval, call, get, set, inspect, instantiate, ui_tree,\n"
-        "                   ui_click, ui_type, instantiate_prefab, shader_create,\n"
-        "                   mesh_primitive, collision_shape, preset_motion, ping\n",
-    ),
-    ("shader", "  shader_manage    create, apply_preset, set_param, get_params\n"),
-    (
-        "physics",
-        "  physics_manage   raycast_2d, raycast_3d, query_point_2d,\n"
-        "                   query_point_3d, scaffold_sensor, shapecast_scaffold,\n"
-        "                   set_layer_names, get_layer_names\n",
-    ),
-    (
-        "localization",
-        "  localization_manage scaffold_csv, add_entry, get_locales, set_locale,\n"
-        "                   translate, extract_strings\n",
-    ),
-    (
-        "geometry",
-        "  geometry_manage  polygon_boolean, polygon_offset, triangulate,\n"
-        "                   convex_hull, scaffold_polygon_2d, generate_mesh\n",
-    ),
-    (
-        "viewport",
-        "  viewport_manage  create_subviewport, scaffold_splitscreen,\n"
-        "                   wire_render_texture, get_viewport_tree, set_properties\n",
-    ),
-    (
-        "multiplayer",
-        "  multiplayer_manage scaffold_network_manager, scaffold_spawner,\n"
-        "                   scaffold_synchronizer, get_network_status\n",
-    ),
-    (
-        "tween",
-        "  tween_manage     create, preset_animation, generate_code\n",
-    ),
-    (
-        "profiler",
-        "  profiler_manage  get_monitors, get_memory_info, get_render_info,\n"
-        "                   get_physics_info\n",
-    ),
-    (
-        "display",
-        "  display_manage   set_mode, get_display_info, set_window_rect,\n"
-        "                   set_vsync, set_mouse_mode, scaffold_subwindow\n",
-    ),
-    (
-        "loader",
-        "  loader_manage    start_load, get_status, get_resource,\n"
-        "                   scaffold_loading_screen\n",
-    ),
-    (
-        "compute",
-        "  compute_manage   create_shader, get_device_info, run_compute\n",
-    ),
-    (
-        "export",
-        "  export_manage    list_presets, get_preset_info, run_export\n",
-    ),
-    (
-        "xr",
-        "  xr_manage        scaffold_xr_rig, get_xr_status,\n"
-        "                   generate_xr_startup_script\n",
-    ),
-    (
-        "undo_redo",
-        "  undo_redo_manage get_history, undo, redo\n",
-    ),
-    (
-        "path",
-        "  path_manage      create_curve_2d, create_curve_3d, scaffold_path,\n"
-        "                   sample_baked_points, generate_spline\n",
-    ),
-    (
-        "mesh",
-        "  mesh_manage      generate_surface_mesh, deform_mesh, create_primitive,\n"
-        "                   get_mesh_info\n",
-    ),
-    (
-        "rendering",
-        "  rendering_manage scaffold_world_environment, set_environment_effects,\n"
-        "                   set_camera_attributes, apply_lighting_preset,\n"
-        "                   get_environment_info\n",
-    ),
-    (
-        "skeleton",
-        "  skeleton_manage  get_skeleton_info, set_bone_pose,\n"
-        "                   scaffold_bone_attachment, scaffold_ragdoll\n",
-    ),
-    (
-        "crypto",
-        "  crypto_manage    hash_file, hash_string, generate_random_bytes,\n"
-        "                   generate_rsa_key, generate_self_signed_cert,\n"
-        "                   hmac_digest\n",
-    ),
-    (
-        "plugin",
-        "  plugin_manage    list_plugins, set_plugin_enabled, scaffold_plugin\n",
-    ),
-    (
-        "pck",
-        "  pck_manage       create_pck, load_pck, inspect_pck\n",
-    ),
-    (
-        "system",
-        "  system_manage    get_system_info, get_time, set_time_scale,\n"
-        "                   get_clipboard, set_clipboard, get_env, set_env\n",
-    ),
-    (
-        "light",
-        "  light_manage     scaffold_light_3d, scaffold_light_2d, scaffold_decal,\n"
-        "                   scaffold_probe, set_light_properties, get_light_info\n",
-    ),
-    (
-        "http",
-        "  http_manage      scaffold_http_request, send_request, download_file\n",
-    ),
-    (
-        "shader_global",
-        "  shader_global_manage list_globals, set_global, add_global,\n"
-        "                   remove_global\n",
-    ),
-    (
-        "recording",
-        "  recording_manage capture_viewport, configure_movie_writer,\n"
-        "                   get_writer_status\n",
-    ),
-    (
-        "texture",
-        "  texture_manage   create_image, create_atlas, get_texture_info,\n"
-        "                   create_curve_texture\n",
-    ),
-    (
-        "font",
-        "  font_manage      create_system_font, create_font_variation,\n"
-        "                   create_label_settings, get_font_info\n",
-    ),
-    (
-        "network",
-        "  network_manage   scaffold_tcp_server, scaffold_websocket_peer,\n"
-        "                   scaffold_udp_peer, get_network_interfaces\n",
-    ),
-    (
-        "visual_shader",
-        "  visual_shader_manage create_visual_shader, add_node, connect_nodes,\n"
-        "                   get_graph\n",
-    ),
-    (
-        "animation_tree",
-        "  animation_tree_manage scaffold_state_machine, add_state, add_transition,\n"
-        "                   scaffold_blend_tree, get_tree_info\n",
-    ),
-    (
-        "sprite",
-        "  sprite_manage    create_sprite_frames, scaffold_animated_sprite,\n"
-        "                   scaffold_multimesh, configure_line_2d\n",
-    ),
-    (
-        "editor_settings",
-        "  editor_settings_manage get_setting, set_setting, list_settings,\n"
-        "                   get_editor_paths\n",
-    ),
-    (
-        "joint",
-        "  joint_manage     scaffold_joint_2d, scaffold_joint_3d, configure_joint,\n"
-        "                   get_joint_info\n",
-    ),
-    (
-        "occluder",
-        "  occluder_manage  scaffold_occluder_3d, scaffold_occluder_2d,\n"
-        "                   get_occluder_info\n",
-    ),
-    (
-        "config",
-        "  config_manage    config_read, config_write, json_parse, json_generate,\n"
-        "                   expression_eval\n",
-    ),
-    (
-        "parallax",
-        "  parallax_manage  scaffold_parallax, scaffold_canvas_layer,\n"
-        "                   scaffold_visibility_notifier, get_parallax_info\n",
-    ),
-    (
-        "body",
-        "  body_manage      configure_body, apply_impulse, set_collision_layer_mask,\n"
-        "                   scaffold_character_body, get_body_info\n",
-    ),
-    (
-        "world",
-        "  world_manage     configure_world_environment, create_sky_material,\n"
-        "                   set_volumetric_fog, configure_camera_attributes,\n"
-        "                   get_world_info\n",
-    ),
-    (
-        "audio_effect",
-        "  audio_effect_manage add_effect_to_bus, configure_effect,\n"
-        "                   remove_effect, list_bus_effects\n",
-    ),
-    (
-        "nav_query",
-        "  nav_query_manage query_path_2d, query_path_3d, scaffold_nav_link,\n"
-        "                   scaffold_nav_obstacle, get_nav_map_info\n",
-    ),
-    (
-        "headless",
-        "  headless_manage  run_script, run_headless_scene, export_project_cli,\n"
-        "                   reimport_assets_cli, get_engine_info\n",
-    ),
-    (
-        "cloud",
-        "  cloud_manage     get_tunnel_status, get_action_schema_url,\n"
-        "                   test_cloud_connection\n",
-    ),
-    (
-        "gi",
-        "  gi_manage        create_decal, configure_decal, create_reflection_probe,\n"
-        "                   create_voxel_gi, create_lightmap_gi, get_gi_info\n",
-    ),
-    (
-        "input_event",
-        "  input_event_manage simulate_action, simulate_key, simulate_mouse_button,\n"
-        "                   simulate_mouse_motion, replay_macro, get_input_state\n",
-    ),
-    (
-        "physics_query",
-        "  physics_query_manage intersect_ray_3d, intersect_ray_2d, intersect_point_3d,\n"
-        "                   intersect_point_2d, intersect_shape_3d, cast_motion_3d\n",
-    ),
-    (
-        "curve",
-        "  curve_manage     create_curve_1d, create_curve_2d, create_curve_3d,\n"
-        "                   create_gradient, create_gradient_texture,\n"
-        "                   sample_curve, sample_gradient\n",
     ),
 )
 
@@ -662,7 +294,7 @@ def build_instructions(exclude: set[str]) -> str:
     """Build the MCP ``instructions`` string for one exclusion set.
 
     Pure function of ``exclude`` so tests can pin both outputs: with no
-    exclusions the result matches the frozen current capability guidance;
+    exclusions it describes every tool;
     with exclusions, the excluded domains' named verbs and rollup lines are
     omitted, the named-verb count reflects what is actually registered, and
     a trailing section names the exclusions (#772).
@@ -677,7 +309,9 @@ def build_instructions(exclude: set[str]) -> str:
         verb_lines.append("  " + separator.join(kept) + "\n")
 
     rollup_lines = [
-        text for domain, text in _ROLLUP_BLOCKS if domain is None or domain not in exclude
+        f"  {tool_name_for(domain)} — {summary}\n"
+        for domain, summary in SUMMARIES.items()
+        if domain == "session" or domain not in exclude
     ]
 
     parts = [
@@ -686,7 +320,8 @@ def build_instructions(exclude: set[str]) -> str:
         "Core named verbs (always loaded — common reads + high-traffic writes):\n",
         *verb_lines,
         "\n",
-        "Domain rollups (one tool per domain; pass `op=` + a `params` dict):\n",
+        "Domain rollups (one tool per subject; pass `op=` + a `params` dict, the tool "
+        "description lists every op):\n",
         *rollup_lines,
         "\n",
         _INSTRUCTIONS_FOOTER,
@@ -740,7 +375,6 @@ def create_server(
     owner_pid: int | None = None,
     allow_host_networks: Sequence[IPNetwork] | None = None,
     ws_socket: socket.socket | None = None,
-    allow_remote: bool = False,
 ) -> FastMCP:
     logging.basicConfig(level=logging.INFO, format="%(name)s | %(message)s")
     capabilities = validate_launch_capabilities(capabilities.http, capabilities.websocket)
@@ -941,6 +575,7 @@ def create_server(
                 logger.debug("Telemetry shutdown failed", exc_info=True)
 
     exclude = set(exclude_domains or ())
+    ## Excluding a published domain also drops the small domains merged into it.
     if exclude:
         logger.info("Excluding tool domains: %s", ", ".join(sorted(exclude)))
 
@@ -955,7 +590,6 @@ def create_server(
     ## #421: stash the --allow-host CIDRs where http_app() reads them when it
     ## installs the rebinding guard middleware. None = loopback-only (default).
     mcp._allow_host_networks = list(allow_host_networks) if allow_host_networks else None
-    mcp._allow_remote = allow_remote
 
     ## Middleware registration order is load-bearing — do not reorder
     ## without reading the rationale below. Locked by
@@ -975,6 +609,10 @@ def create_server(
     ##    MCP tool result. Must be outermost so no inner middleware can
     ##    collapse the structured payload into plain text before this
     ##    catches it.
+    ##
+    ##    ``ResolveLegacyToolNames`` comes next: every layer below looks the
+    ##    tool and op up by their current name, so old names must be
+    ##    translated first.
     ##
     ## 2. ``StripClientWrapperKwargs`` — early on the request side. Removes
     ##    known client-injected wrapper kwargs (e.g. Cline's
@@ -1004,6 +642,7 @@ def create_server(
     ##    ServerSession.send_tool_list_changed(). Never reshapes request or
     ##    response, so its position in the chain is irrelevant.
     mcp.add_middleware(PreserveGodotCommandErrorData())
+    mcp.add_middleware(ResolveLegacyToolNames(MANAGE_OP_ALIASES))
     mcp.add_middleware(StripClientWrapperKwargs())
     mcp.add_middleware(ParseStringifiedParams())
     mcp.add_middleware(FoldFlatManageParams())
@@ -1044,6 +683,7 @@ def create_server(
                 ## In particular, owner_type is self-reported and MUST NEVER
                 ## authorize killing or replacing a process.
                 "instance_id": SERVER_INSTANCE_ID,
+                "pid": os.getpid(),
                 "owner_type": owner_type_from_env(),
                 "attach_protocol_version": ATTACH_PROTOCOL_VERSION,
                 "tool_catalog_hash": catalog_digest,
@@ -1165,6 +805,8 @@ def create_server(
         if not released:
             return _lease_error(LeaseNotFound(str(payload["lease_id"])))
         return JSONResponse({"released": True, "instance_id": SERVER_INSTANCE_ID})
+
+    mcp._pending_manage_specs = {}
 
     ## Core-bearing domains: always registered. ``include_non_core=False`` keeps
     ## only the core tool alive when the user excluded that domain.
@@ -1318,8 +960,6 @@ def create_server(
         register_nav_query_tools(mcp)
     if "headless" not in exclude:
         register_headless_tools(mcp)
-    if "cloud" not in exclude:
-        register_cloud_tools(mcp)
     if "gi" not in exclude:
         register_gi_tools(mcp)
     if "input_event" not in exclude:
@@ -1328,9 +968,7 @@ def create_server(
         register_physics_query_tools(mcp)
     if "curve" not in exclude:
         register_curve_tools(mcp)
-
-    register_rest_gateway(mcp)
-
+    publish_manage_tools(mcp, exclude)
 
     register_session_resources(mcp)
     register_scene_resources(mcp)

@@ -1514,9 +1514,7 @@ class TestSecureV4Handshake:
         assert exc_info.value.rcvd.code == 1008
         assert harness.registry.get("duplicate-proof") is None
 
-    @pytest.mark.parametrize(
-        "godot_version", ["4.5.0", "4.6.9", "5.0.0", "4.7rc1"]
-    )
+    @pytest.mark.parametrize("godot_version", ["4.5.0", "4.6.9", "5.0.0", "4.7rc1"])
     async def test_authenticated_unsupported_editor_cannot_publish(self, harness, godot_version):
         ws = await websockets.connect(f"ws://127.0.0.1:{harness.port}")
         nonce = await send_auth_hello(ws)
@@ -2009,8 +2007,7 @@ class TestMalformedFrameResilience:
             '"event":"scene_changed","data":{"readiness":"playing"}}'
         )
         await plugin.ws.send(
-            '{"type":"event","event":"readiness_changed",'
-            '"data":{"readiness":NaN}}'
+            '{"type":"event","event":"readiness_changed","data":{"readiness":NaN}}'
         )
         await asyncio.sleep(0.1)
 

@@ -28,9 +28,12 @@ async def scene_create(
     path: str,
     root_type: str = "Node3D",
     root_name: str = "",
+    overwrite: bool = False,
 ) -> dict:
     await require_writable_async(runtime)
     params: dict = {"path": path, "root_type": root_type}
+    if overwrite:
+        params["overwrite"] = True
     if root_name:
         params["root_name"] = root_name
     return await runtime.send_command("create_scene", params)
@@ -116,3 +119,13 @@ async def scene_diagnose(
         params["root_path"] = root_path
     return await runtime.send_command("scene_diagnose", params, timeout=30.0)
 
+
+async def scene_save_branch_as_scene(
+    runtime: DirectRuntime, path: str, save_path: str, overwrite: bool = False
+) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "scene_save_branch",
+        {"path": path, "save_path": save_path, "overwrite": overwrite},
+        timeout=30.0,
+    )

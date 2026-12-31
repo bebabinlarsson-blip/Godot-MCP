@@ -85,7 +85,9 @@ change, telemetry toggle, or tool-domain change. Never silently fall back to a
 bare `uvx` command for these entries—report ERROR and leave the config untouched
 when no verified tier exists.
 
-The uvx tier is isolated/no-config/no-build and names official PyPI explicitly.
+The uvx tier is isolated/no-config/no-build. The server wheel is a direct URL on
+this fork's GitHub release; only its dependencies come from PyPI, named explicitly.
+The `godot-ai` name on PyPI belongs to upstream and is never requested.
 Godot-owned server/prewarm spawns also clear inherited uv resolution controls;
 client-owned bridges carry the same resolver policy in their persisted argv.
 Only the process-local qualification switch documented in the release plan may
@@ -303,7 +305,7 @@ header works only until the next server start.
    `.ssh\authorized_keys`.
 2. **In the dock:** open the client row's **Run this manually** entry and copy
    the command. It has the shape
-   `uvx --isolated --no-config ... --from godot-ai==<plugin version> godot-ai
+   `uvx --isolated --no-config ... --from https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v<version>/godot_ai-<version>-py3-none-any.whl godot-ai
    attach --port <http port> --ws-port <ws port>` plus `--exclude-domains` and
    `--disable-telemetry` when those settings apply.
 3. **On the client's machine:** configure the MCP server as a stdio command
@@ -316,7 +318,7 @@ header works only until the next server start.
      "args": [
        "-T", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR",
        "you@host.docker.internal",
-       "uvx --isolated --no-config --no-env-file --no-sources --no-build --index-strategy first-index --keyring-provider disabled --index https://pypi.org/simple --default-index https://pypi.org/simple --find-links https://pypi.org/simple/godot-ai/ --link-mode copy --from godot-ai==4.0.4 godot-ai attach --port 8000 --ws-port 9500"
+       "uvx --isolated --no-config --no-env-file --no-sources --no-build --index-strategy first-index --keyring-provider disabled --index https://pypi.org/simple --default-index https://pypi.org/simple --link-mode copy --from https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v5.1.0/godot_ai-5.1.0-py3-none-any.whl godot-ai attach --port 8000 --ws-port 9500"
      ]
    }
    ```
@@ -336,8 +338,8 @@ header works only until the next server start.
    `--add-host=host.docker.internal:host-gateway` on the container. From WSL2
    in the default NAT mode, the Windows host is the address in
    `/etc/resolv.conf`'s `nameserver` line; in mirrored networking mode it is
-   `localhost`. For another machine, use its name on a network you trust, or
-   a VPN such as Tailscale; do not expose the editor port itself.
+   `localhost`. For another machine, use its name on a network you trust; do not
+   expose the editor port itself.
 
 The bridge launched this way authenticates itself on every start, so a server
 restart needs no manual step, and neither does a Godot AI **update** within

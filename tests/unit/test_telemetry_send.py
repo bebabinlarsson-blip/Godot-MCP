@@ -54,7 +54,7 @@ def _record(milestone: tel.MilestoneType | None = None) -> tel.TelemetryRecord:
 
 
 class TestSendOverHttpx:
-    """Drive the real ``_send`` path with a mocked ``httpx.Client``."""
+    """Drive the real ``_send`` path with a mocked ``httpx2.Client``."""
 
     def test_later_env_opt_out_drops_an_already_queued_record(
         self, monkeypatch, clean_env, isolated_data_dir
@@ -64,21 +64,21 @@ class TestSendOverHttpx:
         collector = tel.TelemetryCollector()
         monkeypatch.setenv("GODOT_AI_DISABLE_TELEMETRY", "true")
 
-        with patch("godot_ai.telemetry.httpx.Client") as client_cls:
+        with patch("godot_ai.telemetry.httpx2.Client") as client_cls:
             collector._send(_record())
 
         client_cls.assert_not_called()
         collector.shutdown()
 
     def test_empty_endpoint_short_circuits(self, clean_env, isolated_data_dir) -> None:
-        ## With no endpoint set, _send must not even open an httpx.Client.
+        ## With no endpoint set, _send must not even open an httpx2.Client.
         ## Telemetry is on-by-default with a baked-in endpoint, so we
         ## clear the resolved value to simulate the "invalid override
         ## fell back to empty" path (e.g. a self-host that set a
         ## malformed GODOT_AI_TELEMETRY_ENDPOINT).
         collector = tel.TelemetryCollector()
         collector.config.endpoint = ""
-        with patch("godot_ai.telemetry.httpx.Client") as client_cls:
+        with patch("godot_ai.telemetry.httpx2.Client") as client_cls:
             collector._send(_record())
         client_cls.assert_not_called()
         collector.shutdown()
@@ -106,7 +106,7 @@ class TestSendOverHttpx:
         client_inst = MagicMock()
         client_inst.post.return_value = MagicMock(status_code=200)
 
-        with patch("godot_ai.telemetry.httpx.Client", return_value=client_inst):
+        with patch("godot_ai.telemetry.httpx2.Client", return_value=client_inst):
             collector._send(_record())
 
         client_inst.post.assert_called_once()
@@ -128,7 +128,7 @@ class TestSendOverHttpx:
     def test_client_ignores_ambient_proxy_env(
         self, monkeypatch, clean_env, isolated_data_dir
     ) -> None:
-        """``httpx.Client`` must be built with ``trust_env=False``.
+        """``httpx2.Client`` must be built with ``trust_env=False``.
 
         Every other outbound client in the package pins this (attach/ensure,
         attach/lease, attach/proxy). Without it httpx honours HTTP_PROXY /
@@ -145,7 +145,7 @@ class TestSendOverHttpx:
         client_inst = MagicMock()
         client_inst.post.return_value = MagicMock(status_code=200)
 
-        with patch("godot_ai.telemetry.httpx.Client", return_value=client_inst) as ctor:
+        with patch("godot_ai.telemetry.httpx2.Client", return_value=client_inst) as ctor:
             collector._send(_record())
 
         assert ctor.call_args.kwargs.get("trust_env") is False
@@ -153,11 +153,11 @@ class TestSendOverHttpx:
         collector.shutdown()
 
     def test_client_is_reused_across_sends(self, monkeypatch, clean_env, isolated_data_dir) -> None:
-        """``httpx.Client`` must be constructed at most once per collector
+        """``httpx2.Client`` must be constructed at most once per collector
         — reusing the same instance is the whole point of caching it on
         ``self._client`` (keep-alive, warm TLS pool, lower per-record
         overhead). Locks in the behavior change vs. the original
-        per-record ``with httpx.Client(...)`` pattern.
+        per-record ``with httpx2.Client(...)`` pattern.
         """
         monkeypatch.setenv("GODOT_AI_TELEMETRY_ENDPOINT", "https://example.com/x")
         collector = tel.TelemetryCollector()
@@ -165,11 +165,11 @@ class TestSendOverHttpx:
         client_inst = MagicMock()
         client_inst.post.return_value = MagicMock(status_code=200)
 
-        with patch("godot_ai.telemetry.httpx.Client", return_value=client_inst) as ctor:
+        with patch("godot_ai.telemetry.httpx2.Client", return_value=client_inst) as ctor:
             for _ in range(5):
                 collector._send(_record())
 
-        assert ctor.call_count == 1, "httpx.Client must be built once and reused"
+        assert ctor.call_count == 1, "httpx2.Client must be built once and reused"
         assert client_inst.post.call_count == 5
 
         collector.shutdown()
@@ -184,7 +184,7 @@ class TestSendOverHttpx:
         client_inst = MagicMock()
         client_inst.post.return_value = MagicMock(status_code=200)
 
-        with patch("godot_ai.telemetry.httpx.Client", return_value=client_inst):
+        with patch("godot_ai.telemetry.httpx2.Client", return_value=client_inst):
             collector._send(_record(milestone=tel.MilestoneType.FIRST_STARTUP))
 
         payload = client_inst.post.call_args.kwargs["json"]
@@ -201,13 +201,13 @@ class TestSendOverHttpx:
         client_inst = MagicMock()
         client_inst.post.return_value = MagicMock(status_code=500)
 
-        with patch("godot_ai.telemetry.httpx.Client", return_value=client_inst):
+        with patch("godot_ai.telemetry.httpx2.Client", return_value=client_inst):
             collector._send(_record())  # must not raise
 
         collector.shutdown()
 
     def test_httperror_is_swallowed(self, monkeypatch, clean_env, isolated_data_dir) -> None:
-        import httpx as _httpx
+        import httpx2 as _httpx
 
         monkeypatch.setenv("GODOT_AI_TELEMETRY_ENDPOINT", "https://example.com/x")
         collector = tel.TelemetryCollector()
@@ -215,7 +215,7 @@ class TestSendOverHttpx:
         client_inst = MagicMock()
         client_inst.post.side_effect = _httpx.HTTPError("nope")
 
-        with patch("godot_ai.telemetry.httpx.Client", return_value=client_inst):
+        with patch("godot_ai.telemetry.httpx2.Client", return_value=client_inst):
             collector._send(_record())  # must not raise
 
         collector.shutdown()

@@ -10,7 +10,7 @@ extends RefCounted
 ## Caches per-exe so repeated dock refreshes don't fork a shell every frame.
 ##
 ## Thread safety: `find()` runs on action-worker threads
-## (`_run_client_action_worker` in `mcp_dock.gd`), and `invalidate()` runs on
+## (`_run_client_action_worker` in `client_job_owner.gd`), and `invalidate()` runs on
 ## the main thread (manual Refresh path). Godot `Dictionary` is not safe for
 ## concurrent mutation, so `_cache` / `_searched` access is guarded by
 ## `_mutex`. The mutex is held only across dictionary read/write — the slow

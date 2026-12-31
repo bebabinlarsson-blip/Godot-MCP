@@ -1,6 +1,7 @@
 @tool
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
 ## Handles editor persistent configuration via EditorSettings and EditorPaths.
@@ -17,14 +18,14 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 func get_setting(params: Dictionary) -> Dictionary:
 	var setting_name: String = params.get("setting_name", "")
 	if setting_name.is_empty():
-		return {"error": "setting_name is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "setting_name is required")
 
 	var settings := EditorInterface.get_editor_settings()
 	if settings == null:
-		return {"error": "EditorSettings not available", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "EditorSettings not available")
 
 	if not settings.has_setting(setting_name):
-		return {"error": "Setting not found: %s" % setting_name, "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Setting not found: %s" % setting_name)
 
 	return {
 		"success": true,
@@ -36,13 +37,17 @@ func get_setting(params: Dictionary) -> Dictionary:
 func set_setting(params: Dictionary) -> Dictionary:
 	var setting_name: String = params.get("setting_name", "")
 	if setting_name.is_empty() or not params.has("value"):
-		return {"error": "setting_name and value are required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "setting_name and value are required")
 
 	var settings := EditorInterface.get_editor_settings()
 	if settings == null:
-		return {"error": "EditorSettings not available", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "EditorSettings not available")
 
-	settings.set_setting(setting_name, params["value"])
+	var current = settings.get_setting(setting_name) if settings.has_setting(setting_name) else null
+	var typed := NodeHandler.coerce_setting(setting_name, params["value"], current)
+	if typed.has("error"):
+		return typed.error
+	settings.set_setting(setting_name, typed.value)
 	return {
 		"success": true,
 		"setting_name": setting_name,
@@ -54,7 +59,7 @@ func list_settings(params: Dictionary) -> Dictionary:
 	var prefix: String = params.get("prefix", "")
 	var settings := EditorInterface.get_editor_settings()
 	if settings == null:
-		return {"error": "EditorSettings not available", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "EditorSettings not available")
 
 	var matching_keys: Array = []
 	for p in settings.get_property_list():
@@ -73,7 +78,7 @@ func list_settings(params: Dictionary) -> Dictionary:
 func get_editor_paths(params: Dictionary) -> Dictionary:
 	var paths := EditorInterface.get_editor_paths()
 	if paths == null:
-		return {"error": "EditorPaths not available", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "EditorPaths not available")
 
 	return {
 		"success": true,

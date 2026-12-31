@@ -11,7 +11,6 @@ from godot_ai.handlers import geometry as geom_handlers
 from godot_ai.handlers import localization as loc_handlers
 from godot_ai.handlers import physics as physics_handlers
 from godot_ai.handlers import project as project_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -221,16 +220,3 @@ async def test_project_get_info():
     await project_handlers.project_get_info(runtime)
     cmd, _ = runtime.last_command
     assert cmd == "project_get_info"
-
-
-@pytest.mark.asyncio
-async def test_server_tools_registration():
-    server = create_server()
-    tools = await server.list_tools()
-    tool_names = {t.name for t in tools}
-
-    assert "localization_manage" in tool_names
-    assert "geometry_manage" in tool_names
-    assert "physics_manage" in tool_names
-    assert "audio_manage" in tool_names
-    assert "project_manage" in tool_names

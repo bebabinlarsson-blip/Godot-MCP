@@ -32,6 +32,7 @@ async def export_run_export(
     preset_name: str,
     output_path: str = "",
     debug: bool = False,
+    timeout_sec: float = 600.0,
 ) -> dict[str, Any]:
     """Run a headless project export for the specified preset."""
     await require_writable_async(runtime)
@@ -41,6 +42,57 @@ async def export_run_export(
             "preset_name": preset_name,
             "output_path": output_path,
             "debug": debug,
+            "timeout_sec": timeout_sec,
         },
-        timeout=60.0,
+        timeout=timeout_sec + 10.0,
     )
+
+
+async def export_create_preset(
+    runtime: DirectRuntime,
+    preset_name: str,
+    platform: str,
+    export_path: str = "",
+    options: dict[str, Any] | None = None,
+    runnable: bool | None = None,
+) -> dict[str, Any]:
+    """Add a preset to export_presets.cfg."""
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "export_create_preset",
+        {
+            "preset_name": preset_name,
+            "platform": platform,
+            "export_path": export_path,
+            "options": options or {},
+            "runnable": runnable,
+        },
+    )
+
+
+async def export_update_preset(
+    runtime: DirectRuntime,
+    preset_name: str,
+    new_name: str = "",
+    export_path: str = "",
+    options: dict[str, Any] | None = None,
+    runnable: bool | None = None,
+) -> dict[str, Any]:
+    """Change an existing export preset."""
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "export_update_preset",
+        {
+            "preset_name": preset_name,
+            "new_name": new_name,
+            "export_path": export_path,
+            "options": options or {},
+            "runnable": runnable,
+        },
+    )
+
+
+async def export_remove_preset(runtime: DirectRuntime, preset_name: str) -> dict[str, Any]:
+    """Remove an export preset."""
+    await require_writable_async(runtime)
+    return await runtime.send_command("export_remove_preset", {"preset_name": preset_name})

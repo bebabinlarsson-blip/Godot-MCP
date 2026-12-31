@@ -6,7 +6,7 @@ import io
 import zipfile
 from pathlib import Path
 
-import httpx
+import httpx2
 
 from godot_ai.handlers._readiness import require_writable_async
 from godot_ai.runtime.direct import DirectRuntime
@@ -226,6 +226,15 @@ async def filesystem_download_asset(
 
     if not effective_path.startswith("res://"):
         raise ValueError(f"Path must be a 'res://' path, got: {effective_path}")
+    # This download is written from Python, so mirror McpPathValidator's write rules.
+    parts = [p for p in effective_path[6:].replace("\\", "/").split("/") if p not in ("", ".")]
+    lowered = "/".join(parts).lower()
+    if ".." in parts or (parts and ":" in parts[0]):
+        raise ValueError(f"Path must not contain '..' or a drive: {effective_path}")
+    if lowered in ("project.godot", "override.cfg") or lowered.startswith(
+        (".godot/", "addons/godot_ai/")
+    ):
+        raise ValueError(f"Path is protected and cannot be written: {effective_path}")
 
     filter_applied = None
     if filter and filter.lower() in ("nearest", "pixel", "nearest_neighbor"):
@@ -247,7 +256,7 @@ async def filesystem_download_asset(
     rel_subpath = effective_path[6:].lstrip("/\\")
     dest_path = project_root / rel_subpath
 
-    async with httpx.AsyncClient(follow_redirects=True, timeout=60.0) as client:
+    async with httpx2.AsyncClient(follow_redirects=True, timeout=60.0) as client:
         response = await client.get(url)
         response.raise_for_status()
         content = response.content
@@ -333,3 +342,12 @@ def filesystem_search_assets(
     }
 
 
+async def filesystem_get_import_settings(runtime: DirectRuntime, path: str) -> dict:
+    return await runtime.send_command("import_settings_get", {"path": path})
+
+
+async def filesystem_set_import_settings(runtime: DirectRuntime, path: str, options: dict) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "import_settings_set", {"path": path, "options": options}, timeout=120.0
+    )

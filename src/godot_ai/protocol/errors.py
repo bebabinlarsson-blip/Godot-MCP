@@ -52,6 +52,8 @@ class ErrorCode(StrEnum):
     # never finished" failure stops reading as an internal fault. Keep in sync
     # with utils/error_codes.gd.
     EVAL_HUNG = "EVAL_HUNG"
+    # The command needs pixels or the GPU and the editor runs with --headless.
+    RENDERER_REQUIRED = "RENDERER_REQUIRED"
     # #518: the eval finished but its serialized result exceeds what the
     # debugger + WebSocket pipeline can carry (the debugger TCP peer silently
     # drops messages over ~8 MiB, which previously surfaced as a phantom 10s
@@ -69,7 +71,7 @@ class ErrorCode(StrEnum):
     ## 471 INVALID_PARAMS sites so agents can distinguish recoverable
     ## input errors from structural ones. INVALID_PARAMS stays for
     ## genuinely catch-all input errors that don't fit any of the
-    ## buckets below. See plugin/.../error_codes.gd for the full
+    ## buckets below. See addons/.../error_codes.gd for the full
     ## taxonomy comment.
     NODE_NOT_FOUND = "NODE_NOT_FOUND"
     RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"

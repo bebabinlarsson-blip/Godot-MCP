@@ -13,12 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 PROJECT_HANDLER = (
-    Path(__file__).resolve().parents[2]
-    / "plugin"
-    / "addons"
-    / "godot_ai"
-    / "handlers"
-    / "project_handler.gd"
+    Path(__file__).resolve().parents[2] / "addons" / "godot_ai" / "handlers" / "project_handler.gd"
 )
 
 

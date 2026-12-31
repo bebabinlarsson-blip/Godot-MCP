@@ -14,39 +14,15 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func scaffold_parallax(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var node: Node = null
 	if ClassDB.class_exists("Parallax2D"):
@@ -61,12 +37,12 @@ func scaffold_parallax(params: Dictionary) -> Dictionary:
 		node = ParallaxBackground.new()
 
 	node.name = params.get("node_name", "Parallax2D")
-	parent.add_child(node)
-	node.owner = scene_root
+	_add_to_scene(parent, node, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(node.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(node),
 		"node_class": node.get_class()
 	}
 
@@ -74,24 +50,24 @@ func scaffold_parallax(params: Dictionary) -> Dictionary:
 func scaffold_canvas_layer(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var layer := CanvasLayer.new()
 	layer.name = params.get("node_name", "CanvasLayer")
 	layer.layer = int(params.get("layer", 1))
 	layer.follow_viewport_enabled = bool(params.get("follow_viewport", false))
 
-	parent.add_child(layer)
-	layer.owner = scene_root
+	_add_to_scene(parent, layer, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(layer.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(layer),
 		"layer": layer.layer
 	}
 
@@ -99,12 +75,12 @@ func scaffold_canvas_layer(params: Dictionary) -> Dictionary:
 func scaffold_visibility_notifier(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var is_2d: bool = params.get("is_2d", true)
 	var node: Node
@@ -119,12 +95,12 @@ func scaffold_visibility_notifier(params: Dictionary) -> Dictionary:
 		node = n3
 
 	node.name = params.get("node_name", "VisibilityNotifier")
-	parent.add_child(node)
-	node.owner = scene_root
+	_add_to_scene(parent, node, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(node.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(node),
 		"is_2d": is_2d
 	}
 
@@ -132,12 +108,12 @@ func scaffold_visibility_notifier(params: Dictionary) -> Dictionary:
 func get_parallax_info(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var node_path: String = params.get("node_path", "")
-	var node: Node = _resolve_node(scene_root, node_path)
+	var node: Node = _find_scene_node(scene_root, node_path)
 	if node == null:
-		return {"error": "Node not found: %s" % node_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % node_path)
 
 	return {
 		"success": true,

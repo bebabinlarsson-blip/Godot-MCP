@@ -75,4 +75,3 @@ async def resource_move(
         "move_file",
         {"from_path": from_path, "to_path": to_path},
     )
-

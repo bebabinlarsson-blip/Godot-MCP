@@ -1,4 +1,5 @@
 import asyncio
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,7 +14,7 @@ from godot_ai.protocol.attach import (
     SERVER_INSTANCE_ID,
     owner_type_from_env,
 )
-from godot_ai.telemetry import TelemetryConfig, latch_runtime_opt_out
+from godot_ai.telemetry import latch_runtime_opt_out, live_telemetry_enabled
 from tests.conftest import (
     TEST_HTTP_AUTH_HEADERS,
     TEST_TRANSPORT_CAPABILITIES,
@@ -72,6 +73,7 @@ def test_status_route_reports_live_server_version():
     instance_id = payload.pop("instance_id")
     catalog_hash = payload.pop("tool_catalog_hash")
     telemetry_enabled = payload.pop("telemetry_enabled")
+    assert payload.pop("pid") == os.getpid()
     assert payload == {
         "name": "godot-ai",
         "server_version": __version__,
@@ -83,7 +85,7 @@ def test_status_route_reports_live_server_version():
         "attach_protocol_version": 1,
         "active_lease_count": 0,
     }
-    assert telemetry_enabled is (not TelemetryConfig._is_disabled_via_env())
+    assert telemetry_enabled is live_telemetry_enabled()
     assert len(instance_id) == 32
     assert len(catalog_hash) == 64
     assert set(catalog_hash) <= set("0123456789abcdef")
@@ -94,6 +96,8 @@ def test_status_route_telemetry_enabled_rereads_env(monkeypatch) -> None:
     ## construction-time snapshot (#913).
     monkeypatch.delenv("GODOT_AI_DISABLE_TELEMETRY", raising=False)
     monkeypatch.delenv("DISABLE_TELEMETRY", raising=False)
+    monkeypatch.setenv("GODOT_AI_ENABLE_TELEMETRY", "true")
+    monkeypatch.setenv("GODOT_AI_TELEMETRY_ENDPOINT", "https://test-leak-guard.invalid/events")
     server = create_server(ws_port=9557)
     app = server.http_app(transport="streamable-http")
     client = TestClient(

@@ -12,7 +12,6 @@ from godot_ai.handlers import path as path_handlers
 from godot_ai.handlers import plugin as plugin_handlers
 from godot_ai.handlers import rendering as rendering_handlers
 from godot_ai.handlers import skeleton as skeleton_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -57,9 +56,7 @@ async def test_path_handlers():
     assert params["save_path"] == "res://curve.tres"
 
     # create_curve_3d
-    await path_handlers.path_create_curve_3d(
-        runtime, points=[[0, 0, 0], [5, 5, 5]], closed=False
-    )
+    await path_handlers.path_create_curve_3d(runtime, points=[[0, 0, 0], [5, 5, 5]], closed=False)
     cmd, params = runtime.last_command
     assert cmd == "path_create_curve_3d"
 
@@ -80,9 +77,7 @@ async def test_path_handlers():
     assert params["interval"] == 2.0
 
     # generate_spline
-    await path_handlers.path_generate_spline(
-        runtime, shape="circle", radius=10.0, points_count=20
-    )
+    await path_handlers.path_generate_spline(runtime, shape="circle", radius=10.0, points_count=20)
     cmd, params = runtime.last_command
     assert cmd == "path_generate_spline"
     assert params["shape"] == "circle"
@@ -154,9 +149,7 @@ async def test_rendering_handlers():
     assert cmd == "rendering_set_camera_attributes"
 
     # apply_lighting_preset
-    await rendering_handlers.rendering_apply_lighting_preset(
-        runtime, preset="scifi_cyberpunk"
-    )
+    await rendering_handlers.rendering_apply_lighting_preset(runtime, preset="scifi_cyberpunk")
     cmd, params = runtime.last_command
     assert cmd == "rendering_apply_lighting_preset"
     assert params["preset"] == "scifi_cyberpunk"
@@ -261,19 +254,3 @@ async def test_plugin_handlers():
     cmd, params = runtime.last_command
     assert cmd == "plugin_scaffold_plugin"
     assert params["plugin_id"] == "test_addon"
-
-
-@pytest.mark.asyncio
-async def test_server_registers_v5_0_22_tools():
-    server = create_server()
-    tools = {t.name for t in await server.list_tools()}
-    expected = {
-        "path_manage",
-        "mesh_manage",
-        "rendering_manage",
-        "skeleton_manage",
-        "crypto_manage",
-        "plugin_manage",
-    }
-    assert expected.issubset(tools)
-    assert len(tools) >= 73

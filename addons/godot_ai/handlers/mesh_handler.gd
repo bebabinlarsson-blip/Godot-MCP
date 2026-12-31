@@ -15,30 +15,6 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func generate_surface_mesh(params: Dictionary) -> Dictionary:
 	var st := SurfaceTool.new()
 	var prim_type_str: String = params.get("primitive_type", "TRIANGLES").to_upper()
@@ -58,6 +34,9 @@ func generate_surface_mesh(params: Dictionary) -> Dictionary:
 	st.begin(prim_type)
 
 	var vertices: Array = params.get("vertices", [])
+	for v in vertices:
+		if not (v is Array and v.size() >= 3):
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Each vertex needs 3 numbers, got %s" % JSON.stringify(v))
 	var normals: Array = params.get("normals", [])
 	var uvs: Array = params.get("uvs", [])
 	var colors: Array = params.get("colors", [])
@@ -99,29 +78,34 @@ func generate_surface_mesh(params: Dictionary) -> Dictionary:
 
 	var mesh: ArrayMesh = st.commit()
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	var saved := false
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(mesh, save_path)
 		if err == OK:
 			saved = true
 
 	var attach_to: String = params.get("attach_to", "")
+	if not attach_to.is_empty() and (_get_scene_root() == null
+			or _find_scene_node(_get_scene_root(), attach_to) == null):
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "attach_to: node not found: %s" % attach_to)
 	var attached := false
 	var scene_root := _get_scene_root()
 	if not attach_to.is_empty() and scene_root != null:
-		var target := _resolve_node(scene_root, attach_to)
+		var target := _find_scene_node(scene_root, attach_to)
 		if target != null:
 			var mi := MeshInstance3D.new()
 			mi.name = "MeshInstance3D"
 			mi.mesh = mesh
-			target.add_child(mi)
-			mi.owner = scene_root
+			_add_to_scene(target, mi, scene_root)
 			attached = true
 
 	return {
 		"success": true,
+		"undoable": true,
 		"vertex_count": vertices.size(),
 		"surface_count": mesh.get_surface_count(),
 		"saved": saved,
@@ -132,25 +116,31 @@ func generate_surface_mesh(params: Dictionary) -> Dictionary:
 
 func deform_mesh(params: Dictionary) -> Dictionary:
 	var mesh_path: String = params.get("mesh_path", "")
+	mesh_path = McpPathValidator.as_res(mesh_path)
+	var mesh_path_err = McpPathValidator.read_error(mesh_path, "mesh_path")
+	if mesh_path_err != null:
+		return mesh_path_err
 	var mode: String = params.get("mode", "displace").to_lower()
 	var axis: String = params.get("axis", "y").to_lower()
 	var factor: float = float(params.get("factor", 1.0))
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	if mesh_path.is_empty():
-		return {"error": "mesh_path is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "mesh_path is required")
 
-	if not mesh_path.begins_with("res://"):
-		mesh_path = "res://" + mesh_path
 
 	var res := ResourceLoader.load(mesh_path)
 	if not (res is ArrayMesh):
-		return {"error": "Target resource is not an ArrayMesh: %s" % mesh_path, "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Target resource is not an ArrayMesh: %s" % mesh_path)
 
 	var mdt := MeshDataTool.new()
 	var err := mdt.create_from_surface(res, 0)
 	if err != OK:
-		return {"error": "Failed to create MeshDataTool from surface 0", "code": ErrorCodes.INTERNAL_ERROR}
+		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to create MeshDataTool from surface 0")
 
 	var vert_count := mdt.get_vertex_count()
 	for i in range(vert_count):
@@ -177,8 +167,6 @@ func deform_mesh(params: Dictionary) -> Dictionary:
 	mdt.commit_to_surface(new_mesh)
 
 	var target_save := save_path if not save_path.is_empty() else mesh_path
-	if not target_save.begins_with("res://"):
-		target_save = "res://" + target_save
 
 	var save_err := ResourceSaver.save(new_mesh, target_save)
 	return {
@@ -193,7 +181,14 @@ func create_primitive(params: Dictionary) -> Dictionary:
 	var prim_type: String = params.get("primitive", "BoxMesh")
 	var props: Dictionary = params.get("properties", {})
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	var attach_to: String = params.get("attach_to", "")
+	if not attach_to.is_empty() and (_get_scene_root() == null
+			or _find_scene_node(_get_scene_root(), attach_to) == null):
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "attach_to: node not found: %s" % attach_to)
 
 	var mesh: PrimitiveMesh = null
 	match prim_type.to_lower():
@@ -248,8 +243,6 @@ func create_primitive(params: Dictionary) -> Dictionary:
 
 	var saved := false
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(mesh, save_path)
 		if err == OK:
 			saved = true
@@ -257,17 +250,17 @@ func create_primitive(params: Dictionary) -> Dictionary:
 	var attached := false
 	var scene_root := _get_scene_root()
 	if not attach_to.is_empty() and scene_root != null:
-		var target := _resolve_node(scene_root, attach_to)
+		var target := _find_scene_node(scene_root, attach_to)
 		if target != null:
 			var mi := MeshInstance3D.new()
 			mi.name = prim_type
 			mi.mesh = mesh
-			target.add_child(mi)
-			mi.owner = scene_root
+			_add_to_scene(target, mi, scene_root)
 			attached = true
 
 	return {
 		"success": true,
+		"undoable": true,
 		"primitive": prim_type,
 		"saved": saved,
 		"save_path": save_path if saved else "",
@@ -277,24 +270,26 @@ func create_primitive(params: Dictionary) -> Dictionary:
 
 func get_mesh_info(params: Dictionary) -> Dictionary:
 	var mesh_path: String = params.get("mesh_path", "")
+	mesh_path = McpPathValidator.as_res(mesh_path)
+	var mesh_path_err = McpPathValidator.read_error(mesh_path, "mesh_path")
+	if mesh_path_err != null:
+		return mesh_path_err
 	var node_path: String = params.get("node_path", "")
 
 	var mesh: Mesh = null
 	if not mesh_path.is_empty():
-		if not mesh_path.begins_with("res://"):
-			mesh_path = "res://" + mesh_path
 		var res := ResourceLoader.load(mesh_path)
 		if res is Mesh:
 			mesh = res
 	elif not node_path.is_empty():
 		var scene_root := _get_scene_root()
 		if scene_root != null:
-			var node := _resolve_node(scene_root, node_path)
+			var node := _find_scene_node(scene_root, node_path)
 			if node is MeshInstance3D and node.mesh != null:
 				mesh = node.mesh
 
 	if mesh == null:
-		return {"error": "Could not resolve a valid Mesh resource from parameters", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Could not resolve a valid Mesh resource from parameters")
 
 	var aabb := mesh.get_aabb()
 	return {

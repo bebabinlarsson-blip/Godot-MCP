@@ -15,7 +15,6 @@ from godot_ai.handlers import parallax as parallax_handlers
 from godot_ai.handlers import sprite as sprite_handlers
 from godot_ai.handlers import texture as texture_handlers
 from godot_ai.handlers import visual_shader as visual_shader_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -85,9 +84,7 @@ async def test_font_handlers():
     assert params["italic"] is True
     assert params["weight"] == 700
 
-    await font_handlers.font_create_label_settings(
-        runtime, font_size=24, font_color="#ffff00"
-    )
+    await font_handlers.font_create_label_settings(runtime, font_size=24, font_color="#ffff00")
     cmd, params = runtime.last_command
     assert cmd == "font_create_label_settings"
     assert params["font_size"] == 24
@@ -97,9 +94,7 @@ async def test_font_handlers():
 @pytest.mark.asyncio
 async def test_network_handlers():
     runtime = _FakeRuntime()
-    await network_handlers.network_scaffold_tcp_server(
-        runtime, port=9999, bind_address="127.0.0.1"
-    )
+    await network_handlers.network_scaffold_tcp_server(runtime, port=9999, bind_address="127.0.0.1")
     cmd, params = runtime.last_command
     assert cmd == "network_scaffold_tcp_server"
     assert params["port"] == 9999
@@ -157,9 +152,7 @@ async def test_sprite_handlers():
     assert cmd == "sprite_create_sprite_frames"
     assert params["animations"][0]["name"] == "walk"
 
-    await sprite_handlers.sprite_scaffold_multimesh(
-        runtime, mesh_type="sphere", instance_count=50
-    )
+    await sprite_handlers.sprite_scaffold_multimesh(runtime, mesh_type="sphere", instance_count=50)
     cmd, params = runtime.last_command
     assert cmd == "sprite_scaffold_multimesh"
     assert params["mesh_type"] == "sphere"
@@ -192,9 +185,7 @@ async def test_joint_handlers():
     assert params["joint_type"] == "pin"
     assert params["node_a_path"] == "BodyA"
 
-    await joint_handlers.joint_scaffold_joint_3d(
-        runtime, joint_type="hinge", node_a_path="BodyA3D"
-    )
+    await joint_handlers.joint_scaffold_joint_3d(runtime, joint_type="hinge", node_a_path="BodyA3D")
     cmd, params = runtime.last_command
     assert cmd == "joint_scaffold_joint_3d"
     assert params["joint_type"] == "hinge"
@@ -240,31 +231,8 @@ async def test_parallax_handlers():
     assert params["scroll_scale"] == [0.5, 0.5]
     assert params["repeat_size"] == [512.0, 0.0]
 
-    await parallax_handlers.parallax_scaffold_canvas_layer(
-        runtime, layer=2, follow_viewport=True
-    )
+    await parallax_handlers.parallax_scaffold_canvas_layer(runtime, layer=2, follow_viewport=True)
     cmd, params = runtime.last_command
     assert cmd == "parallax_scaffold_canvas_layer"
     assert params["layer"] == 2
     assert params["follow_viewport"] is True
-
-
-@pytest.mark.asyncio
-async def test_server_registers_v5_0_24_tools():
-    server = create_server()
-    tools = {t.name for t in await server.list_tools()}
-    expected = {
-        "texture_manage",
-        "font_manage",
-        "network_manage",
-        "visual_shader_manage",
-        "animation_tree_manage",
-        "sprite_manage",
-        "editor_settings_manage",
-        "joint_manage",
-        "occluder_manage",
-        "config_manage",
-        "parallax_manage",
-    }
-    assert expected.issubset(tools)
-    assert len(tools) >= 90

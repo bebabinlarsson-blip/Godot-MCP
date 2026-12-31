@@ -12,16 +12,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-LIFECYCLE_PATH = Path("plugin/addons/godot_ai/utils/server_lifecycle.gd")
-UPDATE_MANAGER_PATH = Path("plugin/addons/godot_ai/utils/update_manager.gd")
-DOCK_PATH = Path("plugin/addons/godot_ai/mcp_dock.gd")
-CLIENT_HANDLER_PATH = Path("plugin/addons/godot_ai/handlers/client_handler.gd")
+LIFECYCLE_PATH = Path("addons/godot_ai/utils/server_lifecycle.gd")
+UPDATE_MANAGER_PATH = Path("addons/godot_ai/utils/update_manager.gd")
+DOCK_PATH = Path("addons/godot_ai/godot_mcp_dock.gd")
+CLIENT_HANDLER_PATH = Path("addons/godot_ai/handlers/client_handler.gd")
 SESSION_REGISTRY_PATH = Path("src/godot_ai/sessions/registry.py")
 WEBSOCKET_PATH = Path("src/godot_ai/transport/websocket.py")
 ENVELOPE_PATH = Path("src/godot_ai/protocol/envelope.py")
-CONNECTION_PATH = Path("plugin/addons/godot_ai/connection.gd")
-RELEASE_VERIFY_PATH = Path("src/godot_ai/release_verify.py")
-_CANONICAL_RELEASE_SHAPE = ("godot-ai-v4-plugin.zip", "addons/godot_ai/")
+CONNECTION_PATH = Path("addons/godot_ai/connection.gd")
 _LIFECYCLE_VARIANT_FIELDS = {
     "_episode",
     "_server_state",
@@ -40,7 +38,7 @@ _FORBIDDEN_OWNER_FIELDS = {
     },
     LIFECYCLE_PATH: {"_dock", "_host", "_plugin", "_update_manager"},
     DOCK_PATH: {"_client_jobs", "_connection", "_host", "_lifecycle", "_plugin", "_update_manager"},
-    Path("plugin/addons/godot_ai/utils/client_job_owner.gd"): {
+    Path("addons/godot_ai/utils/client_job_owner.gd"): {
         "_dock",
         "_host",
         "_lifecycle",
@@ -157,9 +155,7 @@ def _non_owner_client_thread_spawns(root: Path) -> dict[str, Any]:
     for path in (DOCK_PATH, CLIENT_HANDLER_PATH):
         code = _gdscript_code(_read(root, path))
         for match in re.finditer(r"\bThread\.new\s*\(", code):
-            spawns.append(
-                {"path": path.as_posix(), "line": _line_number(code, match.start())}
-            )
+            spawns.append({"path": path.as_posix(), "line": _line_number(code, match.start())})
     return _gate(
         "client-work Thread creation outside the one ClientJobOwner",
         "non_owner_thread_spawns",
@@ -375,47 +371,6 @@ def _owner_dependency_cycles(root: Path) -> dict[str, Any]:
     )
 
 
-def _release_zip_shapes(root: Path) -> dict[str, Any]:
-    """Count canonical v4 tree contracts, excluding the temporary v3 capsule."""
-
-    literals: list[dict[str, Any]] = []
-    archive_names: set[str] = set()
-    for path in (RELEASE_VERIFY_PATH, UPDATE_MANAGER_PATH):
-        source = _read(root, path)
-        pattern = (
-            r'^ASSET_NAME\s*=\s*["\']([^"\']+\.zip)["\']'
-            if path == RELEASE_VERIFY_PATH
-            else r'^const\s+ASSET_NAME\s*:=\s*["\']([^"\']+\.zip)["\']'
-        )
-        for match in re.finditer(pattern, source, re.MULTILINE):
-            value = match.group(1)
-            archive_names.add(value)
-            literals.append(
-                {
-                    "path": path.as_posix(),
-                    "line": _line_number(source, match.start(1)),
-                    "value": value,
-                }
-            )
-    verifier = _read(root, RELEASE_VERIFY_PATH)
-    prefix_match = re.search(r'^PLUGIN_PREFIX\s*=\s*["\']([^"\']+)["\']', verifier, re.MULTILINE)
-    prefix = prefix_match.group(1) if prefix_match is not None else "<missing>"
-    shapes = {(name, prefix) for name in archive_names}
-    if not shapes:
-        shapes = {("<missing>", prefix)}
-    valid = shapes == {_CANONICAL_RELEASE_SHAPE}
-    return _gate(
-        "distinct canonical v4 tree ZIP name/root contracts (migration capsule excluded)",
-        "release_zip_shapes",
-        1 if valid else max(2, len(shapes)),
-        1,
-        comparison="exact",
-        shapes=[{"asset": asset, "prefix": shape_prefix} for asset, shape_prefix in sorted(shapes)],
-        expected={"asset": _CANONICAL_RELEASE_SHAPE[0], "prefix": _CANONICAL_RELEASE_SHAPE[1]},
-        literals=literals,
-    )
-
-
 def _active_lifecycle_episode_variants(root: Path) -> dict[str, Any]:
     fields = [
         field
@@ -438,7 +393,7 @@ def _production_loc(root: Path) -> dict[str, Any]:
     for language, extension in (("python", ".py"), ("gdscript", ".gd")):
         files = [
             path
-            for production_root in (root / "src", root / "plugin")
+            for production_root in (root / "src", root / "addons")
             for path in production_root.rglob(f"*{extension}")
             if path.is_file()
         ]
@@ -447,7 +402,7 @@ def _production_loc(root: Path) -> dict[str, Any]:
             "lines": sum(path.read_bytes().count(b"\n") for path in files),
         }
     return _gate(
-        "physical newline count for .py/.gd files under src/ and plugin/",
+        "physical newline count for .py/.gd files under src/ and addons/",
         "physical_lines",
         sum(item["lines"] for item in by_language.values()),
         informational=True,
@@ -469,7 +424,7 @@ def collect_report(
         "source": {
             "commit": source_commit,
             "production_dirty": production_dirty,
-            "production_roots": ["plugin", "src"],
+            "production_roots": ["addons", "src"],
             "tree": source_tree,
         },
         "gates": {
@@ -482,7 +437,6 @@ def collect_report(
             "owner_dependency_cycles": _owner_dependency_cycles(root),
             "production_python_gdscript_loc": _production_loc(root),
             "python_session_peer_membership_maps": _python_membership_maps(root),
-            "v4_release_plugin_zip_shapes": _release_zip_shapes(root),
             "update_manager_plugin_dock_references": _owner_fields(
                 root,
                 UPDATE_MANAGER_PATH,
@@ -500,10 +454,10 @@ def _git(root: Path, *args: str) -> str:
 
 
 def _production_differs_from(root: Path, commit: str) -> bool:
-    tracked = subprocess.run(["git", "diff", "--quiet", commit, "--", "src", "plugin"], cwd=root)
+    tracked = subprocess.run(["git", "diff", "--quiet", commit, "--", "src", "addons"], cwd=root)
     if tracked.returncode not in {0, 1}:
         raise subprocess.CalledProcessError(tracked.returncode, tracked.args)
-    untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", "src", "plugin")
+    untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", "src", "addons")
     return tracked.returncode == 1 or bool(untracked)
 
 
@@ -512,7 +466,7 @@ def _working_tree_report(root: Path, *, source_ref: str | None = None) -> dict[s
     tree = _git(root, "rev-parse", f"{commit}^{{tree}}")
     production_dirty = _production_differs_from(root, commit)
     if source_ref is not None and production_dirty:
-        raise ValueError(f"working src/ and plugin/ differ from requested source commit {commit}")
+        raise ValueError(f"working src/ and addons/ differ from requested source commit {commit}")
     return collect_report(
         root, source_commit=commit, source_tree=tree, production_dirty=production_dirty
     )

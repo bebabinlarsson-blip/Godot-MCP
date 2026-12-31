@@ -194,6 +194,9 @@ func get_atlas_image(params: Dictionary) -> Dictionary:
 func create_from_texture(params: Dictionary) -> Dictionary:
 	var texture_path: String = params.get("texture_path", "")
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if texture_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Parameter 'texture_path' is required")
 	if save_path.is_empty():
@@ -316,6 +319,9 @@ func create_collision_polygon(params: Dictionary) -> Dictionary:
 	var poly_idx := tile_data.get_collision_polygons_count(physics_layer) - 1
 	tile_data.set_collision_polygon_points(physics_layer, poly_idx, poly_points)
 
+	var write_err = McpPathValidator.write_error(ts.resource_path, "tileset_path")
+	if write_err != null:
+		return write_err
 	var save_err := ResourceSaver.save(ts, tileset_path)
 	if save_err != OK:
 		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save TileSet changes: %s" % error_string(save_err))
@@ -441,6 +447,9 @@ func scaffold_terrain_bitmasks(params: Dictionary) -> Dictionary:
 			tile_data.set_terrain_peering_bit(int(b), terrain_id)
 		configured_count += 1
 
+	var write_err = McpPathValidator.write_error(ts.resource_path, "tileset_path")
+	if write_err != null:
+		return write_err
 	var save_err := ResourceSaver.save(ts, tileset_path)
 	if save_err != OK:
 		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save TileSet terrain configuration: %s" % error_string(save_err))
@@ -507,3 +516,171 @@ func _resolve_atlas_source(params: Dictionary) -> Dictionary:
 		"source_id": source_id,
 		"src": src,
 	}
+
+
+const _DATA_TYPES := {
+	"bool": TYPE_BOOL, "int": TYPE_INT, "float": TYPE_FLOAT, "string": TYPE_STRING,
+	"vector2": TYPE_VECTOR2, "vector2i": TYPE_VECTOR2I, "color": TYPE_COLOR,
+}
+const _PEERING_BITS := {
+	"right_side": TileSet.CELL_NEIGHBOR_RIGHT_SIDE,
+	"bottom_right_corner": TileSet.CELL_NEIGHBOR_BOTTOM_RIGHT_CORNER,
+	"bottom_side": TileSet.CELL_NEIGHBOR_BOTTOM_SIDE,
+	"bottom_left_corner": TileSet.CELL_NEIGHBOR_BOTTOM_LEFT_CORNER,
+	"left_side": TileSet.CELL_NEIGHBOR_LEFT_SIDE,
+	"top_left_corner": TileSet.CELL_NEIGHBOR_TOP_LEFT_CORNER,
+	"top_side": TileSet.CELL_NEIGHBOR_TOP_SIDE,
+	"top_right_corner": TileSet.CELL_NEIGHBOR_TOP_RIGHT_CORNER,
+}
+
+
+func add_custom_data_layer(params: Dictionary) -> Dictionary:
+	var tileset_path := str(params.get("tileset_path", ""))
+	var path_err = McpPathValidator.write_error(tileset_path, "tileset_path")
+	if path_err != null:
+		return path_err
+	var layer_name := str(params.get("name", ""))
+	var type_name := str(params.get("type", "")).to_lower()
+	if layer_name.is_empty() or not _DATA_TYPES.has(type_name):
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+			"'name' is required and 'type' must be one of: %s" % ", ".join(_DATA_TYPES.keys()))
+	var tileset: Resource = load(tileset_path) if ResourceLoader.exists(tileset_path) else null
+	if not tileset is TileSet:
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "TileSet resource not found: %s" % tileset_path)
+	if tileset.get_custom_data_layer_by_name(layer_name) >= 0:
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Custom data layer '%s' already exists" % layer_name)
+	var layer: int = tileset.get_custom_data_layers_count()
+	tileset.add_custom_data_layer()
+	tileset.set_custom_data_layer_name(layer, layer_name)
+	tileset.set_custom_data_layer_type(layer, _DATA_TYPES[type_name])
+	var err := ResourceSaver.save(tileset, tileset_path)
+	if err != OK:
+		tileset.remove_custom_data_layer(layer)
+		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save TileSet: %s" % error_string(err))
+	return {"data": {"tileset_path": tileset_path, "layer": layer, "name": layer_name, "type": type_name, "undoable": false}}
+
+
+func set_tile_data(params: Dictionary) -> Dictionary:
+	var tileset_path := str(params.get("tileset_path", ""))
+	var path_err = McpPathValidator.write_error(tileset_path, "tileset_path")
+	if path_err != null:
+		return path_err
+	var found := _resolve_tile(params)
+	if found.has("error"):
+		return found
+	var tileset: TileSet = found.tileset
+	var tile: TileData = found.tile
+	var custom: Variant = params.get("custom_data", {})
+	var bits: Variant = params.get("peering_bits", {})
+	if not custom is Dictionary or not bits is Dictionary:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "custom_data and peering_bits must be objects")
+	var values := {}
+	for layer_name: String in custom:
+		var layer := tileset.get_custom_data_layer_by_name(layer_name)
+		if layer < 0:
+			var names: Array = []
+			for i in tileset.get_custom_data_layers_count():
+				names.append(tileset.get_custom_data_layer_name(i))
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+				"No custom data layer '%s'. Valid: %s" % [layer_name, ", ".join(names)])
+		var value: Variant = _coerce_data(custom[layer_name], tileset.get_custom_data_layer_type(layer))
+		if value == null:
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "custom_data '%s' expects %s" % [
+				layer_name, type_string(tileset.get_custom_data_layer_type(layer))])
+		values[layer] = value
+	var has_terrain: bool = params.get("terrain_set") != null
+	var terrain_set := int(params.get("terrain_set", -1)) if has_terrain else tile.terrain_set
+	var terrain := int(params.get("terrain", -1)) if params.get("terrain") != null else -1
+	if (params.get("terrain") != null or not bits.is_empty()) and terrain_set < 0:
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Pass terrain_set to set terrain on this tile")
+	if has_terrain and terrain_set > tileset.get_terrain_sets_count():
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE,
+			"terrain_set may be at most %d (that adds a new one)" % tileset.get_terrain_sets_count())
+	var terrain_count := tileset.get_terrains_count(terrain_set) if terrain_set >= 0 and terrain_set < tileset.get_terrain_sets_count() else 0
+	var highest := terrain
+	for bit_name: String in bits:
+		if not _PEERING_BITS.has(bit_name):
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+				"Unknown peering bit '%s'. Valid: %s" % [bit_name, ", ".join(_PEERING_BITS.keys())])
+		highest = maxi(highest, int(bits[bit_name]))
+	if highest > terrain_count:
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "terrain may be at most %d (that adds a new one)" % terrain_count)
+
+	for layer: int in values:
+		tile.set_custom_data_by_layer_id(layer, values[layer])
+	if has_terrain:
+		if terrain_set == tileset.get_terrain_sets_count():
+			tileset.add_terrain_set()
+		if highest >= 0 and highest == tileset.get_terrains_count(terrain_set):
+			tileset.add_terrain(terrain_set)
+		tile.terrain_set = terrain_set
+	if params.get("terrain") != null:
+		tile.terrain = terrain
+	var skipped: Array = []
+	for bit_name: String in bits:
+		if tile.is_valid_terrain_peering_bit(_PEERING_BITS[bit_name]):
+			tile.set_terrain_peering_bit(_PEERING_BITS[bit_name], int(bits[bit_name]))
+		else:
+			skipped.append(bit_name)
+	var err := ResourceSaver.save(tileset, tileset_path)
+	if err != OK:
+		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save TileSet: %s" % error_string(err))
+	var data := _describe_tile(tileset, tile)
+	data.merge({"tileset_path": tileset_path, "invalid_peering_bits": skipped, "undoable": false})
+	return {"data": data}
+
+
+func get_tile_data(params: Dictionary) -> Dictionary:
+	var found := _resolve_tile(params)
+	if found.has("error"):
+		return found
+	var data := _describe_tile(found.tileset, found.tile)
+	data["tileset_path"] = str(params.get("tileset_path", ""))
+	return {"data": data}
+
+
+func _resolve_tile(params: Dictionary) -> Dictionary:
+	var resolved := _resolve_atlas_source(params)
+	if resolved.has("error"):
+		return resolved
+	var coords := Vector2i(int(params.get("atlas_col", 0)), int(params.get("atlas_row", 0)))
+	var source: TileSetAtlasSource = resolved.src
+	if not source.has_tile(coords):
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "No tile at atlas position %d,%d" % [coords.x, coords.y])
+	return {"tileset": load(str(params.get("tileset_path"))), "tile": source.get_tile_data(coords, 0)}
+
+
+static func _describe_tile(tileset: TileSet, tile: TileData) -> Dictionary:
+	var custom := {}
+	for layer in tileset.get_custom_data_layers_count():
+		var value: Variant = tile.get_custom_data_by_layer_id(layer)
+		if value is Vector2 or value is Vector2i:
+			value = [value.x, value.y]
+		elif value is Color:
+			value = [value.r, value.g, value.b, value.a]
+		custom[tileset.get_custom_data_layer_name(layer)] = value
+	var bits := {}
+	for bit_name: String in _PEERING_BITS:
+		if tile.terrain_set >= 0 and tile.is_valid_terrain_peering_bit(_PEERING_BITS[bit_name]):
+			bits[bit_name] = tile.get_terrain_peering_bit(_PEERING_BITS[bit_name])
+	var polygons: Array = []
+	for layer in tileset.get_physics_layers_count():
+		polygons.append(tile.get_collision_polygons_count(layer))
+	return {"custom_data": custom, "terrain_set": tile.terrain_set, "terrain": tile.terrain,
+		"peering_bits": bits, "collision_polygons_per_physics_layer": polygons}
+
+
+static func _coerce_data(value: Variant, type: int) -> Variant:
+	match type:
+		TYPE_BOOL:
+			return value if value is bool else null
+		TYPE_INT:
+			return int(value) if (value is int or value is float) and float(value) == floorf(value) else null
+		TYPE_FLOAT:
+			return float(value) if value is int or value is float else null
+		TYPE_STRING:
+			return value if value is String else null
+		TYPE_COLOR:
+			return McpJsonValues.parse_color(value)
+	var vector: Variant = McpJsonValues.parse_vector2(value)
+	return Vector2i(vector) if type == TYPE_VECTOR2I and vector != null else vector

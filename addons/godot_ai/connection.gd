@@ -106,6 +106,13 @@ var _pause_depth := 0
 ## connection starts with a clean spillover history. Logged whenever new
 ## spillover occurs so flood patterns surface in `logs_read`.
 var _packet_spillover_total := 0
+## While an AI client is working, the editor's idle sleep is shortened. An
+## unfocused editor otherwise sleeps up to 100 ms per loop, and every tool call
+## waits for that.
+const AWAKE_SLEEP_USEC := 2000
+const AWAKE_FOR_MSEC := 3000
+var _awake_until_msec := 0
+var _idle_sleep_usec := 0
 
 
 func _ready() -> void:
@@ -144,7 +151,9 @@ func _process(delta: float) -> void:
 					log_buffer.log("connected to server; authenticating")
 				_send_auth_hello()
 
-			_drain_inbound_packets(_peer)
+			if _drain_inbound_packets(_peer).drained > 0 and _handshake_complete:
+				_awake_until_msec = Time.get_ticks_msec() + AWAKE_FOR_MSEC
+			_update_idle_sleep(Time.get_ticks_msec())
 			if not _handshake_complete:
 				if (
 					_handshake_started_msec > 0
@@ -239,6 +248,20 @@ func get_session_id() -> String:
 ## `peer` is untyped (Variant) so tests can inject a duck-typed fake with
 ## `get_available_packet_count()` + `get_packet()`. Production passes the
 ## real `_peer: WebSocketPeer`.
+## The editor rewrites the sleep time itself on every focus change, so a value
+## that is not ours is always the one to go back to.
+func _update_idle_sleep(now_msec: int) -> void:
+	var current := OS.low_processor_usage_mode_sleep_usec
+	if now_msec < _awake_until_msec:
+		if current > AWAKE_SLEEP_USEC:
+			_idle_sleep_usec = current
+			OS.low_processor_usage_mode_sleep_usec = AWAKE_SLEEP_USEC
+	elif _idle_sleep_usec > 0:
+		if current == AWAKE_SLEEP_USEC:
+			OS.low_processor_usage_mode_sleep_usec = _idle_sleep_usec
+		_idle_sleep_usec = 0
+
+
 func _drain_inbound_packets(peer) -> Dictionary:
 	var drained := 0
 	while peer.get_available_packet_count() > 0 and drained < PACKET_DRAIN_CAP_PER_TICK:
@@ -319,6 +342,8 @@ func authorize_transport(p_ws_port: int, p_auth_token: String) -> void:
 ## would keep showing the killed server's version until the next ack.
 ## Also fires on plain reconnect-loop drops — correct either way.
 func _clear_on_disconnect() -> void:
+	_awake_until_msec = 0
+	_update_idle_sleep(0)
 	server_version = ""
 	_handshake_started_msec = 0
 	_client_nonce = ""

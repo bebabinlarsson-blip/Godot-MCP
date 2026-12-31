@@ -41,6 +41,14 @@ Ops:
   • gridmap_list_library_items(path)
         List the MeshLibrary items available to the GridMap.
         Returns: {library, items: [{item, name, mesh}...], count: int}
+
+  • gridmap_create_library(save_path, source_scene="", meshes=[], collision="trimesh",
+                           gridmap_path="", overwrite=false)
+        Write a MeshLibrary from every MeshInstance3D in source_scene, or from
+        meshes (res:// paths or {mesh, name, collision}). collision: trimesh,
+        convex, multiple_convex or none; a mesh's own CollisionShape3D children
+        win. gridmap_path assigns it to that GridMap (the assignment is
+        undoable, the file is not).
 """
 
 
@@ -50,14 +58,15 @@ def register_gridmap_tools(mcp: FastMCP) -> None:
         tool_name="gridmap_manage",
         description=_DESCRIPTION,
         ops={
-            "gridmap_set_item":           gridmap_handlers.gridmap_set_item,
-            "gridmap_fill":               gridmap_handlers.gridmap_fill,
-            "gridmap_clear":              gridmap_handlers.gridmap_clear,
-            "gridmap_get_used_cells":     gridmap_handlers.gridmap_get_used_cells,
+            "gridmap_set_item": gridmap_handlers.gridmap_set_item,
+            "gridmap_fill": gridmap_handlers.gridmap_fill,
+            "gridmap_clear": gridmap_handlers.gridmap_clear,
+            "gridmap_get_used_cells": gridmap_handlers.gridmap_get_used_cells,
             "gridmap_list_library_items": gridmap_handlers.gridmap_list_library_items,
+            "gridmap_create_library": gridmap_handlers.gridmap_create_library,
         },
         read_resource_forms={
-            "gridmap_get_used_cells":     None,
+            "gridmap_get_used_cells": None,
             "gridmap_list_library_items": None,
         },
     )

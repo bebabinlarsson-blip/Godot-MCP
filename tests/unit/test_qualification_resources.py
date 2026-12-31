@@ -305,17 +305,14 @@ def test_cli_success_and_sanitized_failure(process, tmp_path, capsys):
     assert "secret-path" not in capsys.readouterr().err
 
 
-def test_dependency_pin_is_test_only_and_in_qualification_runner():
+def test_dependency_pin_is_test_only():
     import tomllib
-
-    from script.release_qualification import TEST_REQUIREMENTS
 
     config = tomllib.loads(
         (Path(__file__).parents[2] / "pyproject.toml").read_text(encoding="utf-8")
     )
     expected = f"psutil=={resources.PSUTIL_VERSION}"
     assert expected in config["project"]["optional-dependencies"]["dev"]
-    assert expected in TEST_REQUIREMENTS
     assert all(not item.startswith("psutil") for item in config["project"]["dependencies"])
 
 

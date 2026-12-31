@@ -110,9 +110,7 @@ async def project_get_info(
 
 async def project_get_map(runtime: DirectRuntime, max_files: int = 180) -> dict:
     """Read a bounded editor index of scenes, scripts, assets and settings."""
-    return await runtime.send_command(
-        "project_get_map", {"max_files": max_files}, timeout=10.0
-    )
+    return await runtime.send_command("project_get_map", {"max_files": max_files}, timeout=10.0)
 
 
 def project_info_resource_data(runtime: DirectRuntime) -> dict:

@@ -57,6 +57,7 @@ Ops:
 
 def register_editor_tools(mcp: FastMCP, *, include_non_core: bool = True) -> None:
     """Register editor-domain MCP tools and resources."""
+
     @mcp.tool()
     async def editor_state(ctx: Context, session_id: str = "") -> dict:
         """Get current Godot editor state: version, readiness, open scene, play state.
@@ -195,17 +196,13 @@ def register_editor_tools(mcp: FastMCP, *, include_non_core: bool = True) -> Non
     ):
         """Capture a screenshot of the Godot editor viewport or running game.
 
-        Picking a source: the default ``"viewport"`` captures the editor's 3D
-        viewport, which is empty if the edited scene has no Node3D anywhere in
-        the tree (or no scene is open). Those cases return ``EDITOR_NOT_READY``
-        with ``error.data = {editor_state: "viewport_not_3d", scene_root_type}``
-        and an actionable ``error.message`` — switch to ``"cinematic"`` if the
-        scene has a Camera3D, or open a scene with 3D content.
+        Picking a source: the default ``"viewport"`` captures the editor view of
+        the open scene: 3D, or 2D when the scene has no Node3D. With no scene
+        open, or with 3D framing options on a 2D scene, it returns
+        ``EDITOR_NOT_READY``.
 
         Sources:
-        - "viewport" (default): editor 3D viewport. Requires Node3D content in
-            the edited scene (root or any descendant); see above for the
-            no-3D-content / no-scene error shape.
+        - "viewport" (default): editor view of the open scene, 3D or 2D.
         - "viewport_2d": editor 2D viewport. Use for 2D scenes.
             Not compatible with view_target/coverage/elevation/azimuth/fov.
         - "cinematic": render edited scene through its active Camera3D (no
@@ -213,10 +210,10 @@ def register_editor_tools(mcp: FastMCP, *, include_non_core: bool = True) -> Non
           the first Camera3D found in a depth-first walk. NODE_NOT_FOUND only
           when the scene contains no Camera3D at all.
         - "game": running game's framebuffer (only when project is running).
-          A backgrounded/minimized game window freezes its main loop; the
-          capture then returns the last rendered frame with
-          ``stale_frame: true`` and a ``note`` in the metadata — focus the
-          game window and retry for a current frame. ``GAME_HELPER_TIMEOUT``
+          A game that is still loading, or whose window is minimized, may
+          draw nothing new; the capture then returns the last rendered frame
+          with ``stale_frame: true`` and a ``note`` in the metadata — retry
+          for a current frame. ``GAME_HELPER_TIMEOUT``
           means the game process never replied at all (nothing rendered yet,
           main thread blocked, or helper dead) — focus the window and retry,
           or use game_command to confirm liveness.

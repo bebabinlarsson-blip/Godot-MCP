@@ -5,22 +5,22 @@ from __future__ import annotations
 from typing import Any
 
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
-from mcp.types import CallToolRequestParams, CallToolResult, TextContent
+from mcp.types import CallToolRequestParams, TextContent
 
 from godot_ai.fastmcp_compat import ToolResult
 from godot_ai.godot_client.client import GodotCommandError
 
 
 class GodotCommandErrorToolResult(ToolResult):
-    """ToolResult variant that can mark the MCP response as an error."""
+    """ToolResult that marks the MCP response as an error."""
 
-    def to_mcp_result(self) -> CallToolResult:
-        return CallToolResult(
-            content=self.content,
-            structuredContent=self.structured_content,
-            isError=True,
-            _meta=self.meta,  # type: ignore[call-arg]  # Pydantic alias for meta
-        )
+    def __init__(
+        self,
+        content: Any = None,
+        structured_content: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(content, structured_content, meta, is_error=True)
 
 
 class PreserveGodotCommandErrorData(Middleware):

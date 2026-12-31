@@ -141,8 +141,10 @@ func set_project_setting(params: Dictionary) -> Dictionary:
 	# existing setting is TYPE_INT, coerce whole-number floats back to int so
 	# we don't silently flip typed-int settings (viewport_width, etc.) to
 	# floats on disk. See issue #31.
-	if had_setting and typeof(old_value) == TYPE_INT and typeof(value) == TYPE_FLOAT and float(int(value)) == value:
-		value = int(value)
+	var typed := NodeHandler.coerce_setting(key, value, old_value)
+	if typed.has("error"):
+		return typed.error
+	value = typed.value
 	ProjectSettings.set_setting(key, value)
 	var err := ProjectSettings.save()
 	if err != OK:
@@ -422,6 +424,11 @@ func run_project(params: Dictionary) -> Dictionary:
 			validation_error = McpPathValidator.loadable_error(custom_scene, "scene")
 	elif mode != "main" and mode != "current":
 		validation_error = ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Invalid mode '%s' — use 'main', 'current', or 'custom'" % mode)
+	elif mode == "main" and str(ProjectSettings.get_setting(MAIN_SCENE_KEY, "")).is_empty():
+		validation_error = ErrorCodes.make(
+			ErrorCodes.INVALID_PARAMS,
+			"The project has no main scene, so nothing would start. Set one with project_manage(op='set_main_scene', params={'path': 'res://<scene>.tscn'}), or use mode='current'."
+		)
 	if validation_error != null:
 		return validation_error
 

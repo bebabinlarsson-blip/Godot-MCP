@@ -2,6 +2,7 @@
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 
 ## Handles Camera2D / Camera3D authoring — create, configure, bounds, damping,
 ## node-parent-based follow, presets.
@@ -517,7 +518,9 @@ func configure(params: Dictionary) -> Dictionary:
 	var type_str: String = resolved.type
 	var scene_root: Node = resolved.scene_root
 
-	var properties: Dictionary = params.get("properties", {})
+	var properties: Variant = params.get("properties", {})
+	if not properties is Dictionary:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "properties must be an object, got %s" % str(properties))
 	if properties.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "properties dict is empty")
 
@@ -810,11 +813,14 @@ func follow_2d(params: Dictionary) -> Dictionary:
 	var already_child: bool = old_parent == target
 	var reparented: bool = not already_child
 
+	var owned := NodeHandler._owned_descendants(node, scene_root)
 	_undo_redo.create_action("MCP: Camera follow %s" % target.name)
 	if reparented:
 		_undo_redo.add_do_method(old_parent, "remove_child", node)
 		_undo_redo.add_do_method(target, "add_child", node, true)
 		_undo_redo.add_do_method(node, "set_owner", scene_root)
+		for child in owned:
+			_undo_redo.add_do_method(child, "set_owner", scene_root)
 		_undo_redo.add_do_reference(node)
 	if zero_transform:
 		if target is Node2D:
@@ -832,6 +838,8 @@ func follow_2d(params: Dictionary) -> Dictionary:
 		_undo_redo.add_undo_method(old_parent, "add_child", node, true)
 		_undo_redo.add_undo_method(old_parent, "move_child", node, old_idx)
 		_undo_redo.add_undo_method(node, "set_owner", scene_root)
+		for child in owned:
+			_undo_redo.add_undo_method(child, "set_owner", scene_root)
 		_undo_redo.add_undo_reference(node)
 	_undo_redo.commit_action()
 
@@ -1141,6 +1149,9 @@ func scaffold_follow_camera_2d(params: Dictionary) -> Dictionary:
 	var parent_path: String = params.get("parent_path", "")
 	var parent: Node = scene_root
 
+	if not target_path.is_empty() and not parent_path.is_empty() and target_path != parent_path:
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+			"The camera becomes a child of target_path: pass target_path or parent_path, not both")
 	if not target_path.is_empty():
 		var res_target := McpNodeValidator.resolve_or_error(target_path, "target_path")
 		if res_target.has("error"):

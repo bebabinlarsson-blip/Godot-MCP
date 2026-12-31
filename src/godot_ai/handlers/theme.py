@@ -142,4 +142,3 @@ async def theme_apply_preset(
         "overwrite": overwrite,
     }
     return await runtime.send_command("theme_apply_preset", params)
-

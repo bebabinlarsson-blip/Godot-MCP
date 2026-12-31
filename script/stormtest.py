@@ -132,9 +132,12 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, help="deterministic run seed (locked: 41001-41003)")
     parser.add_argument("--profile", help="steady, reload-churn, or multi-editor")
     parser.add_argument(
-        "--measure-baseline", action="store_true",
-        help=("measure a canonical workload before ceilings are reviewed; retains all "
-              "identity/cleanup/error checks but always fails qualification and exits nonzero"),
+        "--measure-baseline",
+        action="store_true",
+        help=(
+            "measure a canonical workload before ceilings are reviewed; retains all "
+            "identity/cleanup/error checks but always fails qualification and exits nonzero"
+        ),
     )
     parser.add_argument(
         "--config",
@@ -1796,9 +1799,7 @@ async def _fresh_scratch_root(client, target: dict) -> str:
         or data.get("reloaded_from_disk") is not True
     ):
         raise StormConfigError(f"target {target['id']}: fresh scratch reload was not proved")
-    hierarchy = await client.call_tool(
-        "scene_get_hierarchy", _target_params(target, {"depth": 1})
-    )
+    hierarchy = await client.call_tool("scene_get_hierarchy", _target_params(target, {"depth": 1}))
     tree = getattr(hierarchy, "data", None)
     nodes = tree.get("nodes") if isinstance(tree, dict) else None
     if (

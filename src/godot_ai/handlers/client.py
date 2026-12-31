@@ -30,6 +30,4 @@ async def client_status(runtime: DirectRuntime) -> dict:
     # probe up to six seconds. Match the dock's 30-second aggregate worker
     # budget instead of applying DirectRuntime's five-second single-command
     # default, which can expire before one legitimate probe finishes.
-    return await runtime.send_command(
-        "check_client_status", timeout=CLIENT_STATUS_TIMEOUT_SECONDS
-    )
+    return await runtime.send_command("check_client_status", timeout=CLIENT_STATUS_TIMEOUT_SECONDS)

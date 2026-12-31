@@ -2,6 +2,7 @@
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 
 ## Handles WorldEnvironment, Sky materials, Volumetric Fog, and CameraAttributes.
 
@@ -14,87 +15,80 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
-func _get_or_create_environment(scene_root: Node, world_env_path: String) -> Dictionary:
+## Apply environment and WorldEnvironment changes as one undo step, creating
+## the node or its Environment when missing. Returns the WorldEnvironment.
+func _apply_world(scene_root: Node, world_env_path: String, env_changes: Dictionary, node_changes: Dictionary = {}) -> Node:
 	var world_node: Node = null
 	if not world_env_path.is_empty():
-		world_node = _resolve_node(scene_root, world_env_path)
+		world_node = _find_scene_node(scene_root, world_env_path)
+		if not world_node is WorldEnvironment:
+			return null
 	else:
 		# Search for existing WorldEnvironment
 		for child in scene_root.find_children("*", "WorldEnvironment", true, false):
 			world_node = child
 			break
 
-	if world_node == null:
+	var is_new := world_node == null
+	if is_new:
 		world_node = WorldEnvironment.new()
 		world_node.name = "WorldEnvironment"
-		scene_root.add_child(world_node)
-		world_node.owner = scene_root
 
 	var env: Environment = world_node.get("environment")
+	var changes := node_changes.duplicate()
 	if env == null:
 		env = Environment.new()
-		world_node.set("environment", env)
+		for prop: String in env_changes:
+			env.set(prop, env_changes[prop])
+		changes["environment"] = env
+	elif not env_changes.is_empty():
+		## The scene root pins the action to the scene's history even when the
+		## Environment is a .tres file.
+		var undo := EditorInterface.get_editor_undo_redo()
+		undo.create_action("MCP: Configure environment", UndoRedo.MERGE_DISABLE, scene_root)
+		for prop: String in env_changes:
+			undo.add_do_property(env, prop, env_changes[prop])
+			undo.add_undo_property(env, prop, env.get(prop))
+		for prop: String in changes:
+			undo.add_do_property(world_node, prop, changes[prop])
+			undo.add_undo_property(world_node, prop, world_node.get(prop))
+		undo.commit_action()
+		return world_node
 
-	return {"node": world_node, "env": env}
+	if is_new:
+		for prop: String in changes:
+			world_node.set(prop, changes[prop])
+		_add_to_scene(scene_root, world_node, scene_root)
+	elif not changes.is_empty():
+		_set_undoable(world_node, changes, "Configure %s" % world_node.name)
+	return world_node
 
 
 func configure_world_environment(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
-
-	var world_env_path: String = params.get("node_path", "")
-	var env_data := _get_or_create_environment(scene_root, world_env_path)
-	var env: Environment = env_data["env"]
-	var node: Node = env_data["node"]
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var properties: Dictionary = params.get("properties", {})
-	for prop in properties:
-		var val = properties[prop]
-		if str(prop).ends_with("_color") and val is String:
-			val = Color.from_string(val, Color.WHITE)
-		env.set(str(prop), val)
+	var coerced := NodeHandler.coerce_properties(Environment.new(), properties)
+	if coerced.has("error"):
+		return coerced
+	var node := _apply_world(scene_root, params.get("node_path", ""), coerced.values)
+	if node == null:
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % params.get("node_path", ""))
 
 	return {
 		"success": true,
-		"node_path": str(node.get_path()),
-		"configured_count": properties.size()
+		"node_path": _scene_path(node),
+		"configured_count": properties.size(),
+		"undoable": true
 	}
 
 
 func create_sky_material(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
-
-	var world_env_path: String = params.get("node_path", "")
-	var env_data := _get_or_create_environment(scene_root, world_env_path)
-	var env: Environment = env_data["env"]
-	var node: Node = env_data["node"]
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var sky_type: String = params.get("sky_type", "procedural").to_lower()
 	var sky := Sky.new()
@@ -102,6 +96,9 @@ func create_sky_material(params: Dictionary) -> Dictionary:
 	if sky_type == "panorama":
 		var pano_mat := PanoramaSkyMaterial.new()
 		var texture_path: String = params.get("texture_path", "")
+		var texture_path_err = McpPathValidator.resource_error(texture_path, "texture_path", "Texture2D")
+		if texture_path_err != null:
+			return texture_path_err
 		if not texture_path.is_empty() and ResourceLoader.exists(texture_path):
 			pano_mat.panorama = load(texture_path)
 		sky.sky_material = pano_mat
@@ -117,59 +114,58 @@ func create_sky_material(params: Dictionary) -> Dictionary:
 			)
 		sky.sky_material = proc_mat
 
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
+	var node := _apply_world(
+		scene_root, params.get("node_path", ""), {"background_mode": Environment.BG_SKY, "sky": sky}
+	)
+	if node == null:
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % params.get("node_path", ""))
+	if node == null:
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % params.get("node_path", ""))
 
 	return {
 		"success": true,
-		"node_path": str(node.get_path()),
-		"sky_type": sky_type
+		"node_path": _scene_path(node),
+		"sky_type": sky_type,
+		"undoable": true
 	}
 
 
 func set_volumetric_fog(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
-	var world_env_path: String = params.get("node_path", "")
-	var env_data := _get_or_create_environment(scene_root, world_env_path)
-	var env: Environment = env_data["env"]
-	var node: Node = env_data["node"]
-
-	var enabled: bool = params.get("enabled", true)
-	env.volumetric_fog_enabled = enabled
-
-	if params.has("density"):
-		env.volumetric_fog_density = float(params["density"])
+	var changes: Dictionary = {"volumetric_fog_enabled": bool(params.get("enabled", true))}
+	for key in ["density", "anisotropy", "length"]:
+		if params.has(key):
+			changes["volumetric_fog_" + key] = float(params[key])
 	if params.has("albedo"):
-		env.volumetric_fog_albedo = Color.from_string(str(params["albedo"]), Color.WHITE)
+		changes["volumetric_fog_albedo"] = Color.from_string(str(params["albedo"]), Color.WHITE)
 	if params.has("emission"):
-		env.volumetric_fog_emission = Color.from_string(str(params["emission"]), Color.BLACK)
-	if params.has("anisotropy"):
-		env.volumetric_fog_anisotropy = float(params["anisotropy"])
-	if params.has("length"):
-		env.volumetric_fog_length = float(params["length"])
+		changes["volumetric_fog_emission"] = Color.from_string(str(params["emission"]), Color.BLACK)
+	var node := _apply_world(scene_root, params.get("node_path", ""), changes)
+	if node == null:
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % params.get("node_path", ""))
+	var env: Environment = node.get("environment")
 
 	return {
 		"success": true,
-		"node_path": str(node.get_path()),
-		"volumetric_fog_enabled": env.volumetric_fog_enabled,
-		"density": env.volumetric_fog_density
+		"node_path": _scene_path(node),
+		"volumetric_fog_enabled": env != null and env.volumetric_fog_enabled,
+		"density": env.volumetric_fog_density if env != null else 0.0,
+		"undoable": true
 	}
 
 
 func configure_camera_attributes(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var node_path: String = params.get("node_path", "")
-	var target_node: Node = _resolve_node(scene_root, node_path)
-	if target_node == null:
-		var env_data := _get_or_create_environment(scene_root, "")
-		target_node = env_data["node"]
-
+	var target_node: Node = _find_scene_node(scene_root, node_path)
+	if target_node == null and not node_path.is_empty():
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % node_path)
 	var attr_type: String = params.get("attribute_type", "practical").to_lower()
 	var attrs: CameraAttributes
 	if attr_type == "physical":
@@ -178,27 +174,39 @@ func configure_camera_attributes(params: Dictionary) -> Dictionary:
 		attrs = CameraAttributesPractical.new()
 
 	var properties: Dictionary = params.get("properties", {})
-	for prop in properties:
-		attrs.set(str(prop), properties[prop])
+	var set_error: Variant = NodeHandler.set_properties(attrs, properties)
+	if set_error != null:
+		return set_error
 
-	target_node.set("camera_attributes", attrs)
+	## Camera3D calls the slot `attributes`; WorldEnvironment `camera_attributes`.
+	## An empty path means the scene's WorldEnvironment unless the root has a slot.
+	var slot := "attributes" if target_node is Camera3D else "camera_attributes"
+	if target_node == null or (node_path.is_empty() and not slot in target_node):
+		target_node = _apply_world(scene_root, "", {}, {"camera_attributes": attrs})
+	elif slot in target_node:
+		_set_undoable(target_node, {slot: attrs}, "Set camera attributes on %s" % target_node.name)
+	else:
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "%s cannot take camera attributes" % target_node.get_class())
 
 	return {
 		"success": true,
-		"node_path": str(target_node.get_path()),
-		"attribute_type": attr_type
+		"node_path": _scene_path(target_node),
+		"attribute_type": attr_type,
+		"undoable": true
 	}
 
 
 func get_world_info(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var world_env_path: String = params.get("node_path", "")
 	var world_node: Node = null
 	if not world_env_path.is_empty():
-		world_node = _resolve_node(scene_root, world_env_path)
+		world_node = _find_scene_node(scene_root, world_env_path)
+		if not world_node is WorldEnvironment:
+			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % world_env_path)
 	else:
 		for child in scene_root.find_children("*", "WorldEnvironment", true, false):
 			world_node = child
@@ -214,7 +222,7 @@ func get_world_info(params: Dictionary) -> Dictionary:
 	var info: Dictionary = {
 		"success": true,
 		"has_world_environment": true,
-		"node_path": str(world_node.get_path()),
+		"node_path": _scene_path(world_node),
 		"background_mode": env.background_mode if env != null else -1,
 		"volumetric_fog_enabled": env.volumetric_fog_enabled if env != null else false,
 		"glow_enabled": env.glow_enabled if env != null else false,

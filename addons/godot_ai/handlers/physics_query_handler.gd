@@ -67,9 +67,7 @@ func intersect_ray_3d(params: Dictionary) -> Dictionary:
 		return {"status": "ok", "hit": false}
 
 	var collider = hit.get("collider")
-	var collider_path: String = ""
-	if collider is Node:
-		collider_path = str(collider.get_path())
+	var collider_path := _scene_path(collider) if collider is Node else ""
 
 	var pos: Vector3 = hit.get("position", Vector3.ZERO)
 	var norm: Vector3 = hit.get("normal", Vector3.UP)
@@ -108,9 +106,7 @@ func intersect_ray_2d(params: Dictionary) -> Dictionary:
 		return {"status": "ok", "hit": false}
 
 	var collider = hit.get("collider")
-	var collider_path: String = ""
-	if collider is Node:
-		collider_path = str(collider.get_path())
+	var collider_path := _scene_path(collider) if collider is Node else ""
 
 	var pos: Vector2 = hit.get("position", Vector2.ZERO)
 	var norm: Vector2 = hit.get("normal", Vector2.UP)
@@ -144,7 +140,7 @@ func intersect_point_3d(params: Dictionary) -> Dictionary:
 	for h in hits:
 		var c = h.get("collider")
 		results.append({
-			"collider_path": str(c.get_path()) if c is Node else "",
+			"collider_path": _scene_path(c) if c is Node else "",
 			"collider_id": h.get("collider_id", 0),
 			"shape": h.get("shape", 0),
 		})
@@ -170,7 +166,7 @@ func intersect_point_2d(params: Dictionary) -> Dictionary:
 	for h in hits:
 		var c = h.get("collider")
 		results.append({
-			"collider_path": str(c.get_path()) if c is Node else "",
+			"collider_path": _scene_path(c) if c is Node else "",
 			"collider_id": h.get("collider_id", 0),
 			"shape": h.get("shape", 0),
 		})
@@ -197,12 +193,22 @@ func intersect_shape_3d(params: Dictionary) -> Dictionary:
 		s.radius = radius
 		shape = s
 
+	var origin: Variant = McpJsonValues.parse_vector3(params.get("position", [0.0, 0.0, 0.0]))
+	if origin == null:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "position must be [x, y, z] or {x, y, z}")
+
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
-	query.transform = Transform3D.IDENTITY
+	query.transform = Transform3D(Basis.IDENTITY, origin)
+	query.collision_mask = int(params.get("collision_mask", 0xFFFFFFFF))
 
 	var hits: Array[Dictionary] = world.direct_space_state.intersect_shape(query, max_results)
-	return {"status": "ok", "count": hits.size()}
+	var results: Array = []
+	for hit in hits:
+		var collider = hit.get("collider")
+		results.append({"collider_path": _scene_path(collider) if collider is Node else "",
+			"shape": hit.get("shape", 0)})
+	return {"status": "ok", "count": hits.size(), "results": results}
 
 
 func cast_motion_3d(params: Dictionary) -> Dictionary:
@@ -212,7 +218,10 @@ func cast_motion_3d(params: Dictionary) -> Dictionary:
 
 	var shape_type: String = params.get("shape_type", "sphere")
 	var radius: float = float(params.get("radius", 1.0))
-	var motion_arr: Array = params.get("motion", [0.0, -1.0, 0.0])
+	var motion: Variant = McpJsonValues.parse_vector3(params.get("motion", [0.0, -1.0, 0.0]))
+	var origin: Variant = McpJsonValues.parse_vector3(params.get("position", [0.0, 0.0, 0.0]))
+	if motion == null or origin == null:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "position and motion must be [x, y, z] or {x, y, z}")
 
 	var shape: Shape3D = SphereShape3D.new()
 	if shape_type == "box":
@@ -224,7 +233,9 @@ func cast_motion_3d(params: Dictionary) -> Dictionary:
 
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
-	query.motion = Vector3(float(motion_arr[0]), float(motion_arr[1]), float(motion_arr[2]))
+	query.motion = motion
+	query.transform = Transform3D(Basis.IDENTITY, origin)
+	query.collision_mask = int(params.get("collision_mask", 0xFFFFFFFF))
 
 	var safe_unsafe: PackedFloat32Array = world.direct_space_state.cast_motion(query)
 	var safe: float = safe_unsafe[0] if safe_unsafe.size() > 0 else 1.0

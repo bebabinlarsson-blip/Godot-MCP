@@ -24,8 +24,8 @@ from godot_ai import telemetry as tel
 def isolated_data_dir(monkeypatch, tmp_path: Path) -> Path:
     """Force ``TelemetryConfig._get_data_directory`` and ``_resolve_data_directory``
     into a tmp_path, drop any inherited opt-out env vars (CI workflows / conftest.py
-    set them globally), force an invalid endpoint so unmocked sends
-    cannot reach production, and reset the module-level collector
+    set them globally), opt in with an unresolvable ``.invalid`` endpoint so
+    unmocked sends go nowhere, and reset the module-level collector
     singleton before and after the test.
 
     Tests that assert endpoint resolution can still override or delete
@@ -33,7 +33,8 @@ def isolated_data_dir(monkeypatch, tmp_path: Path) -> Path:
     """
     monkeypatch.delenv("GODOT_AI_DISABLE_TELEMETRY", raising=False)
     monkeypatch.delenv("DISABLE_TELEMETRY", raising=False)
-    monkeypatch.setenv("GODOT_AI_TELEMETRY_ENDPOINT", "ftp://test-leak-guard.invalid/")
+    monkeypatch.setenv("GODOT_AI_TELEMETRY_ENDPOINT", "https://test-leak-guard.invalid/events")
+    monkeypatch.setenv("GODOT_AI_ENABLE_TELEMETRY", "true")
     monkeypatch.setattr(tel.TelemetryConfig, "_get_data_directory", lambda self: tmp_path)
     monkeypatch.setattr(
         tel.TelemetryConfig,

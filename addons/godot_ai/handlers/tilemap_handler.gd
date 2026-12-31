@@ -516,7 +516,8 @@ func import_matrix(params: Dictionary) -> Dictionary:
 				col_idx += 1
 		elif row is Array:
 			for item in row:
-				var key = str(item)
+				# JSON numbers arrive as floats; legend keys are "1", not "1.0".
+				var key := str(int(item)) if item is float and item == floorf(item) else str(item)
 				if legend.has(key):
 					var tile_info = legend[key]
 					var pos := Vector2i(origin_x + col_idx, origin_y + row_idx)
@@ -528,7 +529,7 @@ func import_matrix(params: Dictionary) -> Dictionary:
 		row_idx += 1
 
 	if placements.is_empty():
-		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "No matching legend entries found in map matrix")
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "No entry of 'map_array' matches a key in 'legend'")
 
 	var snapshot: Array[Dictionary] = []
 	for p in placements:
@@ -589,6 +590,8 @@ func scatter_props(params: Dictionary) -> Dictionary:
 
 	var loaded_scenes: Array[PackedScene] = []
 	for p_path in prop_scenes:
+		if not McpPathValidator.validate_loadable_path(str(p_path)).is_empty():
+			return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "prop_scenes: not a project path: %s" % p_path)
 		var s = load(str(p_path))
 		if s is PackedScene:
 			loaded_scenes.append(s)

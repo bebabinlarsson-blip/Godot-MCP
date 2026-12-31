@@ -59,9 +59,7 @@ async def parallax_scaffold_visibility_notifier(
         "rect_size": rect_size or [100.0, 100.0],
         "node_name": node_name,
     }
-    return await runtime.send_command(
-        "parallax_scaffold_visibility_notifier", params, timeout=10.0
-    )
+    return await runtime.send_command("parallax_scaffold_visibility_notifier", params, timeout=10.0)
 
 
 async def parallax_get_parallax_info(

@@ -48,6 +48,7 @@ async def ui_build_layout(
     return await runtime.send_command(
         "build_layout",
         {"tree": tree, "parent_path": parent_path},
+        timeout=30.0,
     )
 
 
@@ -71,4 +72,3 @@ async def ui_scaffold_screen(
     if buttons is not None:
         params["buttons"] = buttons
     return await runtime.send_command("ui_scaffold_screen", params)
-

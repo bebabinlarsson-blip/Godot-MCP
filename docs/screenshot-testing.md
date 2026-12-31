@@ -109,6 +109,6 @@ editor) walks through the full bridge end-to-end against the currently-open
 scene and prints diagnostics on failure. Use it when you can't tell whether
 the bug is in your project, in the plugin, or in the AI's calling pattern.
 
-`script/ci-game-capture-smoke` is the CI equivalent — it requires the
-fixture scene `test_project/capture_smoke.tscn` and asserts pixel colors at
+`script/ci-game-capture-smoke` is the CI equivalent — it requires a
+`capture_smoke.tscn` fixture scene (not shipped in this repository) and asserts pixel colors at
 known coordinates.

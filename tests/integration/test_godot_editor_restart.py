@@ -24,7 +24,7 @@ def test_headless_editor_restart_preserves_display_driver(tmp_path: Path) -> Non
         encoding="utf-8",
     )
     (project / "restart_driver.gd").write_text(
-        '''@tool
+        """@tool
 extends Node
 
 var _frames := 10
@@ -51,11 +51,14 @@ func _process(_delta: float) -> void:
         get_tree().quit(0)
     else:
         EditorInterface.restart_editor(false)
-''',
+""",
         encoding="utf-8",
     )
     run_godot_editor(
-        project, godot, allow_headless=False, timeout=90,
+        project,
+        godot,
+        allow_headless=False,
+        timeout=90,
         restart_completion_file="second.json",
     )
     first = json.loads((project / "first.json").read_text(encoding="utf-8"))

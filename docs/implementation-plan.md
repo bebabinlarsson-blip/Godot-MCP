@@ -12,7 +12,7 @@ Adjacent reference docs:
 - [Tool Taxonomy](tool-taxonomy.md) — design rules and intended Godot-native tool surface
 - [Plugin Architecture](plugin-architecture.md) — server/plugin interaction model
 - [Testing Strategy](testing-strategy.md) — verification and CI patterns
-- [Packaging & Distribution](packaging-distribution.md) — release, install, and naming mechanics
+- [Packaging & Distribution](releasing.md) — release, install, and naming mechanics
 
 ---
 
@@ -93,7 +93,7 @@ Adjacent reference docs:
 
 ## Next Priority: Phase 4 Release Path
 
-See [Packaging & Distribution](packaging-distribution.md) for full detail. The short version:
+See [Packaging & Distribution](releasing.md) for full detail. The short version:
 
 - [x] clean attach-configuration docs for every registered client —
   `_registry.gd::_CLIENT_SCRIPT_PATHS` is the authoritative list. V4 does not

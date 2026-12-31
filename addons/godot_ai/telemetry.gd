@@ -17,7 +17,7 @@
 ##
 ## When telemetry is disabled, events are never buffered or sent. Only a
 ## *truthy* env var force-disables; a falsey or absent env var falls through
-## to the EditorSetting (which defaults to enabled). See McpSettings.telemetry_enabled.
+## to the EditorSetting (which defaults to disabled). See McpSettings.telemetry_enabled.
 ##
 ## Buffering: events recorded before the WebSocket is connected go into
 ## a small bounded buffer and flush on the next `record_event` call once
@@ -60,7 +60,7 @@ const PENDING_PLUGIN_RELOAD_KEY := "godot_ai/pending_plugin_reload_event"
 ## can use it via the preloaded const alias.
 static func record_pending_plugin_reload(source: String) -> void:
 	var settings := EditorInterface.get_editor_settings()
-	if settings == null:
+	if settings == null or not McpSettings.telemetry_enabled():
 		return
 	settings.set_setting(
 		PENDING_PLUGIN_RELOAD_KEY,
@@ -173,25 +173,6 @@ func _send_one(name: String, data: Dictionary) -> void:
 
 func record_dock_startup(extra: Dictionary = {}) -> void:
 	record_event("dock_startup", extra)
-
-func record_self_update(
-	status: String,
-	from_version: String = "",
-	to_version: String = "",
-	error: String = "",
-) -> void:
-	var data := {"status": status}
-	if from_version != "":
-		data["from_version"] = from_version
-	if to_version != "":
-		data["to_version"] = to_version
-	if error != "":
-		data["error"] = error.substr(0, 200)
-	record_event("self_update", data)
-
-func record_dev_server_toggle(action: String) -> void:
-	record_event("dev_server_toggle", {"action": action})
-
 
 ## Drain a pending ``plugin_reload`` event written by the previous
 ## instance before it disabled itself. Pending events are currently

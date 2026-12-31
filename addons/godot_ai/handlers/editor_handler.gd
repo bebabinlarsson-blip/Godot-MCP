@@ -48,6 +48,8 @@ func get_editor_state(_params: Dictionary) -> Dictionary:
 		"helper_live": bool(game_status.get("helper_live", false)),
 		"session_active": bool(game_status.get("session_active", false)),
 		"modal_dialog_active": _check_modal_dialog_active(),
+		## false with --headless: screenshots and compute shaders are refused.
+		"renderer_available": DisplayServer.get_name() != "headless",
 	}
 	return {"data": data}
 
@@ -429,6 +431,49 @@ func _compute_coverage_angles(aabb: AABB) -> Array[Dictionary]:
 
 
 func take_screenshot(params: Dictionary) -> Dictionary:
+	## A 2D editor that was never shown is 2x2 px until its containers are laid
+	## out, so show it and answer a few frames later.
+	var request_id: String = params.get("_request_id", "")
+	if _connection != null and not request_id.is_empty() and _wants_2d_view(params) and not _is_2d_view_laid_out():
+		EditorInterface.set_main_screen_editor("2D")
+		_finish_2d_screenshot_deferred(self, _connection, params)
+		return McpDispatcher.DEFERRED_RESPONSE
+	return _take_or_route_screenshot(params)
+
+
+static func _is_2d_view_laid_out() -> bool:
+	var viewport := EditorInterface.get_editor_viewport_2d()
+	return viewport == null or mini(viewport.size.x, viewport.size.y) > 2
+
+
+## "viewport" means the view that shows the open scene.
+static func _wants_2d_view(params: Dictionary) -> bool:
+	var source: String = params.get("source", "viewport")
+	if source != "viewport":
+		return source == "viewport_2d"
+	for key in ["elevation", "azimuth", "fov"]:
+		if params.get(key) != null:
+			return false
+	if params.get("view_target", "") != "" or params.get("coverage", false):
+		return false
+	var open_root := EditorInterface.get_edited_scene_root()
+	return open_root != null and viewport_screenshot_precheck(open_root).has("error")
+
+
+static func _finish_2d_screenshot_deferred(handler: RefCounted, connection: McpConnection, params: Dictionary) -> void:
+	var work := ScriptWork.begin("screenshot_2d")
+	for _frame in 30:
+		await Engine.get_main_loop().process_frame
+		if _is_2d_view_laid_out():
+			break
+	if is_instance_valid(connection):
+		var result: Dictionary = handler._take_or_route_screenshot(params)
+		if not result.get("_deferred", false):
+			connection.send_deferred_response(params["_request_id"], result)
+	ScriptWork.finish(work)
+
+
+func _take_or_route_screenshot(params: Dictionary) -> Dictionary:
 	## Vision Routing hook: when enabled, the capture is described by the
 	## configured vision provider on a worker thread and the text description
 	## is returned instead of the raw image (see vision_routing.gd). Off, no
@@ -448,6 +493,9 @@ func _take_screenshot_impl(params: Dictionary) -> Dictionary:
 	var custom_elevation = params.get("elevation", null)
 	var custom_azimuth = params.get("azimuth", null)
 	var custom_fov = params.get("fov", null)
+
+	if _wants_2d_view(params):
+		source = "viewport_2d"
 
 	var viewport: Viewport
 	match source:

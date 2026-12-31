@@ -1,0 +1,660 @@
+{
+ "animation_create": [],
+ "animation_manage": [
+  "add_method_track",
+  "add_property_track",
+  "create_animated_sprite",
+  "create_simple",
+  "create_spritesheet_animation",
+  "create_spritesheet_track",
+  "delete",
+  "get",
+  "list",
+  "play",
+  "player_create",
+  "preset_bounce",
+  "preset_fade",
+  "preset_pulse",
+  "preset_shake",
+  "preset_slide",
+  "preset_spin",
+  "scaffold_locomotion_tree",
+  "scaffold_state_machine",
+  "set_autoplay",
+  "stop",
+  "validate"
+ ],
+ "animation_tree_manage": [
+  "add_state",
+  "add_transition",
+  "get_tree_info",
+  "scaffold_blend_tree",
+  "scaffold_state_machine"
+ ],
+ "api_manage": [
+  "get_class"
+ ],
+ "audio_effect_manage": [
+  "add_effect_to_bus",
+  "configure_effect",
+  "list_bus_effects",
+  "remove_effect"
+ ],
+ "audio_manage": [
+  "bus_add",
+  "bus_add_effect",
+  "bus_list",
+  "bus_remove",
+  "bus_save_layout",
+  "bus_set_properties",
+  "generate_procedural_sfx",
+  "list",
+  "play",
+  "player_create",
+  "player_set_playback",
+  "player_set_stream",
+  "scaffold_buses",
+  "scaffold_music_player",
+  "scaffold_sound_manager",
+  "stop"
+ ],
+ "autoload_manage": [
+  "add",
+  "list",
+  "remove",
+  "scaffold_game_manager"
+ ],
+ "batch_execute": [],
+ "body_manage": [
+  "apply_impulse",
+  "configure_body",
+  "get_body_info",
+  "scaffold_character_body",
+  "set_collision_layer_mask"
+ ],
+ "camera_manage": [
+  "apply_preset",
+  "configure",
+  "create",
+  "follow_2d",
+  "get",
+  "list",
+  "scaffold_follow_2d",
+  "set_damping_2d",
+  "set_limits_2d"
+ ],
+ "character_manage": [
+  "scaffold_2d",
+  "scaffold_3d"
+ ],
+ "client_manage": [
+  "configure",
+  "remove",
+  "status"
+ ],
+ "cloud_manage": [
+  "get_action_schema_url",
+  "get_tunnel_status",
+  "test_cloud_connection"
+ ],
+ "compute_manage": [
+  "create_shader",
+  "get_device_info",
+  "run_compute"
+ ],
+ "config_manage": [
+  "config_read",
+  "config_write",
+  "expression_eval",
+  "json_generate",
+  "json_parse"
+ ],
+ "crypto_manage": [
+  "generate_random_bytes",
+  "generate_rsa_key",
+  "generate_self_signed_cert",
+  "hash_file",
+  "hash_string",
+  "hmac_digest"
+ ],
+ "csg_manage": [
+  "csg_create",
+  "csg_set_operation"
+ ],
+ "curve_manage": [
+  "create_curve_1d",
+  "create_curve_2d",
+  "create_curve_3d",
+  "create_gradient",
+  "create_gradient_texture",
+  "sample_curve",
+  "sample_gradient"
+ ],
+ "custom_manage": [
+  "invoke",
+  "list"
+ ],
+ "dialogue_manage": [
+  "create_dialogue",
+  "scaffold_system"
+ ],
+ "display_manage": [
+  "get_display_info",
+  "scaffold_subwindow",
+  "set_mode",
+  "set_mouse_mode",
+  "set_vsync",
+  "set_window_rect"
+ ],
+ "editor_manage": [
+  "eval",
+  "execute_script",
+  "game_eval",
+  "logs_clear",
+  "monitors_get",
+  "quit",
+  "selection_get",
+  "selection_set",
+  "state"
+ ],
+ "editor_reload_plugin": [],
+ "editor_screenshot": [],
+ "editor_settings_manage": [
+  "get_editor_paths",
+  "get_setting",
+  "list_settings",
+  "set_setting"
+ ],
+ "editor_state": [],
+ "export_manage": [
+  "get_preset_info",
+  "list_presets",
+  "run_export"
+ ],
+ "filesystem_manage": [
+  "asset_search",
+  "delete",
+  "delete_file",
+  "download_and_import",
+  "download_asset",
+  "download_file",
+  "list",
+  "list_dir",
+  "list_files",
+  "ls",
+  "move",
+  "move_file",
+  "read",
+  "read_file",
+  "read_text",
+  "reimport",
+  "scan",
+  "search",
+  "search_assets",
+  "tree",
+  "write",
+  "write_file",
+  "write_text"
+ ],
+ "font_manage": [
+  "create_font_variation",
+  "create_label_settings",
+  "create_system_font",
+  "get_font_info"
+ ],
+ "fsm_manage": [
+  "scaffold_fsm"
+ ],
+ "game_manage": [
+  "debug_status",
+  "get_node_info",
+  "get_scene_tree",
+  "get_ui_elements",
+  "input_action",
+  "input_gamepad",
+  "input_key",
+  "input_mouse",
+  "input_sequence",
+  "input_state",
+  "next_frame",
+  "playtest",
+  "resume",
+  "run_playtest_suite",
+  "simulate",
+  "simulate_input",
+  "suspend"
+ ],
+ "geometry_manage": [
+  "convex_hull",
+  "generate_mesh",
+  "polygon_boolean",
+  "polygon_offset",
+  "scaffold_polygon_2d",
+  "triangulate"
+ ],
+ "gi_manage": [
+  "configure_decal",
+  "create_decal",
+  "create_lightmap_gi",
+  "create_reflection_probe",
+  "create_voxel_gi",
+  "get_gi_info"
+ ],
+ "gridmap_manage": [
+  "gridmap_clear",
+  "gridmap_fill",
+  "gridmap_get_used_cells",
+  "gridmap_list_library_items",
+  "gridmap_set_item"
+ ],
+ "headless_manage": [
+  "export_project_cli",
+  "get_engine_info",
+  "reimport_assets_cli",
+  "run_headless_scene",
+  "run_script"
+ ],
+ "http_manage": [
+  "download_file",
+  "scaffold_http_request",
+  "send_request"
+ ],
+ "input_event_manage": [
+  "get_input_state",
+  "replay_macro",
+  "simulate_action",
+  "simulate_key",
+  "simulate_mouse_button",
+  "simulate_mouse_motion"
+ ],
+ "input_map_manage": [
+  "add_action",
+  "bind_event",
+  "ensure_action",
+  "ensure_binding",
+  "list",
+  "remove_action",
+  "scaffold_preset"
+ ],
+ "joint_manage": [
+  "configure_joint",
+  "get_joint_info",
+  "scaffold_joint_2d",
+  "scaffold_joint_3d"
+ ],
+ "light_manage": [
+  "get_light_info",
+  "scaffold_decal",
+  "scaffold_light_2d",
+  "scaffold_light_3d",
+  "scaffold_probe",
+  "set_light_properties"
+ ],
+ "loader_manage": [
+  "get_resource",
+  "get_status",
+  "scaffold_loading_screen",
+  "start_load"
+ ],
+ "localization_manage": [
+  "add_entry",
+  "extract_strings",
+  "get_locales",
+  "scaffold_csv",
+  "set_locale",
+  "translate"
+ ],
+ "logs_read": [],
+ "material_manage": [
+  "apply_preset",
+  "apply_to_node",
+  "assign",
+  "create",
+  "get",
+  "list",
+  "set_param",
+  "set_shader_param"
+ ],
+ "mesh_manage": [
+  "create_primitive",
+  "deform_mesh",
+  "generate_surface_mesh",
+  "get_mesh_info"
+ ],
+ "multiplayer_manage": [
+  "get_network_status",
+  "scaffold_network_manager",
+  "scaffold_spawner",
+  "scaffold_synchronizer"
+ ],
+ "nav_query_manage": [
+  "get_nav_map_info",
+  "query_path_2d",
+  "query_path_3d",
+  "scaffold_nav_link",
+  "scaffold_nav_obstacle"
+ ],
+ "navigation_manage": [
+  "attach_agent_2d",
+  "attach_agent_3d",
+  "bake_2d",
+  "bake_3d",
+  "setup_region_2d",
+  "setup_region_3d"
+ ],
+ "network_manage": [
+  "get_network_interfaces",
+  "scaffold_tcp_server",
+  "scaffold_udp_peer",
+  "scaffold_websocket_peer"
+ ],
+ "node_create": [],
+ "node_find": [],
+ "node_get_properties": [],
+ "node_manage": [
+  "add_to_group",
+  "call_method",
+  "delete",
+  "duplicate",
+  "get_children",
+  "get_groups",
+  "instantiate_batch",
+  "move",
+  "remove_from_group",
+  "rename",
+  "reparent",
+  "rotate",
+  "scale",
+  "translate"
+ ],
+ "node_set_property": [],
+ "occluder_manage": [
+  "get_occluder_info",
+  "scaffold_occluder_2d",
+  "scaffold_occluder_3d"
+ ],
+ "omni_manage": [
+  "call",
+  "collision_shape",
+  "eval",
+  "get",
+  "inspect",
+  "instantiate",
+  "instantiate_prefab",
+  "mesh_primitive",
+  "ping",
+  "preset_motion",
+  "set",
+  "shader_create",
+  "ui_click",
+  "ui_tree",
+  "ui_type"
+ ],
+ "parallax_manage": [
+  "get_parallax_info",
+  "scaffold_canvas_layer",
+  "scaffold_parallax",
+  "scaffold_visibility_notifier"
+ ],
+ "particle_manage": [
+  "apply_preset",
+  "create",
+  "get",
+  "restart",
+  "set_draw_pass",
+  "set_main",
+  "set_process",
+  "spawn_preset_2d"
+ ],
+ "path_manage": [
+  "create_curve_2d",
+  "create_curve_3d",
+  "generate_spline",
+  "sample_baked_points",
+  "scaffold_path"
+ ],
+ "pck_manage": [
+  "create_pck",
+  "inspect_pck",
+  "load_pck"
+ ],
+ "physics_manage": [
+  "get_layer_names",
+  "query_point_2d",
+  "query_point_3d",
+  "raycast_2d",
+  "raycast_3d",
+  "scaffold_sensor",
+  "set_layer_names",
+  "shapecast_scaffold"
+ ],
+ "physics_query_manage": [
+  "cast_motion_3d",
+  "intersect_point_2d",
+  "intersect_point_3d",
+  "intersect_ray_2d",
+  "intersect_ray_3d",
+  "intersect_shape_3d"
+ ],
+ "ping": [],
+ "plugin_manage": [
+  "list_plugins",
+  "scaffold_plugin",
+  "set_plugin_enabled"
+ ],
+ "profiler_manage": [
+  "get_memory_info",
+  "get_monitors",
+  "get_physics_info",
+  "get_render_info"
+ ],
+ "project_manage": [
+  "apply_preset",
+  "get_info",
+  "get_map",
+  "set_main_scene",
+  "settings_get",
+  "settings_set",
+  "stop"
+ ],
+ "project_run": [],
+ "recording_manage": [
+  "capture_viewport",
+  "configure_movie_writer",
+  "get_writer_status"
+ ],
+ "rendering_manage": [
+  "apply_lighting_preset",
+  "get_environment_info",
+  "scaffold_world_environment",
+  "set_camera_attributes",
+  "set_environment_effects"
+ ],
+ "resource_manage": [
+  "assign",
+  "create",
+  "curve_set_points",
+  "delete",
+  "environment_create",
+  "environment_setup_2d",
+  "environment_setup_3d",
+  "get_info",
+  "gradient_texture_create",
+  "load",
+  "move",
+  "noise_texture_create",
+  "physics_shape_autofit",
+  "physics_shape_generate",
+  "search"
+ ],
+ "save_manage": [
+  "delete_slot",
+  "list_slots",
+  "load_slot",
+  "save_slot",
+  "scaffold_save_system"
+ ],
+ "scene_get_hierarchy": [],
+ "scene_manage": [
+  "create",
+  "diagnose",
+  "get_roots",
+  "instantiate_batch",
+  "save_as"
+ ],
+ "scene_open": [],
+ "scene_save": [],
+ "script_attach": [],
+ "script_create": [],
+ "script_manage": [
+  "delete",
+  "detach",
+  "find_symbols",
+  "read",
+  "validate"
+ ],
+ "script_patch": [],
+ "session_activate": [],
+ "session_manage": [
+  "list",
+  "ping"
+ ],
+ "shader_global_manage": [
+  "add_global",
+  "list_globals",
+  "remove_global",
+  "set_global"
+ ],
+ "shader_manage": [
+  "apply_preset",
+  "create",
+  "get_params",
+  "set_param"
+ ],
+ "signal_manage": [
+  "connect",
+  "disconnect",
+  "list"
+ ],
+ "skeleton_manage": [
+  "get_skeleton_info",
+  "scaffold_bone_attachment",
+  "scaffold_ragdoll",
+  "set_bone_pose"
+ ],
+ "sprite_manage": [
+  "configure_line_2d",
+  "create_sprite_frames",
+  "scaffold_animated_sprite",
+  "scaffold_multimesh"
+ ],
+ "system_manage": [
+  "get_clipboard",
+  "get_env",
+  "get_system_info",
+  "get_time",
+  "set_clipboard",
+  "set_env",
+  "set_time_scale"
+ ],
+ "test_manage": [
+  "results_get"
+ ],
+ "test_run": [],
+ "texture_manage": [
+  "create_atlas",
+  "create_curve_texture",
+  "create_image",
+  "get_texture_info"
+ ],
+ "theme_manage": [
+  "apply",
+  "apply_preset",
+  "create",
+  "set_color",
+  "set_constant",
+  "set_font_size",
+  "set_stylebox_flat"
+ ],
+ "tilemap_manage": [
+  "clear",
+  "erase_cell",
+  "flip_cell",
+  "generate_layout",
+  "get_cell",
+  "get_cells",
+  "import_matrix",
+  "paint_terrain",
+  "place_tile",
+  "rotate_cell",
+  "scatter_props",
+  "set_cell",
+  "set_cells_rect",
+  "tilemap_clear",
+  "tilemap_erase_cell",
+  "tilemap_flip_cell",
+  "tilemap_generate_layout",
+  "tilemap_get_cell",
+  "tilemap_get_cells",
+  "tilemap_import_matrix",
+  "tilemap_paint_terrain",
+  "tilemap_place_tile",
+  "tilemap_rotate_cell",
+  "tilemap_scatter_props",
+  "tilemap_set_cell",
+  "tilemap_set_cells_rect"
+ ],
+ "tileset_manage": [
+  "create_collision_polygon",
+  "create_from_texture",
+  "scaffold_terrain_bitmasks",
+  "tileset_create_collision_polygon",
+  "tileset_create_from_texture",
+  "tileset_diagnose",
+  "tileset_get_atlas_image",
+  "tileset_get_atlas_tiles",
+  "tileset_scaffold_terrain_bitmasks"
+ ],
+ "tween_manage": [
+  "create",
+  "generate_code",
+  "preset_animation"
+ ],
+ "ui_manage": [
+  "build_layout",
+  "draw_recipe",
+  "scaffold_screen",
+  "set_anchor_preset",
+  "set_text"
+ ],
+ "undo_redo_manage": [
+  "get_history",
+  "redo",
+  "undo"
+ ],
+ "viewport_manage": [
+  "create_subviewport",
+  "get_viewport_tree",
+  "scaffold_splitscreen",
+  "set_properties",
+  "wire_render_texture"
+ ],
+ "visual_shader_manage": [
+  "add_node",
+  "connect_nodes",
+  "create_visual_shader",
+  "get_graph"
+ ],
+ "world_manage": [
+  "configure_camera_attributes",
+  "configure_world_environment",
+  "create_sky_material",
+  "get_world_info",
+  "set_volumetric_fog"
+ ],
+ "xr_manage": [
+  "generate_xr_startup_script",
+  "get_xr_status",
+  "scaffold_xr_rig"
+ ]
+}

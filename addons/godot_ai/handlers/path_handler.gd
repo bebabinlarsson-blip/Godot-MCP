@@ -14,37 +14,21 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func create_curve_2d(params: Dictionary) -> Dictionary:
 	var curve := Curve2D.new()
 	var raw_points: Array = params.get("points", [])
 	var closed: bool = params.get("closed", false)
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	for p in raw_points:
+		var xyz = p.get("position") if p is Dictionary else p
+		if not (xyz is Array and xyz.size() >= 2):
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+				"Each point needs 2 numbers, as an array or as {position}, got %s" % JSON.stringify(p))
 		var pos := Vector2.ZERO
 		var in_h := Vector2.ZERO
 		var out_h := Vector2.ZERO
@@ -68,19 +52,11 @@ func create_curve_2d(params: Dictionary) -> Dictionary:
 
 	var saved := false
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(curve, save_path)
 		if err == OK:
 			saved = true
 
-	return {
-		"success": true,
-		"point_count": curve.point_count,
-		"baked_length": curve.get_baked_length(),
-		"saved": saved,
-		"save_path": save_path if saved else ""
-	}
+	return _curve_reply(curve, saved, save_path)
 
 
 func create_curve_3d(params: Dictionary) -> Dictionary:
@@ -88,8 +64,16 @@ func create_curve_3d(params: Dictionary) -> Dictionary:
 	var raw_points: Array = params.get("points", [])
 	var closed: bool = params.get("closed", false)
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	for p in raw_points:
+		var xyz = p.get("position") if p is Dictionary else p
+		if not (xyz is Array and xyz.size() >= 3):
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+				"Each point needs 3 numbers, as an array or as {position}, got %s" % JSON.stringify(p))
 		var pos := Vector3.ZERO
 		var in_h := Vector3.ZERO
 		var out_h := Vector3.ZERO
@@ -113,35 +97,44 @@ func create_curve_3d(params: Dictionary) -> Dictionary:
 
 	var saved := false
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(curve, save_path)
 		if err == OK:
 			saved = true
 
-	return {
+	return _curve_reply(curve, saved, save_path)
+
+
+func _curve_reply(curve: Resource, saved: bool, save_path: String) -> Dictionary:
+	var reply := {
 		"success": true,
 		"point_count": curve.point_count,
 		"baked_length": curve.get_baked_length(),
 		"saved": saved,
 		"save_path": save_path if saved else ""
 	}
+	if saved:
+		reply["undoable"] = false
+		reply["reason"] = "The curve file was written to disk"
+	return reply
 
 
 func scaffold_path(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found at: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at: %s" % parent_path)
 
 	var type_str: String = params.get("type", "Path3D")
 	var node_name: String = params.get("name", "Path")
 	var with_follow: bool = params.get("with_follow", true)
 	var loop: bool = params.get("loop", true)
+
+	if not type_str.to_lower() in ["path2d", "path3d"]:
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Unknown type '%s'. Valid: Path2D, Path3D" % type_str)
 
 	var path_node: Node = null
 	var follow_node: Node = null
@@ -167,16 +160,15 @@ func scaffold_path(params: Dictionary) -> Dictionary:
 			pf3.loop = loop
 			follow_node = pf3
 
-	parent.add_child(path_node)
-	path_node.owner = scene_root
 	if follow_node != null:
 		path_node.add_child(follow_node)
-		follow_node.owner = scene_root
+	_add_to_scene(parent, path_node, scene_root)
 
 	return {
 		"success": true,
-		"path_node": str(path_node.get_path()),
-		"follow_node": str(follow_node.get_path()) if follow_node != null else "",
+		"undoable": true,
+		"path_node": _scene_path(path_node),
+		"follow_node": _scene_path(follow_node) if follow_node != null else "",
 		"type": type_str
 	}
 
@@ -189,11 +181,11 @@ func sample_baked_points(params: Dictionary) -> Dictionary:
 		interval = 0.01
 
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
-	var node := _resolve_node(scene_root, path_node_path)
+	var node := _find_scene_node(scene_root, path_node_path)
 	if node == null:
-		return {"error": "Path node not found at: %s" % path_node_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Path node not found at: %s" % path_node_path)
 
 	var sampled_points: Array = []
 	var total_length := 0.0
@@ -215,7 +207,7 @@ func sample_baked_points(params: Dictionary) -> Dictionary:
 			sampled_points.append([pos.x, pos.y])
 			dist += interval
 	else:
-		return {"error": "Node is not a Path2D or Path3D with a valid curve", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Node is not a Path2D or Path3D with a valid curve")
 
 	return {
 		"success": true,
@@ -231,6 +223,10 @@ func generate_spline(params: Dictionary) -> Dictionary:
 	var radius: float = float(params.get("radius", 5.0))
 	var count: int = int(params.get("points_count", 16))
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	if count < 3:
 		count = 3

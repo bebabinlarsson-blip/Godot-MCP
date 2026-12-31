@@ -56,6 +56,7 @@ const RENDER_STALL_MSEC := 1500
 
 const GameLogger := preload("res://addons/godot_ai/runtime/game_logger.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
+const VariantSerializer := preload("res://addons/godot_ai/utils/variant_serializer.gd")
 ## Shared with the editor-side copy in editor_handler.gd (#716). Preload by
 ## path, not class_name: this autoload runs in the game process and must not
 ## depend on the editor's global-class cache being warm.
@@ -223,6 +224,7 @@ func _debug_status_snapshot() -> Dictionary:
 	return {
 		"probe_version": 1,
 		"helper_found": true,
+		"headless": DisplayServer.get_name() == "headless",
 		## GameHelper is PROCESS_MODE_ALWAYS, so pause does not stop it; native
 		## SceneTree suspension does. This exposes Godot's debugger-owned suspend
 		## bit through Node::can_process() without conflating it with pause/time scale.
@@ -432,21 +434,31 @@ func _handle_game_command(data: Array) -> void:
 			_reply_game_command_error(request_id, "Unknown game op: %s" % op)
 			return
 
+	if result.get("sent") == false:
+		## Every "sent": false is a refused argument.
+		_reply_game_command_error(request_id, str(result.get("error", "Input was not sent")),
+			str(result.get("code", ErrorCodes.INVALID_PARAMS)))
+		return
 	result["source"] = "game"
 	result["op"] = op
 	EngineDebugger.send_message("mcp:game_command_response",
 		[request_id, JSON.stringify(_variant_to_json(result))])
 
 
-func _reply_game_command_error(request_id: String, message: String) -> void:
-	EngineDebugger.send_message("mcp:game_command_error", [request_id, message])
+func _reply_game_command_error(request_id: String, message: String, code := ErrorCodes.INTERNAL_ERROR) -> void:
+	EngineDebugger.send_message("mcp:game_command_error", [request_id, message, code])
+
+
+func _node_not_found(param: String, path: String) -> Dictionary:
+	return {"sent": false, "code": ErrorCodes.NODE_NOT_FOUND,
+		"error": "Node not found in the running game (%s): %s" % [param, path]}
 
 
 func _game_get_scene_tree(params: Dictionary) -> Dictionary:
 	var depth := maxi(0, int(params.get("depth", 10)))
 	var root := _resolve_runtime_node(str(params.get("root_path", "")))
 	if root == null:
-		return {"root": "", "nodes": [], "total_count": 0, "not_found": params.get("root_path", "")}
+		return _node_not_found("root_path", str(params.get("root_path", "")))
 
 	var nodes: Array[Dictionary] = []
 	_collect_runtime_nodes(root, 0, depth, nodes)
@@ -475,7 +487,7 @@ func _game_get_node_info(params: Dictionary) -> Dictionary:
 	var path := str(params.get("path", ""))
 	var node := _resolve_runtime_node(path)
 	if node == null:
-		return {"path": path, "found": false}
+		return _node_not_found("path", path)
 
 	var info := {
 		"path": _runtime_path(node),
@@ -486,7 +498,9 @@ func _game_get_node_info(params: Dictionary) -> Dictionary:
 		"found": true,
 	}
 	if bool(params.get("include_properties", true)):
-		info["properties"] = _runtime_node_properties(node)
+		var names: Variant = params.get("names")
+		info["properties"] = _runtime_node_properties(
+			node, names if names is Array else [], bool(params.get("changed_only", false)))
 	return info
 
 
@@ -497,7 +511,7 @@ func _game_get_ui_elements(params: Dictionary) -> Dictionary:
 	var root_path := str(params.get("root_path", ""))
 	var root := _resolve_runtime_node(root_path)
 	if root == null:
-		return {"root": "", "elements": [], "total_count": 0, "not_found": root_path}
+		return _node_not_found("root_path", root_path)
 
 	var elements: Array[Dictionary] = []
 	_collect_ui_elements(root, 0, max_depth, include_hidden, include_disabled, elements)
@@ -594,12 +608,16 @@ func _property_cache_key(obj: Object) -> String:
 	return "%s:%s" % [obj.get_class(), script_id]
 
 
-func _runtime_node_properties(node: Node) -> Dictionary:
+func _runtime_node_properties(node: Node, names: Array = [], changed_only := false) -> Dictionary:
 	var props := {}
 	for p in node.get_property_list():
 		var name := str(p.get("name", ""))
 		var usage := int(p.get("usage", 0))
 		if name.is_empty() or (usage & PROPERTY_USAGE_EDITOR) == 0:
+			continue
+		if not names.is_empty() and not names.has(name):
+			continue
+		if changed_only and not VariantSerializer.differs_from_default(node, name):
 			continue
 		props[name] = _variant_to_json(node.get(name))
 	return props
@@ -679,6 +697,9 @@ func _game_input_mouse(params: Dictionary) -> Dictionary:
 			Input.parse_input_event(motion)
 			return {"sent": true, "event": "motion", "position": _variant_to_json(pos)}
 		"button":
+			var button_name := str(params.get("button", "left"))
+			if not button_name in ["left", "right", "middle", "wheel_up", "wheel_down"]:
+				return {"sent": false, "error": "Unknown mouse button '%s'. Use left, right, middle, wheel_up or wheel_down." % button_name}
 			var button_event := InputEventMouseButton.new()
 			button_event.position = pos
 			button_event.global_position = pos
@@ -744,6 +765,8 @@ func _game_input_state(params: Dictionary) -> Dictionary:
 	var states := {}
 	for action in actions:
 		var name := str(action)
+		if not InputMap.has_action(name):
+			return {"sent": false, "code": ErrorCodes.INVALID_PARAMS, "error": "Unknown action: %s" % name}
 		states[name] = Input.is_action_pressed(name)
 	return {"actions": states}
 
@@ -778,7 +801,7 @@ const MAX_SEQUENCE_FRAMES := 600
 var _last_game_command_reply: Dictionary = {}
 
 ## Testing seam: overrides the per-frame wait in _run_input_sequence. Left
-## invalid in production (real `process_frame` awaits). A test sets it to a
+## invalid in production (real `physics_frame` awaits). A test sets it to a
 ## synchronously-returning Callable so the multi-frame loop runs to completion
 ## in one call — the editor test runner invokes tests synchronously and never
 ## pumps `process_frame`, so a real frame-await would suspend and record zero
@@ -853,7 +876,7 @@ func _plan_input_sequence(params: Dictionary) -> Dictionary:
 
 
 ## Async: apply each step's action on its scheduled frame, awaiting one
-## process_frame per frame, then reply (deferred). Bails out before applying
+## physics tick per frame, then reply (deferred). Bails out before applying
 ## anything if the plan is invalid or any action is unknown to the running
 ## game's InputMap — a half-applied timeline leaves inputs in an undefined
 ## state, so it's all-or-nothing on the pre-checks.
@@ -865,6 +888,13 @@ func _run_input_sequence(request_id: String, params: Dictionary) -> void:
 
 	var steps: Array = plan["steps"]
 	var end_frame: int = plan["end_frame"]
+	## A caller that thinks in seconds sends the rate it used to make frames.
+	var rate := float(params.get("frames_per_second", 0.0))
+	if rate > 0.0:
+		var scale := Engine.physics_ticks_per_second / rate
+		end_frame = roundi(end_frame * scale)
+		for step in steps:
+			step["at_frame"] = roundi(step["at_frame"] * scale)
 
 	## Resolve action names against the *game's* InputMap up front — the server
 	## can't see it, so this is the first place unknown actions surface.
@@ -887,10 +917,7 @@ func _run_input_sequence(request_id: String, params: Dictionary) -> void:
 			applied.append({"at_frame": f, "action": step["action"], "pressed": step["pressed"]})
 			step_i += 1
 		if f < end_frame:
-			if _frame_waiter.is_valid():
-				await _frame_waiter.call()
-			else:
-				await tree.process_frame
+			await _wait_physics_ticks(tree, 1)
 
 	_reply_input_sequence_ok(request_id, {
 		"completed": true,
@@ -899,6 +926,17 @@ func _run_input_sequence(request_id: String, params: Dictionary) -> void:
 		"applied": applied,
 		"actions_pressed_at_end": _actions_pressed_at_end(steps),
 	})
+
+
+## Physics ticks follow game time. Rendered frames do not: a headless or
+## off-screen game draws hundreds per second, so inputs timed by them are
+## released far too early.
+func _wait_physics_ticks(tree: SceneTree, count: int) -> void:
+	for _tick in count:
+		if _frame_waiter.is_valid():
+			await _frame_waiter.call()
+		else:
+			await tree.physics_frame
 
 
 ## Distinct actions the sequence touched that are still held at the end, so the
@@ -937,6 +975,12 @@ func _run_playtest_suite(request_id: String, params: Dictionary) -> void:
 	if not (raw_steps is Array) or raw_steps.is_empty():
 		_reply_playtest_suite_error(request_id, "Parameter 'steps' must be a non-empty array")
 		return
+
+	var known := ["action", "wait", "wait_seconds", "eval", "assert_node_property", "assert_expression"]
+	for step in raw_steps:
+		if not (step is Dictionary and known.any(func(key): return step.has(key))):
+			_reply_playtest_suite_error(request_id, "Every step needs one of %s, got %s" % [", ".join(known), JSON.stringify(step)])
+			return
 
 	var timeout: float = float(params.get("timeout", 10.0))
 	if timeout <= 0.0: timeout = 10.0
@@ -977,24 +1021,16 @@ func _run_playtest_suite(request_id: String, params: Dictionary) -> void:
 				overall_passed = false
 			else:
 				_game_input_action({"action": action_name, "pressed": pressed, "strength": strength})
-				var frames := maxi(1, int(round(duration * 60.0))) if duration > 0.0 else 0
-				for _f in range(frames):
-					if _frame_waiter.is_valid():
-						await _frame_waiter.call()
-					else:
-						await tree.process_frame
+				var frames := maxi(1, int(round(duration * Engine.physics_ticks_per_second))) if duration > 0.0 else 0
+				await _wait_physics_ticks(tree, frames)
 				if duration > 0.0 and pressed:
 					_game_input_action({"action": action_name, "pressed": false, "strength": 0.0})
 				details.append({"step_index": i, "type": "action", "action": action_name, "duration": duration, "status": "completed"})
 
 		elif step.has("wait") or step.has("wait_seconds"):
 			var wait_sec: float = float(step.get("wait", step.get("wait_seconds", 0.1)))
-			var frames := maxi(1, int(round(wait_sec * 60.0)))
-			for _f in range(frames):
-				if _frame_waiter.is_valid():
-					await _frame_waiter.call()
-				else:
-					await tree.process_frame
+			var frames := maxi(1, int(round(wait_sec * Engine.physics_ticks_per_second)))
+			await _wait_physics_ticks(tree, frames)
 			details.append({"step_index": i, "type": "wait", "duration": wait_sec, "status": "completed"})
 
 		elif step.has("assert_node_property"):
@@ -1156,9 +1192,13 @@ func _run_playtest_suite(request_id: String, params: Dictionary) -> void:
 				var eval_root2 = tree.root if tree != null else self
 				var res = expr_eval.execute([], eval_root2)
 				details.append({"step_index": i, "type": "eval", "code": code_str, "result": _variant_to_json(res)})
+			else:
+				overall_passed = false
+				details.append({"step_index": i, "type": "eval", "code": code_str, "status": "failed",
+					"error": "Expression parse error: %s" % expr_eval.get_error_text()})
 
 	var total_time := (Time.get_ticks_msec() - start_msec) / 1000.0
-	_reply_playtest_suite_ok(request_id, {
+	var summary := {
 		"completed": true,
 		"passed": overall_passed and (assertions_failed == 0),
 		"total_steps": raw_steps.size(),
@@ -1167,7 +1207,10 @@ func _run_playtest_suite(request_id: String, params: Dictionary) -> void:
 		"assertions_failed": assertions_failed,
 		"time_elapsed": total_time,
 		"details": details,
-	})
+	}
+	if assertions_total == 0:
+		summary["note"] = "Nothing was asserted: the steps ran, but 'passed' says nothing about game behaviour. Add assert_node_property or assert_expression steps."
+	_reply_playtest_suite_ok(request_id, summary)
 
 
 func _reply_playtest_suite_ok(request_id: String, result: Dictionary) -> void:

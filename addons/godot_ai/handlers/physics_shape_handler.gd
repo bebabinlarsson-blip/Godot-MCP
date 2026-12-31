@@ -550,7 +550,11 @@ func autofit(params: Dictionary) -> Dictionary:
 	var size_info := _apply_shape_size(target_shape, shape_type, bounds, is_3d)
 	var old_shape = existing_shape if is_3d else existing_shape_2d
 
-	_undo_redo.create_action("MCP: Autofit %s on %s" % [shape_class, node.name])
+	## The scene root pins the action to the scene's history even when the shape
+	## is a .tres file.
+	_undo_redo.create_action(
+		"MCP: Autofit %s on %s" % [shape_class, node.name], UndoRedo.MERGE_DISABLE, scene_root
+	)
 	if needs_new_shape:
 		_undo_redo.add_do_property(node, "shape", target_shape)
 		_undo_redo.add_undo_property(node, "shape", old_shape)

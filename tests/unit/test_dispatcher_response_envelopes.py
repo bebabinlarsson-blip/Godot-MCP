@@ -16,7 +16,6 @@ def test_dispatcher_wraps_legacy_success_and_error_payloads() -> None:
         "static func _normalize_handler_result(raw_result: Variant) -> Dictionary:",
     )
 
-    assert 'typeof(raw_result.get("success")) == TYPE_BOOL' in normalizer
     assert 'return {"data": raw_result}' in normalizer
     assert 'raw_result.get("error")' in normalizer
     assert "ErrorCodes.make(error_code, str(error_value))" in normalizer

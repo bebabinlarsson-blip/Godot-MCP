@@ -61,8 +61,7 @@ startup, connection, updating, and recovery easier to understand and verify.
   continuity, connection, and recovery scenarios.
 - `tests/integration/test_migration_bridge_failures.py`: activation ordering,
   successive script generations, and failure-path regressions.
-- `test_project/tests/test_update_activation.gd` and `test_dock.gd`: live
-  activation and dock behavior checks.
+- `script/live-sweep`: every published tool op against a real headless editor.
 - `script/stormtest.py`: concurrent tool calls and reload churn; see
   [stress testing](STRESS_TESTING.md).
 - `.github/workflows/ci.yml`: automated platform checks, including Linux

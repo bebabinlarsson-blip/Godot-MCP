@@ -36,6 +36,9 @@ func scaffold_2d(params: Dictionary) -> Dictionary:
 	var jump_buffering: float = float(params.get("jump_buffering", 0.1))
 	var attach_camera: bool = bool(params.get("attach_camera", true))
 	var script_path: String = params.get("script_path", "")
+	var script_path_err = McpPathValidator.write_error(script_path, "script_path")
+	if script_path_err != null:
+		return script_path_err
 
 	var body := CharacterBody2D.new()
 	body.name = char_name
@@ -148,7 +151,7 @@ func _physics_process(delta: float) -> void:
 	if script_file != null:
 		script_file.store_string(code)
 		script_file.close()
-		EditorInterface.get_resource_filesystem().reindex_file(script_path)
+		EditorInterface.get_resource_filesystem().update_file(script_path)
 		var res := load(script_path)
 		if res is Script:
 			body.set_script(res)
@@ -157,13 +160,7 @@ func _physics_process(delta: float) -> void:
 		script_res.source_code = code
 		body.set_script(script_res)
 
-	_undo_redo.create_action("Scaffold 2D Character: %s" % char_name)
-	_undo_redo.add_do_method(parent, "add_child", body)
-	_undo_redo.add_do_reference(body)
-	_undo_redo.add_undo_method(parent, "remove_child", body)
-	_undo_redo.commit_action()
-
-	_set_owner_recursive(body, scene_root)
+	_add_to_scene(parent, body, scene_root)
 
 	return {
 		"character_path": McpScenePath.from_node(body, scene_root),
@@ -172,6 +169,8 @@ func _physics_process(delta: float) -> void:
 		"jump_velocity": jump_velocity if genre == "platformer" else 0.0,
 		"camera_attached": attach_camera,
 		"script_path": script_path,
+		"undoable": true,
+		"reason": "Undo removes the nodes; the script file stays on disk",
 	}
 
 
@@ -196,6 +195,9 @@ func scaffold_3d(params: Dictionary) -> Dictionary:
 	var jump_velocity: float = float(params.get("jump_velocity", 4.5))
 	var mouse_sensitivity: float = float(params.get("mouse_sensitivity", 0.002))
 	var script_path: String = params.get("script_path", "")
+	var script_path_err = McpPathValidator.write_error(script_path, "script_path")
+	if script_path_err != null:
+		return script_path_err
 
 	var body := CharacterBody3D.new()
 	body.name = char_name
@@ -359,7 +361,7 @@ func _physics_process(delta: float) -> void:
 	if script_file != null:
 		script_file.store_string(code)
 		script_file.close()
-		EditorInterface.get_resource_filesystem().reindex_file(script_path)
+		EditorInterface.get_resource_filesystem().update_file(script_path)
 		var res := load(script_path)
 		if res is Script:
 			body.set_script(res)
@@ -368,13 +370,7 @@ func _physics_process(delta: float) -> void:
 		script_res.source_code = code
 		body.set_script(script_res)
 
-	_undo_redo.create_action("Scaffold 3D Character: %s" % char_name)
-	_undo_redo.add_do_method(parent, "add_child", body)
-	_undo_redo.add_do_reference(body)
-	_undo_redo.add_undo_method(parent, "remove_child", body)
-	_undo_redo.commit_action()
-
-	_set_owner_recursive(body, scene_root)
+	_add_to_scene(parent, body, scene_root)
 
 	return {
 		"character_path": McpScenePath.from_node(body, scene_root),
@@ -383,11 +379,6 @@ func _physics_process(delta: float) -> void:
 		"sprint_speed": sprint_speed,
 		"jump_velocity": jump_velocity,
 		"script_path": script_path,
+		"undoable": true,
+		"reason": "Undo removes the nodes; the script file stays on disk",
 	}
-
-
-static func _set_owner_recursive(node: Node, scene_root: Node) -> void:
-	if node != scene_root:
-		node.owner = scene_root
-	for child in node.get_children():
-		_set_owner_recursive(child, scene_root)

@@ -17,14 +17,24 @@ from godot_ai.tools import DEFER_META
 from godot_ai.tools._meta_tool import register_manage_tool
 
 _DESCRIPTION = """\
-Node tree manipulation (delete, duplicate, rename, reorder, reparent,
-groups, hierarchy reads).
+Node tree building and manipulation (build a whole tree, delete, duplicate, rename,
+reorder, reparent, groups, hierarchy reads).
 
 Resource forms (prefer for active-session reads):
   godot://node/{path}/properties, godot://node/{path}/children,
   godot://node/{path}/groups
 
 Ops:
+  • build_tree(tree, parent_path="", scene_file="")
+        Best way to make more than one node: builds a nested tree in one call
+        and one undo step. Checks everything first; on an error nothing changes.
+        Each node: {type OR scene, name?, script?, groups?, properties?, children?}.
+        scene = res:// path to instance. Points are [x, y], colors "#rrggbb",
+        resources "res://..." or {"__class__": "RectangleShape2D", "size": [32, 32]}.
+        Example: {"type": "StaticBody2D", "name": "Floor", "properties":
+        {"position": [0, 200]}, "children": [{"type": "CollisionShape2D",
+        "properties": {"shape": {"__class__": "RectangleShape2D", "size": [800, 40]}}}]}
+        Returns the path of every node made.
   • get_children(path)
         Direct children of a node (name, type, path each).
   • get_groups(path)
@@ -60,11 +70,13 @@ doesn't match.
 
 def register_node_tools(mcp: FastMCP, *, include_non_core: bool = True) -> None:
     """Register node-domain MCP tools and resources."""
+
     @mcp.tool()
     async def node_get_properties(
         ctx: Context,
         path: str,
         fields: list[str] | None = None,
+        changed_only: bool = False,
         session_id: str = "",
     ) -> dict:
         """Get properties of a node.
@@ -95,10 +107,13 @@ def register_node_tools(mcp: FastMCP, *, include_non_core: bool = True) -> None:
                 "/Main/Camera3D"), NOT runtime "/root/..." paths. Derive
                 from prior tool responses or scene_get_hierarchy.
             fields: When non-empty, return only these property names.
+            changed_only: Return only properties that differ from the default.
             session_id: Optional Godot session to target. Empty = active session.
         """
         runtime = DirectRuntime.from_context(ctx, session_id=session_id or None)
-        return await node_handlers.node_get_properties(runtime, path=path, fields=fields)
+        return await node_handlers.node_get_properties(
+            runtime, path=path, fields=fields, changed_only=changed_only
+        )
 
     if not include_non_core:
         return
@@ -230,6 +245,7 @@ def register_node_tools(mcp: FastMCP, *, include_non_core: bool = True) -> None:
         tool_name="node_manage",
         description=_DESCRIPTION,
         ops={
+            "build_tree": node_handlers.node_build_tree,
             "get_children": node_handlers.node_get_children,
             "get_groups": node_handlers.node_get_groups,
             "delete": node_handlers.node_delete,

@@ -65,6 +65,7 @@ _READINESS_SUB_CODE: dict[str, EditorNotReadySubCode] = {
     "playing": EditorNotReadySubCode.EDITOR_PLAYING,
 }
 
+
 def sync_readiness_from_snapshot(runtime: "DirectRuntime", value: object) -> bool:
     """Copy an authoritative readiness snapshot onto the active session.
 

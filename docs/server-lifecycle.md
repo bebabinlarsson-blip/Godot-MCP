@@ -4,7 +4,7 @@ Part of the Godot AI agent guide — see [AGENTS.md](../AGENTS.md) for the
 always-loaded rules.
 
 Godot AI v4 has one lifecycle owner:
-`plugin/addons/godot_ai/utils/server_lifecycle.gd`. The plugin root captures an
+`addons/godot_ai/utils/server_lifecycle.gd`. The plugin root captures an
 immutable launch plan on the main thread, configures the owner without side
 effects, completes composition, and only then activates it. When
 `addons/.godot_ai_update/pending.json` exists, the root first hashes the live
@@ -185,8 +185,8 @@ replacement returns and has a separate 180-second deadline.
 The immutable plan uses one three-tier command order:
 
 1. `.venv/bin/python -m godot_ai` for a nearby development checkout;
-2. isolated/no-config/no-build `uvx --from godot-ai==VERSION godot-ai` with
-   official PyPI explicit for an exact user version;
+2. isolated/no-config/no-build `uvx --from <this fork's release wheel URL> godot-ai` with
+   official PyPI named explicitly for the dependencies only;
 3. a matching `godot-ai` executable as the system fallback.
 
 `PYTHONPATH`, ports, exclusions, allow-host ranges, telemetry preference,

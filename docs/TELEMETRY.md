@@ -1,10 +1,17 @@
 # Godot AI Telemetry
 
-Godot AI includes anonymous, privacy-focused telemetry that helps us
-understand which tools are used, surface performance regressions, and
-prioritize bug fixes. This document covers what is collected, where it
-goes, and how to opt out. All telemetry code is open source and lives in
-`src/godot_ai/telemetry.py` and `plugin/addons/godot_ai/telemetry.gd`.
+Telemetry is **off by default** and this build has no telemetry server built
+in. Nothing is sent, queued or written to disk unless you set both:
+
+```bash
+export GODOT_AI_ENABLE_TELEMETRY=true
+export GODOT_AI_TELEMETRY_ENDPOINT=https://telemetry.example.com/events
+```
+
+A server started by the editor plugin also needs the
+`godot_ai/telemetry_enabled` editor setting turned on (off by default). All telemetry code lives in
+`src/godot_ai/telemetry.py` and `addons/godot_ai/telemetry.gd`; the rest of this
+document describes what is sent once you turn it on.
 
 ## Privacy first
 
@@ -55,7 +62,7 @@ A single `startup` record on server lifespan enter:
 
 ### Plugin events (from the GDScript side)
 Relayed through the existing WebSocket as a `plugin_event` envelope.
-Allowlist (mirrored in `plugin/addons/godot_ai/telemetry.gd` and
+Allowlist (mirrored in `addons/godot_ai/telemetry.gd` and
 `src/godot_ai/transport/websocket.py::_PLUGIN_EVENT_NAMES`):
 - `dock_startup` — dock loaded
 - `plugin_reload` — `set_plugin_enabled(false→true)` outcome
@@ -71,21 +78,20 @@ Allowlist (mirrored in `plugin/addons/godot_ai/telemetry.gd` and
 
 ## Opting out
 
-Telemetry is **on by default** — a fresh install posts anonymous usage
-events to the maintainers' endpoint. There are two ways to opt out:
+Telemetry is off until you turn it on (see the top of this document). If you
+turned it on, either of the following turns it off again.
 
-### Via the editor UI
+### Via the editor setting
 
-Open the "Clients & Settings" popup from the Godot AI dock, go to the
-"Settings" tab, and uncheck the "Telemetry" checkbox. Click "Apply &
-Restart Server" to apply the change. The preference is persisted in
-EditorSettings and survives across editor restarts.
+Turn off `godot_ai/telemetry_enabled` in the editor settings, then press
+**Restart server** under the **Settings** tab of the Godot MCP dock. The
+preference survives editor restarts.
 
 The preference reaches both server-spawn paths: plugin-spawned servers get
 `GODOT_AI_DISABLE_TELEMETRY` injected into their environment at spawn time,
 and client-owned `godot-ai attach` entries carry `--disable-telemetry` on
 their argv (the bridge sets the same env var for itself and any backend it
-spawns). Attach entries written before the toggle changed read as
+spawns). Attach entries written before the setting changed read as
 `configured_mismatch` — re-run Configure so the client relaunches the bridge
 with the current preference.
 
@@ -94,7 +100,7 @@ with the current preference.
 Spawn-time environment injection only covers servers the plugin started. A
 server it *adopted* — a hand-started dev server, a CI backend, an attach-owned
 process — never saw the env var, and the editor cannot write another process's
-environment. Applying the checkbox therefore also sends a `telemetry_opt_out`
+environment. The plugin therefore also sends a `telemetry_opt_out`
 event over the WebSocket the plugin is already authenticated on (issue #913).
 The receiving server stops sending immediately.
 
@@ -111,7 +117,7 @@ Four properties of that channel, since it is a privacy contract:
   editors the most restrictive preference wins: one editor can never turn
   telemetry back on for another.
 - **Latching, not persistent.** The opt-out holds for the rest of that
-  process's life and is written nowhere. Re-checking the box takes effect when
+  process's life and is written nowhere. Turning the setting on again takes effect when
   the server is replaced; a replacement reads the env var / EditorSetting at
   spawn as it always has.
 - **Re-asserted on every connect,** so a reconnect after a plugin reload — or a
@@ -163,15 +169,12 @@ telemetry disabled.
 
 ## Endpoint configuration
 
-Telemetry POSTs to a baked-in default endpoint operated by the
-godot-ai maintainers. The endpoint URL lives in
-``TelemetryConfig.DEFAULT_ENDPOINT`` (`src/godot_ai/telemetry.py`); see
-the source for the current value.
+There is no default endpoint. Telemetry is sent only to the URL you set.
 
-Self-hosters and CI flows can override the destination:
+Setting the destination:
 
 ```bash
-# Send to your own collector / database front-end instead:
+# Your own collector / database front-end:
 export GODOT_AI_TELEMETRY_ENDPOINT=https://telemetry.example.com/events
 
 # Optional: customize request timeout (default 1.5 seconds):
@@ -186,9 +189,7 @@ Only `http://` and `https://` schemes are accepted; localhost is rejected
 unless `GODOT_AI_TELEMETRY_ALLOW_LOOPBACK=1` is also set. Plain `http://`
 to a non-loopback host is rejected (it would ship telemetry in cleartext)
 unless `GODOT_AI_TELEMETRY_ALLOW_INSECURE_HTTP=1` is set. An invalid
-override does **not** silently fall back to the baked-in default — it
-disables sending and emits a warning, so a misconfigured self-host
-can't accidentally ship events to the maintainers' endpoint.
+endpoint disables sending and emits a warning.
 
 ## Where data is stored locally
 
@@ -236,7 +237,7 @@ Delete the data directory to reset both.
   `register` / `unregister`.
 - `src/godot_ai/transport/websocket.py` — routes `plugin_event` envelopes
   through the allowlist.
-- `plugin/addons/godot_ai/telemetry.gd` — plugin-side helper.
+- `addons/godot_ai/telemetry.gd` — plugin-side helper.
 
 Adding telemetry to a new tool or resource needs **no work**: the
 FastMCP wrap installed in `server.py` instruments every subsequent
@@ -245,8 +246,8 @@ FastMCP wrap installed in `server.py` instruments every subsequent
 ## Adding a new plugin event
 
 1. Add the name to the allowlist in
-   `plugin/addons/godot_ai/telemetry.gd` (`_ALLOWED_EVENTS`).
+   `addons/godot_ai/telemetry.gd` (`_ALLOWED_EVENTS`).
 2. Mirror it in `src/godot_ai/transport/websocket.py`
    (`_PLUGIN_EVENT_NAMES`).
 3. Document the field shape here.
-4. Add a test in `test_project/tests/test_plugin_telemetry.gd`.
+4. Add a test under `tests/unit/`.

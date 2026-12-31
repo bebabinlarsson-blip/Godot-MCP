@@ -60,10 +60,13 @@ async def node_get_properties(
     runtime: DirectRuntime,
     path: str,
     fields: list[str] | None = None,
+    changed_only: bool = False,
 ) -> dict:
     params: dict = {"path": path}
     if fields:
         params["fields"] = fields
+    if changed_only:
+        params["changed_only"] = True
     return await runtime.send_command("get_node_properties", params)
 
 
@@ -110,6 +113,21 @@ async def node_rename(
     return await runtime.send_command(
         "rename_node",
         _mutation_params(scene_file, path=path, new_name=new_name),
+    )
+
+
+async def node_build_tree(
+    runtime: DirectRuntime,
+    tree: dict[str, Any],
+    parent_path: str = "",
+    scene_file: str = "",
+) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "build_layout",
+        _mutation_params(scene_file, tree=tree, parent_path=parent_path),
+        ## The first use of a new material compiles shaders on the main thread.
+        timeout=30.0,
     )
 
 
@@ -233,5 +251,3 @@ async def node_call_method(
             args=args or [],
         ),
     )
-
-

@@ -193,7 +193,7 @@ code had to be rsync'd over from the worktree.
 
 ### bug — `push_error("msg")` / `push_warning("msg")` lose the user's text — FIXED in PR #78
 
-`plugin/addons/godot_ai/runtime/game_logger.gd::_log_error` reads only the
+`addons/godot_ai/runtime/game_logger.gd::_log_error` reads only the
 `rationale` argument from Godot's `Logger` virtual. For the **single-arg**
 common form `push_error("msg")` / `push_warning("msg")`, Godot puts the
 user's string in `code` and leaves `rationale` empty. Captured text for

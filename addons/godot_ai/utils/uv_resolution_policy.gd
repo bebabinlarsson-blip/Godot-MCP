@@ -2,14 +2,13 @@
 extends RefCounted
 
 ## One policy for every production uvx launch. Package identity JSON is a
-## compatibility check, not authentication: production code is resolved only
-## from the canonical PyPI index, with config files and installed tool envs
+## compatibility check, not authentication: the server wheel is a direct URL on
+## this fork's GitHub release, its dependencies come only from PyPI, with config files and installed tool envs
 ## disabled. The explicit process-local qualification switch is the sole path
 ## that leaves index selection to the qualification environment.
 
 const PathTemplate := preload("res://addons/godot_ai/clients/_path_template.gd")
 const PUBLIC_INDEX := "https://pypi.org/simple"
-const PUBLIC_FLAT_INDEX := "https://pypi.org/simple/godot-ai/"
 const QUALIFICATION_INDEX_ENV := "GODOT_AI_QUALIFICATION_PYTHON_INDEX"
 const _BASE_ARGS := [
 	"--isolated",
@@ -56,7 +55,6 @@ static func args() -> Array[String]:
 		result.append_array([
 			"--index", PUBLIC_INDEX,
 			"--default-index", PUBLIC_INDEX,
-			"--find-links", PUBLIC_FLAT_INDEX,
 		])
 	return result
 
@@ -77,7 +75,6 @@ static func is_production_command(command: Array) -> bool:
 	return (
 		_option_equals(command, "--index", PUBLIC_INDEX)
 		and _option_equals(command, "--default-index", PUBLIC_INDEX)
-		and _option_equals(command, "--find-links", PUBLIC_FLAT_INDEX)
 	)
 
 

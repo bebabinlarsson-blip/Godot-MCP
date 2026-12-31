@@ -52,9 +52,7 @@ async def display_set_vsync(
 ) -> dict[str, Any]:
     """Configure VSync mode (disabled, enabled, adaptive, mailbox)."""
     await require_writable_async(runtime)
-    return await runtime.send_command(
-        "display_set_vsync", {"vsync_mode": vsync_mode}, timeout=10.0
-    )
+    return await runtime.send_command("display_set_vsync", {"vsync_mode": vsync_mode}, timeout=10.0)
 
 
 async def display_set_mouse_mode(

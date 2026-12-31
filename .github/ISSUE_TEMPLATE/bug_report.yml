@@ -48,7 +48,7 @@ body:
       description: Steps to reproduce the behavior.
       placeholder: |
         1. Start Godot with plugin enabled
-        2. Run `godot-omni attach`
+        2. Run `godot-ai attach`
         3. Call tool `...`
     validations:
       required: true
@@ -56,5 +56,5 @@ body:
     id: logs
     attributes:
       label: Logs / Diagnostics Output
-      description: Output of `godot-omni doctor` or terminal logs.
+      description: Server and editor terminal logs.
       render: shell

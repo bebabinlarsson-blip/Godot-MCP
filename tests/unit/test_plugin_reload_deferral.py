@@ -17,7 +17,7 @@ from pathlib import Path
 from tests.unit._gdscript_text import get_func_block
 
 ROOT = Path(__file__).resolve().parents[2]
-PLUGIN_GD = ROOT / "plugin" / "addons" / "godot_ai" / "plugin.gd"
+PLUGIN_GD = ROOT / "addons" / "godot_ai" / "plugin.gd"
 DEFERRED_STATIC_RELOAD = "PluginReload.reload_enabled_plugin.call_deferred()"
 
 
@@ -42,8 +42,3 @@ def test_dock_reload_request_defers_the_static_callable() -> None:
     assert DEFERRED_STATIC_RELOAD in block
     # The crash shape: a deferred *method* of this instance that then reloads.
     assert re.search(r"_reload_plugin\w*\.call_deferred\(", block) is None
-
-
-def test_failed_update_reload_keeps_the_same_shape() -> None:
-    block = get_func_block(_plugin_source(), "func _reload_plugin_after_failed_update() -> void:")
-    assert DEFERRED_STATIC_RELOAD in block

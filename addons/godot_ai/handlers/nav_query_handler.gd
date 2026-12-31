@@ -14,31 +14,11 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func query_path_2d(params: Dictionary) -> Dictionary:
+	for key in ["start", "end"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 2)
+		if shape_err != null:
+			return shape_err
 	var start_arr = params.get("start", [0.0, 0.0])
 	var end_arr = params.get("end", [0.0, 0.0])
 	var start := Vector2(float(start_arr[0]), float(start_arr[1]))
@@ -55,7 +35,7 @@ func query_path_2d(params: Dictionary) -> Dictionary:
 			map_rid = maps[0]
 
 	if not map_rid.is_valid():
-		return {"error": "No valid Navigation2D map found", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No valid Navigation2D map found")
 
 	var path_points: PackedVector2Array = NavigationServer2D.map_get_path(
 		map_rid, start, end, optimize
@@ -72,6 +52,10 @@ func query_path_2d(params: Dictionary) -> Dictionary:
 
 
 func query_path_3d(params: Dictionary) -> Dictionary:
+	for key in ["start", "end"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 3)
+		if shape_err != null:
+			return shape_err
 	var start_arr = params.get("start", [0.0, 0.0, 0.0])
 	var end_arr = params.get("end", [0.0, 0.0, 0.0])
 	var start := Vector3(float(start_arr[0]), float(start_arr[1]), float(start_arr[2]))
@@ -88,7 +72,7 @@ func query_path_3d(params: Dictionary) -> Dictionary:
 			map_rid = maps[0]
 
 	if not map_rid.is_valid():
-		return {"error": "No valid Navigation3D map found", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No valid Navigation3D map found")
 
 	var path_points: PackedVector3Array = NavigationServer3D.map_get_path(
 		map_rid, start, end, optimize
@@ -107,12 +91,12 @@ func query_path_3d(params: Dictionary) -> Dictionary:
 func scaffold_nav_link(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var is_3d: bool = params.get("is_3d", false)
 	var link_name: String = params.get("node_name", "NavLink")
@@ -136,12 +120,12 @@ func scaffold_nav_link(params: Dictionary) -> Dictionary:
 		link_node = link_2d
 
 	link_node.name = link_name
-	parent.add_child(link_node)
-	link_node.owner = scene_root
+	_add_to_scene(parent, link_node, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(link_node.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(link_node),
 		"is_3d": is_3d
 	}
 
@@ -149,12 +133,12 @@ func scaffold_nav_link(params: Dictionary) -> Dictionary:
 func scaffold_nav_obstacle(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var is_3d: bool = params.get("is_3d", false)
 	var obs_name: String = params.get("node_name", "NavObstacle")
@@ -170,12 +154,12 @@ func scaffold_nav_obstacle(params: Dictionary) -> Dictionary:
 		obs_node = obs_2d
 
 	obs_node.name = obs_name
-	parent.add_child(obs_node)
-	obs_node.owner = scene_root
+	_add_to_scene(parent, obs_node, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(obs_node.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(obs_node),
 		"radius": obs_node.get("radius"),
 		"is_3d": is_3d
 	}

@@ -6,15 +6,15 @@ from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
 
 RUNTIME_DEPENDENCIES = {
-    "anyio": "4.14.2",
-    "fastmcp": "3.4.7",
+    "anyio": "4.17.0",
+    "fastmcp": "4.2.12",
     "h11": "0.16.0",
-    "httpx": "0.28.1",
-    "mcp": "1.29.1",
-    "pydantic": "2.13.5",
-    "starlette": "1.6.0",
-    "uvicorn": "0.52.4",
-    "websockets": "17.1",
+    "httpx2": "2.18.4",
+    "mcp": "2.4.1",
+    "pydantic": "2.14.4",
+    "starlette": "1.11.2",
+    "uvicorn": "0.58.0",
+    "websockets": "17.4",
 }
 
 

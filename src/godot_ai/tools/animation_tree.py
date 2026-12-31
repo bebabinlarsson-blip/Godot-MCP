@@ -39,9 +39,7 @@ def register_animation_tree_tools(mcp: FastMCP) -> None:
             ),
             "add_state": animation_tree_handlers.animation_tree_add_state,
             "add_transition": animation_tree_handlers.animation_tree_add_transition,
-            "scaffold_blend_tree": (
-                animation_tree_handlers.animation_tree_scaffold_blend_tree
-            ),
+            "scaffold_blend_tree": (animation_tree_handlers.animation_tree_scaffold_blend_tree),
             "get_tree_info": animation_tree_handlers.animation_tree_get_tree_info,
         },
         read_resource_forms={

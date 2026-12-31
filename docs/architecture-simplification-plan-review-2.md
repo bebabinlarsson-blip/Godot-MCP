@@ -43,7 +43,7 @@ five-field proof ACK. Exact tag history proves otherwise.
 
 At tag v3.2.4:
 
-- `plugin/addons/godot_ai/connection.gd` sends one metadata-bearing
+- `addons/godot_ai/connection.gd` sends one metadata-bearing
   `handshake` first, with an optional plaintext auth token;
 - after repeated 4003 closes, that client can retry without the token;
 - it accepts a two-field ACK containing only `type` and `server_version`;

@@ -19,7 +19,7 @@ pytestmark = pytest.mark.editor
 HTTP = "h" * 32
 INSTANCE = "b" * 32
 
-DRIVER = '''@tool
+DRIVER = """@tool
 extends Node
 const Lifecycle := preload("res://addons/godot_ai/utils/server_lifecycle.gd")
 const PortResolver := preload("res://addons/godot_ai/utils/port_resolver.gd")
@@ -45,6 +45,8 @@ func run() -> void:
         result = _probe(port, record)
     result["loopback_bind_succeeded"] = loopback_bind_succeeded
     result["port_in_use"] = port_in_use
+    result["serves_reported_pid"] = Lifecycle._serves_port(port, 4242, result)
+    result["serves_other_pid"] = Lifecycle._serves_port(port, 4243, result)
     result["matches_record"] = Lifecycle._authenticated_status_matches_record(result, record)
     var file := FileAccess.open("res://result.json", FileAccess.WRITE)
     file.store_string(JSON.stringify(result))
@@ -53,7 +55,7 @@ func run() -> void:
 
 func _probe(port: int, record: Dictionary) -> Dictionary:
     return Lifecycle._probe_with_capability(port, record, 3000)
-'''
+"""
 
 
 @pytest.mark.parametrize(
@@ -72,14 +74,18 @@ func _probe(port: int, record: Dictionary) -> Dictionary:
     ],
 )
 def test_real_godot_status_probe_preserves_occupied_listener_checks(
-    tmp_path: Path, authorized: bool, threaded: bool, bind_host: str,
+    tmp_path: Path,
+    authorized: bool,
+    threaded: bool,
+    bind_host: str,
 ) -> None:
     godot = godot_bin_or_skip()
     project = tmp_path / "probe"
     shutil.copytree(PLUGIN_ROOT, project / "addons" / "godot_ai")
     (project / "project.godot").write_text(
         'config_version=5\n[application]\nconfig/name="Status probe test"\n'
-        '[autoload]\nProbeDriver="*res://driver.gd"\n', encoding="utf-8",
+        '[autoload]\nProbeDriver="*res://driver.gd"\n',
+        encoding="utf-8",
     )
     (project / "driver.gd").write_text(DRIVER, encoding="utf-8")
     requests: list[tuple[str, str | None]] = []
@@ -105,8 +111,15 @@ def test_real_godot_status_probe_preserves_occupied_listener_checks(
             # Longer than the former 800 ms probe budget, inside the current
             # three-second allowance. Assert behavior, not a narrow timing band.
             time.sleep(1.2)
-            body = json.dumps({"name": "godot-ai", "server_version": "4.0.0",
-                               "ws_port": 19500, "instance_id": INSTANCE}).encode()
+            body = json.dumps(
+                {
+                    "name": "godot-ai",
+                    "server_version": "4.0.0",
+                    "ws_port": 19500,
+                    "instance_id": INSTANCE,
+                    "pid": 4242,
+                }
+            ).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -122,7 +135,10 @@ def test_real_godot_status_probe_preserves_occupied_listener_checks(
         try:
             token = HTTP if authorized else "x" * 32
             log = run_godot_editor(
-                project, godot, allow_headless=False, timeout=60,
+                project,
+                godot,
+                allow_headless=False,
+                timeout=60,
                 environment={
                     "PROBE_PORT": str(server.server_port),
                     "PROBE_TOKEN": token,
@@ -138,6 +154,7 @@ def test_real_godot_status_probe_preserves_occupied_listener_checks(
     result = json.loads((project / "result.json").read_text(encoding="utf-8"))
     assert result["status_code"] == (200 if authorized else 403), result
     assert result["matches_record"] is authorized, result
+    assert result["serves_other_pid"] is False, result
     assert result["reachable"] is authorized, result
     if bind_host == "0.0.0.0":
         assert result["port_in_use"] is True, result
@@ -146,6 +163,7 @@ def test_real_godot_status_probe_preserves_occupied_listener_checks(
         assert result["version"] == "4.0.0"
         assert result["instance_id"] == INSTANCE
         assert result["ws_port"] == 19500
+        assert result["serves_reported_pid"] is True, result
         assert result["error"] == ""
     else:
         assert result["error"] == "http_403"

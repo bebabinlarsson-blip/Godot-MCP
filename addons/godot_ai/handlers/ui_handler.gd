@@ -2,6 +2,7 @@
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 
 ## Handles UI-specific (Control) layout helpers: anchor presets, etc.
 ##
@@ -226,10 +227,10 @@ func build_layout(params: Dictionary) -> Dictionary:
 	if typeof(tree) != TYPE_DICTIONARY:
 		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "tree must be a dictionary")
 
-	var _scene_check := McpNodeValidator.require_scene_or_error()
+	var _scene_check := McpScenePath.require_edited_scene(params.get("scene_file", ""))
 	if _scene_check.has("error"):
 		return _scene_check
-	var scene_root: Node = _scene_check.scene_root
+	var scene_root: Node = _scene_check.node
 
 	var parent_path: String = params.get("parent_path", "")
 	var parent: Node = scene_root
@@ -245,7 +246,7 @@ func build_layout(params: Dictionary) -> Dictionary:
 	var root_node: Node = built.node
 	var created: Array[Node] = built.created
 
-	_undo_redo.create_action("MCP: Build UI layout (%d nodes)" % created.size())
+	_undo_redo.create_action("MCP: Build %d nodes" % created.size())
 	_undo_redo.add_do_method(parent, "add_child", root_node, true)
 	_undo_redo.add_do_method(root_node, "set_owner", scene_root)
 	for n in created:
@@ -258,29 +259,101 @@ func build_layout(params: Dictionary) -> Dictionary:
 		"data": {
 			"root_path": McpScenePath.from_node(root_node, scene_root),
 			"node_count": created.size(),
+			"paths": created.map(func(n: Node) -> String: return McpScenePath.from_node(n, scene_root)),
 			"undoable": true,
 		}
 	}
 
 
-## Recursively instantiate + configure a node and its children in memory.
-## Returns {"node": root, "created": [all descendants incl. root]} or {"error": ...}.
-func _build_subtree(spec: Dictionary) -> Dictionary:
-	var node_type: String = spec.get("type", "")
+const _SPEC_KEYS: Array[String] = [
+	"type", "scene", "name", "script", "groups", "properties", "children",
+	"theme", "anchor_preset", "anchor_margin",
+]
+
+
+## New node for one tree entry: an instance of `scene`, or a plain `type`.
+func _make_node(spec: Dictionary) -> Dictionary:
+	var scene_path: String = str(spec.get("scene", ""))
+	if not scene_path.is_empty():
+		var path_err: Variant = McpPathValidator.loadable_error(scene_path, "scene")
+		if path_err != null:
+			return path_err
+		if not ResourceLoader.exists(scene_path):
+			return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Scene not found: %s" % scene_path)
+		var edited := EditorInterface.get_edited_scene_root()
+		if edited != null and edited.scene_file_path == scene_path:
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "A scene cannot contain itself: %s" % scene_path)
+		var packed := ResourceLoader.load(scene_path) as PackedScene
+		var instance := packed.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) if packed != null else null
+		if instance == null:
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Not a usable scene: %s" % scene_path)
+		return {"node": instance}
+	var node_type: String = str(spec.get("type", ""))
 	if node_type.is_empty():
-		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Every layout node requires a 'type'")
+		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Every tree node requires a 'type' or a 'scene'")
 	if not ClassDB.class_exists(node_type):
 		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Unknown type: %s" % node_type)
 	if not ClassDB.is_parent_class(node_type, "Node"):
 		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "%s is not a Node type" % node_type)
-
 	var node: Node = ClassDB.instantiate(node_type)
 	if node == null:
 		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to instantiate %s" % node_type)
+	return {"node": node}
 
-	var node_name: String = spec.get("name", "")
+
+func _attach_script(node: Node, path: String) -> Variant:
+	var path_err: Variant = McpPathValidator.loadable_error(path, "script")
+	if path_err != null:
+		return path_err
+	var script := ResourceLoader.load(path) as Script if ResourceLoader.exists(path) else null
+	if script == null:
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Script not found: %s" % path)
+	if not node.is_class(script.get_instance_base_type()):
+		return ErrorCodes.make(
+			ErrorCodes.WRONG_TYPE,
+			"%s extends %s and cannot be attached to a %s" % [path, script.get_instance_base_type(), node.get_class()]
+		)
+	node.set_script(script)
+	return null
+
+
+## Recursively instantiate + configure a node and its children in memory.
+## Returns {"node": root, "created": [all descendants incl. root]} or {"error": ...}.
+func _build_subtree(spec: Dictionary) -> Dictionary:
+	for key in spec:
+		if not key in _SPEC_KEYS:
+			return ErrorCodes.make(
+				ErrorCodes.INVALID_PARAMS,
+				"Unknown key '%s' in a tree node. Allowed: %s. Node properties go inside 'properties'."
+				% [key, ", ".join(_SPEC_KEYS)]
+			)
+	var made := _make_node(spec)
+	if made.has("error"):
+		return made
+	var node: Node = made.node
+	var node_type := node.get_class()
+
+	var node_name: String = str(spec.get("name", ""))
 	if not node_name.is_empty():
+		if node_name.validate_node_name() != node_name:
+			node.free()
+			return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Invalid characters in name: %s" % node_name)
 		node.name = node_name
+
+	# Script goes first, so its @export properties can be set below.
+	var script_path: String = str(spec.get("script", ""))
+	if not script_path.is_empty():
+		var script_err: Variant = _attach_script(node, script_path)
+		if script_err != null:
+			node.free()
+			return script_err
+
+	var groups: Variant = spec.get("groups", [])
+	if not groups is Array:
+		node.free()
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "groups must be a list of names")
+	for group in groups:
+		node.add_to_group(str(group), true)
 
 	# Properties.
 	if spec.has("properties"):
@@ -427,28 +500,10 @@ func _apply_property(node: Node, prop: String, value: Variant) -> Variant:
 				node.call(info.add, override_name, coercion.value)
 			return null
 
-	var found := false
-	var prop_type := TYPE_NIL
-	for p in node.get_property_list():
-		if p.name == prop:
-			found = true
-			prop_type = p.get("type", TYPE_NIL)
-			break
-	if not found:
-		return ErrorCodes.make(
-			ErrorCodes.PROPERTY_NOT_ON_CLASS,
-			McpPropertyErrors.build_message(node, prop)
-		)
-
-	var coercion := _coerce_for_type(value, prop_type)
-	if not coercion.ok:
-		return ErrorCodes.make(
-			ErrorCodes.WRONG_TYPE,
-			"Property '%s' on %s expects type %s (cannot coerce %s)" % [
-				prop, node.get_class(), type_string(prop_type), value
-			]
-		)
-	node.set(prop, coercion.value)
+	var coerced := NodeHandler.coerce_property(node, prop, value)
+	if coerced.has("error"):
+		return ErrorCodes.prefix_message(coerced, "%s.%s" % [node.name, prop])
+	node.set(prop, coerced.value)
 	return null
 
 
@@ -536,6 +591,9 @@ func scaffold_screen(params: Dictionary) -> Dictionary:
 	var title: String = params.get("title", "")
 	var layer_num: int = int(params.get("layer", 10))
 	var buttons_param = params.get("buttons", null)
+	var kinds := ["main_menu", "pause_menu", "game_over", "dialog_box", "hud"]
+	if not kind in kinds:
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Unknown kind '%s'. Valid: %s" % [kind, ", ".join(kinds)])
 
 	var buttons: Array[String] = []
 	if buttons_param is Array:

@@ -1435,8 +1435,11 @@ class TestSessionTools:
 
     async def test_session_activate_nonexistent(self, mcp_stack):
         client, plugin = mcp_stack
-        result = await client.call_tool("session_activate", {"session_id": "no-such-session"})
-        assert result.data["status"] == "error"
+        result = await client.call_tool(
+            "session_activate", {"session_id": "no-such-session"}, raise_on_error=False
+        )
+        assert result.is_error
+        assert "No session matches" in result.content[0].text
 
     async def test_call_tolerates_cline_task_progress_kwarg(self, mcp_stack):
         ## #193 — Cline injects `task_progress` into every tools/call. With
@@ -4417,31 +4420,16 @@ class TestJsonStringParamCoercion:
         await task
         assert result.data["count"] == 1
 
-    async def test_malformed_json_string_falls_through_unchanged(self, mcp_stack):
-        """A non-JSON string is left as-is (only ``[``/``{``-prefixed strings coerce).
-
-        The post-refactor meta-tool layer only attempts coercion on values
-        that *look* like JSON arrays/objects. Strings that aren't valid JSON
-        and don't start with ``[`` or ``{`` pass through to the handler
-        unchanged. The plugin then surfaces whatever error its own handler
-        produces. This test verifies the value is preserved verbatim.
-        """
-        client, plugin = mcp_stack
-
-        async def respond():
-            cmd = await plugin.recv_command()
-            assert cmd["params"]["paths"] == "not-json-at-all"
-            await plugin.send_error(cmd["request_id"], "INVALID_PARAMS", "paths must be a list")
-
-        task = asyncio.create_task(respond())
+    async def test_malformed_json_string_is_refused_by_name(self, mcp_stack):
+        """A plain string for a list param never reaches the plugin."""
+        client, _plugin = mcp_stack
         result = await client.call_tool(
             "filesystem_manage",
             {"op": "reimport", "params": {"paths": "not-json-at-all"}},
             raise_on_error=False,
         )
-        await task
         assert result.is_error
-        assert "paths must be a list" in str(result.content)
+        assert "'paths' must be JSON array" in str(result.content)
 
 
 # ---------------------------------------------------------------------------
@@ -7198,9 +7186,12 @@ class TestTilemapAndTilesetManageRollups:
         )
         await task
 
-        assert result.data["format"] == "png"
-        assert result.data["width"] == 128
-        assert result.data["original_width"] == 512
+        metadata = json.loads(result.content[0].text)
+        assert metadata["width"] == 128
+        assert metadata["original_width"] == 512
+        assert "image_base64" not in metadata
+        assert result.content[1].mime_type == "image/png"
+        assert result.content[1].data == "aGVsbG8="
 
 
 class TestGridmapAndCsgManageRollups:

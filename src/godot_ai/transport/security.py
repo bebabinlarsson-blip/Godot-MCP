@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hmac
 import json
-import os
 from http import HTTPStatus
 from typing import Any
 
@@ -92,63 +91,6 @@ class CapabilityAuthMiddleware(_Wrapper):
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-        path = scope.get("path", "")
-        if scope.get("method") == "OPTIONS":
-            # CORS preflight carries no Authorization header. Let the CORS
-            # middleware answer it; every actual request still authenticates.
-            await self.app(scope, receive, send)
-            return
-        if (
-            path in (
-                "",
-                "/",
-                "/index.html",
-                "/chatgpt",
-                "/docs",
-                "/health",
-                "/llms.txt",
-                "/ai.txt",
-                "/instructions",
-                "/robots.txt",
-                "/favicon.ico",
-            )
-            or path.startswith("/openapi")
-            or path.startswith("/api/v1/")
-            or path.startswith("/mcp")
-            or path.startswith("/sse")
-            or path.startswith("/messages")
-        ):
-            auth_token = (
-                os.environ.get("GODOT_AI_AUTH_TOKEN", "").strip() or self._capability
-            )
-            values = _headers(scope, b"authorization")
-            key_headers = _headers(scope, b"x-godot-ai-key")
-            valid = False
-            if len(values) == 1 and not key_headers:
-                try:
-                    scheme, space, supplied = values[0].decode("ascii").partition(" ")
-                    valid = (
-                        scheme.lower() == "bearer"
-                        and space == " "
-                        and supplied == supplied.strip()
-                        and hmac.compare_digest(supplied, auth_token)
-                    )
-                except UnicodeDecodeError:
-                    pass
-            elif len(key_headers) == 1 and not values:
-                try:
-                    supplied_key = key_headers[0].decode("ascii")
-                    valid = (
-                        supplied_key == supplied_key.strip()
-                        and hmac.compare_digest(supplied_key, auth_token)
-                    )
-                except UnicodeDecodeError:
-                    pass
-            if not valid:
-                await _reject(send, "TRANSPORT_AUTH_REQUIRED")
-                return
             await self.app(scope, receive, send)
             return
         values = _headers(scope, b"authorization")
@@ -251,8 +193,7 @@ class BoundedHTTPMiddleware(_Wrapper):
             normalized_length = raw_length.lstrip("0") or "0"
             limit_text = str(limit)
             if len(normalized_length) > len(limit_text) or (
-                len(normalized_length) == len(limit_text)
-                and normalized_length > limit_text
+                len(normalized_length) == len(limit_text) and normalized_length > limit_text
             ):
                 await _reject(send, "REQUEST_BODY_TOO_LARGE")
                 return None

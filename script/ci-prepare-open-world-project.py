@@ -58,8 +58,7 @@ def prepare(project: Path, repo_root: Path) -> None:
     # The legacy handler-test runner opens this path explicitly. Keeping it an
     # alias of the fixture's scene lets the same project serve old smoke tools.
     shutil.copy2(project / "scenes" / "open_world.tscn", project / "main.tscn")
-    for name in ("godot_ai", "godot_omni"):
-        _ensure_addon(project, repo_root, name)
+    _ensure_addon(project, repo_root, "godot_ai")
 
 
 def main() -> int:

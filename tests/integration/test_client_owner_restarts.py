@@ -26,7 +26,7 @@ SHIPPED_PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "addons" / "godot_ai
 ## from the iteration loop by `pytest -m "not editor"`.
 pytestmark = pytest.mark.editor
 
-PROBE = '''@tool
+PROBE = """@tool
 extends EditorPlugin
 
 const Owner := preload("res://addons/godot_ai/utils/client_job_owner.gd")
@@ -89,7 +89,7 @@ func _exit_tree() -> void:
         job_owner.quiesce()
         remove_child(job_owner)
         job_owner.free()
-'''
+"""
 
 
 def test_codex_workers_complete_after_two_ordinary_editor_restarts(tmp_path: Path) -> None:
@@ -101,7 +101,8 @@ def test_codex_workers_complete_after_two_ordinary_editor_restarts(tmp_path: Pat
     probe.mkdir()
     (probe / "plugin.cfg").write_text(
         '[plugin]\nname="Startup probe"\ndescription="Worker restart smoke"\n'
-        'author="test"\nversion="1"\nscript="probe.gd"\n', encoding="utf-8",
+        'author="test"\nversion="1"\nscript="probe.gd"\n',
+        encoding="utf-8",
     )
     (probe / "probe.gd").write_text(PROBE, encoding="utf-8")
     project_file = project / "project.godot"
@@ -110,11 +111,14 @@ def test_codex_workers_complete_after_two_ordinary_editor_restarts(tmp_path: Pat
     # Populate global script classes without starting either plugin.
     imported = subprocess.run(
         [godot, "--headless", "--editor", "--path", str(project), "--import", "--quit"],
-        capture_output=True, text=True, timeout=90,
+        capture_output=True,
+        text=True,
+        timeout=90,
     )
     assert imported.returncode == 0, imported.stdout + imported.stderr
     project_file.write_text(
-        base + '[editor_plugins]\nenabled=PackedStringArray("res://addons/startup_probe/plugin.cfg")\n',
+        base
+        + '[editor_plugins]\nenabled=PackedStringArray("res://addons/startup_probe/plugin.cfg")\n',
         encoding="utf-8",
     )
     config = project / "isolated-codex/config.toml"
@@ -123,7 +127,11 @@ def test_codex_workers_complete_after_two_ordinary_editor_restarts(tmp_path: Pat
     pids = []
     for boot in range(3):
         log = run_godot_editor(
-            project, godot, allow_headless=False, timeout=90, phase=f"boot-{boot}",
+            project,
+            godot,
+            allow_headless=False,
+            timeout=90,
+            phase=f"boot-{boot}",
             environment={"GODOT_AI_DISABLE_TELEMETRY": "true", "GODOT_AI_MODE": "user"},
         )
         assert "SCRIPT ERROR:" not in log, log
@@ -178,7 +186,8 @@ def _stop_process_tree(process: subprocess.Popen) -> None:
 
 
 async def test_native_capability_record_survives_backend_restarts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Exercise the native Windows profile path and same-user authenticated adoption."""
     godot_bin_or_skip()  # Run in the explicit real-platform smoke row.
@@ -203,10 +212,18 @@ async def test_native_capability_record_survives_backend_restarts(
         with log_path.open("w", encoding="utf-8") as log:
             process = subprocess.Popen(
                 [
-                    sys.executable, "-m", "godot_ai", "--transport", "streamable-http",
-                    "--port", str(port), "--ws-port", str(ws_port),
+                    sys.executable,
+                    "-m",
+                    "godot_ai",
+                    "--transport",
+                    "streamable-http",
+                    "--port",
+                    str(port),
+                    "--ws-port",
+                    str(ws_port),
                 ],
-                stdout=log, stderr=log,
+                stdout=log,
+                stderr=log,
                 env=dict(os.environ, GODOT_AI_DISABLE_TELEMETRY="true"),
             )
             try:
@@ -217,7 +234,9 @@ async def test_native_capability_record_survives_backend_restarts(
                 record = read_capabilities(port)
                 assert record is not None, log_path.read_text(encoding="utf-8")
                 bridge = BackendEnsurer(
-                    port=port, ws_port=ws_port, runtime_dir=tmp_path / "runtime",
+                    port=port,
+                    ws_port=ws_port,
+                    runtime_dir=tmp_path / "runtime",
                     health_timeout_seconds=10,
                 )
                 first = await bridge.ensure()

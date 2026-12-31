@@ -6,7 +6,7 @@ docs/screenshot-testing.md once described ``source="viewport"`` as the editor's
 handler's accepted set so the two can't silently diverge again.
 
 The accepted set is parsed from the invalid-source error message in
-plugin/addons/godot_ai/handlers/editor_handler.gd, and a companion test pins
+addons/godot_ai/handlers/editor_handler.gd, and a companion test pins
 that message to the actual ``match source:`` dispatch arms — so a new arm
 added without updating the message (or the docs) fails loudly here.
 """
@@ -20,7 +20,7 @@ from pathlib import Path
 from tests.unit._gdscript_text import get_func_block
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-EDITOR_HANDLER_GD = _REPO_ROOT / "plugin" / "addons" / "godot_ai" / "handlers" / "editor_handler.gd"
+EDITOR_HANDLER_GD = _REPO_ROOT / "addons" / "godot_ai" / "handlers" / "editor_handler.gd"
 SCREENSHOT_DOC = _REPO_ROOT / "docs" / "screenshot-testing.md"
 
 ## Matches take_screenshot's rejection message (scoped to that function —

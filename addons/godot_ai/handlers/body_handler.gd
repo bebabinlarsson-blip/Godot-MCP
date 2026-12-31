@@ -1,6 +1,7 @@
 @tool
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
 ## Handles 2D and 3D physics body configuration, impulses, collision masks, and scaffolding.
@@ -14,61 +15,51 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func configure_body(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var node_path: String = params.get("node_path", "")
-	var node: Node = _resolve_node(scene_root, node_path)
+	var node: Node = _find_scene_node(scene_root, node_path)
 	if node == null:
-		return {"error": "Node not found: %s" % node_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % node_path)
 
 	var properties: Dictionary = params.get("properties", {})
-	for prop in properties:
-		node.set(str(prop), properties[prop])
+	## Unknown names and values of the wrong type are refused, not counted.
+	var coerced := NodeHandler.coerce_properties(node, properties)
+	if coerced.has("error"):
+		return coerced
+	var changes: Dictionary = coerced.values
 
-	return {
+	var reply := {
 		"success": true,
 		"node_path": node_path,
-		"configured_count": properties.size()
+		"configured_count": properties.size(),
+		"undoable": not changes.is_empty()
 	}
+	if changes.is_empty():
+		reply["reason"] = "Nothing to change"
+	else:
+		_set_undoable(node, changes, "Configure body %s" % node.name)
+	return reply
 
 
 func apply_impulse(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var node_path: String = params.get("node_path", "")
-	var node: Node = _resolve_node(scene_root, node_path)
+	var node: Node = _find_scene_node(scene_root, node_path)
 	if node == null:
-		return {"error": "Node not found: %s" % node_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % node_path)
 
+	if node is RigidBody2D or node is RigidBody3D:
+		for key in ["impulse", "position"]:
+			var shape_err = McpJsonValues.vector_param_error(params, key, 3 if node is RigidBody3D else 2)
+			if shape_err != null:
+				return shape_err
 	var impulse: Variant = params.get("impulse")
 	var position: Variant = params.get("position")
 
@@ -103,54 +94,61 @@ func apply_impulse(params: Dictionary) -> Dictionary:
 		else:
 			node.apply_central_impulse(imp3)
 	else:
-		return {
-			"error": "Target node is not a RigidBody2D or RigidBody3D: %s" % node.get_class(),
-			"code": ErrorCodes.INVALID_PARAMS
-		}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Target node is not a RigidBody2D or RigidBody3D: %s" % node.get_class())
 
-	return {"success": true, "node_path": node_path, "class": node.get_class()}
+	return {
+		"success": true,
+		"node_path": node_path,
+		"class": node.get_class(),
+		"undoable": false,
+		"reason": "An impulse is runtime physics state and is not saved with the scene"
+	}
 
 
 func set_collision_layer_mask(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var node_path: String = params.get("node_path", "")
-	var node: Node = _resolve_node(scene_root, node_path)
+	var node: Node = _find_scene_node(scene_root, node_path)
 	if node == null:
-		return {"error": "Node not found: %s" % node_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % node_path)
 
 	if not (node is CollisionObject2D or node is CollisionObject3D):
-		return {
-			"error": "Target node is not a CollisionObject2D or CollisionObject3D",
-			"code": ErrorCodes.INVALID_PARAMS
-		}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Target node is not a CollisionObject2D or CollisionObject3D")
 
+	var changes: Dictionary = {}
 	if params.has("collision_layer"):
-		node.set("collision_layer", int(params["collision_layer"]))
+		changes["collision_layer"] = int(params["collision_layer"])
 	if params.has("collision_mask"):
-		node.set("collision_mask", int(params["collision_mask"]))
+		changes["collision_mask"] = int(params["collision_mask"])
 	if params.has("collision_priority"):
-		node.set("collision_priority", float(params["collision_priority"]))
+		changes["collision_priority"] = float(params["collision_priority"])
+	if not changes.is_empty():
+		_set_undoable(node, changes, "Set collision layers on %s" % node.name)
 
-	return {
+	var reply := {
 		"success": true,
 		"node_path": node_path,
 		"collision_layer": node.get("collision_layer"),
-		"collision_mask": node.get("collision_mask")
+		"collision_mask": node.get("collision_mask"),
+		"undoable": not changes.is_empty()
 	}
+	if changes.is_empty():
+		reply["reason"] = "Nothing to change"
+	return reply
 
 
 func scaffold_character_body(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var is_3d: bool = params.get("is_3d", false)
 	var body_name: String = params.get("node_name", "Player")
@@ -172,16 +170,14 @@ func scaffold_character_body(params: Dictionary) -> Dictionary:
 	body.name = body_name
 	col_shape.name = "CollisionShape"
 
-	parent.add_child(body)
-	body.owner = scene_root
-
 	body.add_child(col_shape)
-	col_shape.owner = scene_root
+	_add_to_scene(parent, body, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(body.get_path()),
-		"collision_shape_path": str(col_shape.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(body),
+		"collision_shape_path": _scene_path(col_shape),
 		"is_3d": is_3d
 	}
 
@@ -189,12 +185,12 @@ func scaffold_character_body(params: Dictionary) -> Dictionary:
 func get_body_info(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var node_path: String = params.get("node_path", "")
-	var node: Node = _resolve_node(scene_root, node_path)
+	var node: Node = _find_scene_node(scene_root, node_path)
 	if node == null:
-		return {"error": "Node not found: %s" % node_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % node_path)
 
 	var info: Dictionary = {
 		"success": true,

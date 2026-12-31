@@ -63,6 +63,16 @@ Ops:
         Search curated free/CC0 game assets (tilesets, audio, textures, UI, 3D models).
         Categories: "all", "tileset", "audio", "texture", "ui".
         Returns matching assets with direct download URLs ready for download_asset.
+
+  * get_import_settings(path)
+        Importer and every import option of an asset (its .import [params]).
+
+  * set_import_settings(path, options)
+        Change options and reimport, e.g. {"mipmaps/generate": true} or
+        {"edit/loop_mode": 2}. Unknown names are rejected with the valid list.
+        Not undoable; the reply carries the previous values. glTF per-node
+        physics lives in the "_subresources" object, the root type in
+        "nodes/root_type".
 """
 
 
@@ -94,6 +104,8 @@ def register_filesystem_tools(mcp: FastMCP) -> None:
             "download_asset": filesystem_handlers.filesystem_download_asset,
             "download_file": filesystem_handlers.filesystem_download_asset,
             "search_assets": filesystem_handlers.filesystem_search_assets,
+            "get_import_settings": filesystem_handlers.filesystem_get_import_settings,
+            "set_import_settings": filesystem_handlers.filesystem_set_import_settings,
             "asset_search": filesystem_handlers.filesystem_search_assets,
         },
         read_resource_forms={
@@ -113,6 +125,7 @@ def register_filesystem_tools(mcp: FastMCP) -> None:
             ## the lint classes it as a read; it has no resource-URI form.
             "scan": None,
             "search_assets": None,
+            "get_import_settings": None,
             "asset_search": None,
         },
     )

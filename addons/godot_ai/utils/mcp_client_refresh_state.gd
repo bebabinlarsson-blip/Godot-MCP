@@ -4,7 +4,7 @@ extends RefCounted
 
 ## State machine for the plugin-lifetime client's status refresh sweep. Single
 ## source of truth — supersedes the seven booleans + deadline previously
-## scattered across `mcp_dock.gd` (`_client_status_refresh_in_flight`,
+## scattered across the dock (`_client_status_refresh_in_flight`,
 ## `_client_status_refresh_pending`, `_client_status_refresh_pending_force`,
 ## `_client_status_refresh_timed_out`, `_client_status_refresh_started_msec`,
 ## `_client_status_refresh_deferred_until_filesystem_ready`,

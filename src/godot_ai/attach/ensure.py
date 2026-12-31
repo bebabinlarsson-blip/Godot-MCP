@@ -9,6 +9,7 @@ import json
 import os
 import re
 import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Protocol
 
-import httpx
+import httpx2
 
 from godot_ai import __version__
 from godot_ai.protocol.attach import (
@@ -54,6 +55,10 @@ REPLACEMENT_GRACE_SECONDS = 5.0
 DEFAULT_PROBE_TIMEOUT_SECONDS = 1.0
 MAX_STATUS_RESPONSE_BYTES = 64 * 1024
 RUNTIME_DIR_ENV = "GODOT_AI_RUNTIME_DIR"
+# The backend is plain HTTP on loopback. An HTTP client otherwise loads the CA
+# bundle each time it is built (about 20 ms). This context trusts no
+# certificate, so an https URL here fails instead of going unverified.
+LOOPBACK_TLS = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 
 class ProcessHandle(Protocol):
@@ -339,7 +344,9 @@ async def probe_backend(
     capability = pinned or record.http
     try:
         async with asyncio.timeout(timeout):
-            async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+            async with httpx2.AsyncClient(
+                timeout=timeout, trust_env=False, verify=LOOPBACK_TLS
+            ) as client:
                 for attempt in range(2):
                     try:
                         response, body = await _bounded_status_request(
@@ -347,7 +354,7 @@ async def probe_backend(
                             url,
                             capability,
                         )
-                    except httpx.TransportError:
+                    except httpx2.TransportError:
                         refreshed = read_capabilities(port)
                         if attempt == 0 and refreshed is not None and refreshed != record:
                             record = refreshed
@@ -377,7 +384,18 @@ async def probe_backend(
                             and hmac.compare_digest(refreshed.instance_nonce, status.instance_id)
                         ):
                             return status
-                    if attempt == 0 and rotated:
+                    # The editor can respawn a lost backend while our own child
+                    # is starting. The winner does not know the pinned credential,
+                    # so judge it by its private record, like any adoption.
+                    lost_race = (
+                        pinned is not None
+                        and response.status_code == 401
+                        and refreshed is not None
+                        and refreshed.http != pinned
+                    )
+                    if lost_race:
+                        pinned = None
+                    if attempt == 0 and (rotated or lost_race):
                         record = refreshed
                         capability = pinned or refreshed.http
                         continue
@@ -392,15 +410,15 @@ async def probe_backend(
         return None
     except InvalidStatusResponse as exc:
         raise _foreign_occupant(port, str(exc)) from exc
-    except httpx.TransportError:
+    except httpx2.TransportError:
         return None
 
 
 async def _bounded_status_request(
-    client: httpx.AsyncClient,
+    client: httpx2.AsyncClient,
     url: str,
     capability: str,
-) -> tuple[httpx.Response, bytes]:
+) -> tuple[httpx2.Response, bytes]:
     headers = {
         "accept-encoding": "identity",
         "authorization": f"Bearer {capability}",

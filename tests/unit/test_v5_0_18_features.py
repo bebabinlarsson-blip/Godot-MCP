@@ -4,8 +4,6 @@ editor_eval, node_call_method.
 
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 
 from godot_ai.handlers import editor as editor_handlers
@@ -13,7 +11,6 @@ from godot_ai.handlers import node as node_handlers
 from godot_ai.handlers import omni as omni_handlers
 from godot_ai.handlers import physics as physics_handlers
 from godot_ai.handlers import shader as shader_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -97,13 +94,11 @@ async def test_omni_ui_and_prefab_dispatch():
     assert cmd == "ui_type_text"
     assert params["text"] == "Player1"
 
-    await omni_handlers.scene_instantiate_prefab(
-        runtime, scene_path="res://player.tscn", parent_path="World", node_name="Hero"
-    )
+    await omni_handlers.collision_shape_create(runtime, parent_path="/World/Hero")
     cmd, params = runtime.last_command
-    assert cmd == "scene_instantiate_prefab"
-    assert params["scene_path"] == "res://player.tscn"
-    assert params["node_name"] == "Hero"
+    assert cmd == "collision_shape_create"
+    # Left out means "the editor decides": 2D or 3D from the parent, Godot's sizes.
+    assert params["is_2d"] is params["size"] is params["radius"] is params["height"] is None
 
 
 @pytest.mark.asyncio
@@ -189,21 +184,9 @@ async def test_editor_and_node_expansion_dispatch():
     assert cmd == "editor_execute_script"
     assert params["path"] == "res://scripts/tool.gd"
 
-    await node_handlers.node_call_method(
-        runtime, path="Player", method="jump", args=[1.5]
-    )
+    await node_handlers.node_call_method(runtime, path="Player", method="jump", args=[1.5])
     cmd, params = runtime.last_command
     assert cmd == "node_call_method"
     assert params["path"] == "Player"
     assert params["method"] == "jump"
     assert params["args"] == [1.5]
-
-
-def test_server_total_tool_count_is_at_least_55():
-    server = create_server()
-    tools = asyncio.run(server.list_tools())
-    tool_names = [t.name for t in tools]
-    assert "omni_manage" in tool_names
-    assert "shader_manage" in tool_names
-    assert "physics_manage" in tool_names
-    assert len(tool_names) >= 55

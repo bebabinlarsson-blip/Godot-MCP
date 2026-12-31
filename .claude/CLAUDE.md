@@ -14,7 +14,7 @@ from the relevant `AGENTS.md` section — load it when the task calls for it:
 | Verifying a change before commit | [docs/verification.md](../docs/verification.md) |
 | Server start/adopt/teardown, reload | [docs/server-lifecycle.md](../docs/server-lifecycle.md) |
 | Cutting a release | [docs/releasing.md](../docs/releasing.md) |
-| Self-update, migration capsule, or release verification changes | [docs/self-update.md](../docs/self-update.md) |
+| Update check (the plugin never installs updates) | [docs/self-update.md](../docs/self-update.md) |
 | Undo patterns, readiness, WS security | [docs/plugin-architecture.md](../docs/plugin-architecture.md) |
 | Repairing or sharing a worktree | [docs/worktrees.md](../docs/worktrees.md) |
 | Adding an MCP client descriptor | [docs/client-configuration.md](../docs/client-configuration.md) |
@@ -23,7 +23,7 @@ from the relevant `AGENTS.md` section — load it when the task calls for it:
 
 - Claude Code sessions may run in `.claude/worktrees/<name>`. The worktree and
   editor-routing guidance in `AGENTS.md` applies; verify the active worktree and
-  connected Godot `test_project/` before editing or testing plugin code.
+  connected Godot editor's `project_path` before editing or testing plugin code.
 - Skills under `.claude/skills/` must be named exactly `SKILL.md` — discovery is
   case-sensitive, and a lowercase `skill.md` is silently never loaded. Add one
   only when it gives access to guidance this file does not already carry; a

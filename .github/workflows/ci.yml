@@ -42,14 +42,9 @@ jobs:
       matrix:
         # Two independent axes, not their product. Interpreter-version
         # behavior is the same on every OS, so every supported version runs
-        # on Linux, where a cell costs ~4 minutes. Process, path, lease, and
-        # updater behavior is OS-specific, so Windows (the platform with the
-        # most platform-specific code: kernel32 process identity, junctions,
-        # sharing-violation retries) runs the floor and the ceiling, and macOS
-        # runs the ceiling; 3.14 is what uvx hands users (#746). The full
-        # 3x4 product cost twelve cells, four of them Windows at 10+ minutes
-        # each and four macOS cells that queued behind the runner limit, for
-        # no class of regression these seven cells do not catch.
+        # on Linux. Process, path and lease behavior is OS-specific, so
+        # Windows runs the floor and the ceiling, and macOS runs the ceiling;
+        # 3.14 is what uvx hands users (#746).
         os: [ubuntu-latest]
         python-version: ["3.11", "3.12", "3.13", "3.14"]
         include:
@@ -64,11 +59,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Unit fixture preparation archives published v3 tags, including v3.2.5.
-          fetch-depth: 0
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -77,28 +70,12 @@ jobs:
       - name: Install dependencies
         run: pip install -e ".[dev]"
 
-      - name: Godot Omni Diagnostics & Operations Gate
-        run: |
-          godot-omni self-test
-          godot-omni tools stats
-        shell: bash
-
       # Keep these conditions complementary so every matrix cell runs pytest
       # exactly once: with coverage on the Codecov cell, plain everywhere else.
       #
       # --basetemp keeps every tmp_path under the runner's short temp directory
-      # (D:\a\_temp on Windows) instead of the deep per-user Temp tree. The
-      # updater canonicalizes paths by enumerating each ancestor directory on
-      # Windows and macOS, so ancestor fan-out is a per-call cost for the
-      # transaction, updater and qualification suites; together with the
-      # failed-only tmp_path retention in pyproject.toml this keeps that walk
-      # short for the whole run. --durations reports the slowest tests so a
-      # regression in a single test is visible in the hosted log.
-      # -n auto: one worker per runner core. The suite is 2,700 tests at
-      # ~0.1 s each, so serial rows cost 4-6 minutes and set the wall clock;
-      # the whole suite, integration included, runs clean under xdist
-      # because its fixtures allocate free ports per test (verified locally:
-      # 403 s serial -> 108 s parallel, zero ordering failures).
+      # instead of the deep per-user Temp tree. -n auto: one worker per runner
+      # core; integration fixtures allocate free ports per test.
       - name: Run tests
         if: matrix.os != 'ubuntu-latest' || matrix.python-version != '3.13'
         run: pytest -n auto -v --durations=25 --basetemp="${{ runner.temp }}/pytest-basetemp"
@@ -111,7 +88,7 @@ jobs:
 
       - name: Upload coverage to Codecov
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: ./coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -125,8 +102,6 @@ jobs:
           script/ci-unsupported-godot-smoke
           script/generate-star-history
           script/local-game-capture-diag
-          script/local-self-update-smoke
-          script/v4-release
 
       - name: Enforce architecture simplification gates
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
@@ -141,7 +116,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
@@ -149,11 +124,11 @@ jobs:
 
       - name: Build sdist and wheel
         run: |
-          python -m pip install "build==1.6.0"
+          python -m pip install "build==1.6.1"
           python -m build
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
@@ -173,14 +148,14 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: pyproject.toml
 
       - name: Download shared distributions
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
@@ -236,14 +211,20 @@ jobs:
           - os: windows-latest
             label: Windows
             godot-version: "4.7.0"
+          - os: ubuntu-latest
+            label: Linux, Godot 4.8
+            godot-version: "4.8.0"
+          - os: macos-latest
+            label: macOS, Godot 4.8
+            godot-version: "4.8.0"
+          - os: windows-latest
+            label: Windows, Godot 4.8
+            godot-version: "4.8.0"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The release-blocking bridge smoke starts from the exact final-v3
-          # tree rather than a hand-written approximation.
-          fetch-depth: 0
 
       - name: Build plugin link
         shell: bash
@@ -253,13 +234,13 @@ jobs:
         shell: bash
         run: python script/ci-prepare-open-world-project.py
 
-      - uses: chickensoft-games/setup-godot@c233594225991af5aec714e52457cc76d6df8fa2 # v2
+      - uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
         with:
           version: ${{ matrix.godot-version }}
           use-dotnet: false
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
@@ -283,29 +264,18 @@ jobs:
         timeout-minutes: 6
         run: GODOT_BIN=godot pytest -v -s tests/integration/test_client_owner_restarts.py
 
-      - name: Real-editor updater scenarios
-        # Linux only on pull requests and pushes: the lean updater's real-editor
-        # scenarios (signed update, v3 capsule crossing, post-swap rollback) plus
-        # the restart, bridge, reload-persistence and qualification-fixture
-        # suites. Windows and macOS run the same files nightly
-        # (nightly-diagnostics.yml); their editor starts are 3-5x slower and the
-        # per-OS Godot and smoke jobs already prove the plugin and server start
-        # on every OS. The local-files delivery duplicate runs nightly;
-        # ordinary CI exercises private HTTPS. See docs/self-update.md.
+      - name: Real-editor scenarios
+        # Linux only on pull requests and pushes; Windows and macOS run the
+        # same files nightly (nightly-diagnostics.yml).
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         timeout-minutes: 12
         run: |
-          xvfb-run -a env GODOT_BIN=godot pytest -v -s --durations=0 -k 'not local-files' --basetemp="${RUNNER_TEMP}/pytest-basetemp" \
+          xvfb-run -a env GODOT_BIN=godot pytest -v -s --durations=0 --basetemp="${RUNNER_TEMP}/pytest-basetemp" \
             tests/integration/test_godot_editor_restart.py \
             tests/integration/test_test_run_cache_warning.py \
-            tests/integration/test_migration_bridge_failures.py \
             tests/integration/test_linux_listener_tools.py \
-            tests/integration/test_self_update_status_driver.py \
-            tests/integration/test_self_update_upgrade_paths.py \
-            tests/integration/test_qualification_https.py \
-            tests/integration/test_plugin_reload_persistence.py \
-            tests/integration/test_runtime_qualification_driver.py
+            tests/integration/test_plugin_reload_persistence.py
 
       - name: Start MCP server
         shell: bash
@@ -326,8 +296,8 @@ jobs:
         shell: bash
         timeout-minutes: 3
         env:
-          # Clean CI checkouts copy the two tracked smoke suites, which contain 17 tests.
-          GODOT_AI_MIN_TESTS: "17"
+          # Clean CI checkouts copy the two tracked smoke suites, which contain 15 tests.
+          GODOT_AI_MIN_TESTS: "15"
         run: bash script/ci-godot-tests
 
       - name: Reload smoke test
@@ -369,7 +339,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: chickensoft-games/setup-godot@c233594225991af5aec714e52457cc76d6df8fa2 # v2
+      - uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
         with:
           version: ${{ matrix.godot-version }}
           use-dotnet: false
@@ -407,13 +377,13 @@ jobs:
         shell: bash
         run: bash script/verify-worktree
 
-      - uses: chickensoft-games/setup-godot@c233594225991af5aec714e52457cc76d6df8fa2 # v2
+      - uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
         with:
           version: 4.7.0
           use-dotnet: false
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
@@ -497,7 +467,7 @@ jobs:
         shell: bash
         run: bash script/verify-worktree
 
-      - uses: chickensoft-games/setup-godot@c233594225991af5aec714e52457cc76d6df8fa2 # v2
+      - uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
         with:
           version: ${{ matrix.godot-version }}
           use-dotnet: false
@@ -554,7 +524,7 @@ jobs:
           Write-Host "Installed lavapipe ICD: $icd (registered in $reg)"
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
@@ -649,7 +619,7 @@ jobs:
 
       - name: Upload capture diagnostics
         if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: capture-smoke-diag-${{ matrix.label }}
           path: |

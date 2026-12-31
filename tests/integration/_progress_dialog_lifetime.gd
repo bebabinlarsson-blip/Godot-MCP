@@ -19,7 +19,7 @@ func _process(_delta: float) -> void:
 
 
 func _find_dock(node: Node) -> Node:
-	if node.get_script() != null and str(node.get_script().resource_path).ends_with("/mcp_dock.gd"):
+	if node.get_script() != null and str(node.get_script().resource_path).ends_with("/godot_mcp_dock.gd"):
 		return node
 	for child in node.get_children(true):
 		var found := _find_dock(child)
@@ -50,7 +50,7 @@ func _run(dock: Node) -> void:
 		_finish()
 		return
 	_result.progress_id_before = progress.get_instance_id()
-	var dialog: Window = dock.get("_update_confirm")
+	var dialog: Window = dock.get("_recover_confirm")
 	var dialog_id := dialog.get_instance_id()
 	dialog.popup_centered()
 	# Establish the engine's borrowed-child state with the actual native singleton.

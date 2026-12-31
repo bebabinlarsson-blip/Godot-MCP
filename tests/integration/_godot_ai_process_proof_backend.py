@@ -33,9 +33,14 @@ def serve() -> None:
                     requests[case] = requests.get(case, 0) + 1
                     if requests[case] == control["change_on_request"]:
                         (work / "worker.pid").write_text(str(control["replacement_pid"]))
-                    (work / "route-receipt.json").write_text(json.dumps({
-                        "case": case, "authenticated_requests": requests[case],
-                    }))
+                    (work / "route-receipt.json").write_text(
+                        json.dumps(
+                            {
+                                "case": case,
+                                "authenticated_requests": requests[case],
+                            }
+                        )
+                    )
                 return response
 
             return register(controlled)

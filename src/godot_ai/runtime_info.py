@@ -153,7 +153,7 @@ def is_plugin_managed() -> bool:
     """True when this server was spawned by the Godot plugin.
 
     The plugin always passes `--pid-file <path>` when it spawns the
-    Python server (see `plugin/addons/godot_ai/utils/server_lifecycle.gd`),
+    Python server (see `addons/godot_ai/utils/server_lifecycle.gd`),
     and an externally launched `python -m godot_ai` does not. So a
     recorded pid-file path is a reliable signal that calling
     `editor_reload_plugin` will kill our own process.

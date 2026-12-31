@@ -9,26 +9,25 @@ duplicating general repo guidance.
 **macOS / Linux:**
 
 ```bash
-git clone https://github.com/hi-godot/godot-ai.git
-cd godot-ai
-script/setup-dev             # creates .venv, installs deps, builds plugin symlink, installs git hooks
+git clone https://github.com/bebabinlarsson-blip/Godot-MCP.git
+cd Godot-MCP
+script/setup-dev             # creates .venv, installs deps, installs git hooks
 source .venv/bin/activate
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-git clone https://github.com/hi-godot/godot-ai.git
-cd godot-ai
-.\script\setup-dev.ps1       # creates .venv, installs deps, builds plugin junction, installs git hooks
+git clone https://github.com/bebabinlarsson-blip/Godot-MCP.git
+cd Godot-MCP
+.\script\setup-dev.ps1       # creates .venv, installs deps, installs git hooks
 .venv\Scripts\Activate.ps1
 ```
 
-> **Plugin link is built locally, not tracked in git.** `test_project/addons/godot_ai`
-> is a symlink (Unix) or directory junction (Windows) into `addons/godot_ai`,
-> created fresh by `setup-dev`. A clone without running `setup-dev` has no link and
-> Godot won't find the plugin. The Windows flavor uses `mklink /J`, which works
-> without admin rights and without Windows Developer Mode.
+> **No Godot project ships with the repository.** Create one and link
+> `addons/godot_ai` into it: see "Editor project" in [AGENTS.md](../AGENTS.md).
+> To test every tool against a real editor, run
+> `GODOT_BIN=/path/to/godot python script/live-sweep`.
 
 > **One-time per clone:** `setup-dev` installs a `post-checkout` git hook
 > (from `script/githooks/`) into `.git/hooks/`. The hook auto-builds the plugin
@@ -64,7 +63,7 @@ See [testing.md](testing.md) for how to write suites and the full
 When CI starts failing, identify the regression window (last green → first red):
 
 ```bash
-script/ci-find-regression-range hi-godot/godot-ai ci.yml main
+script/ci-find-regression-range bebabinlarsson-blip/Godot-MCP ci.yml main
 ```
 
 If your local clone has a valid `origin` GitHub remote, you can omit `owner/repo`:
@@ -73,32 +72,11 @@ If your local clone has a valid `origin` GitHub remote, you can omit `owner/repo
 script/ci-find-regression-range
 ```
 
-### Self-update tests
+### Update check tests
 
-For changes that touch self-update, the migration bridge, or plugin
-disable/enable, run `test_project/tests/test_update_installer.gd` via
-`test_run` and the three real-editor scenarios in
-`tests/integration/test_self_update_upgrade_paths.py` with `GODOT_BIN` set
-(they skip otherwise). The path they cover is specified in
-[self-update.md](self-update.md).
-
-### Self-update compatibility rules
-
-V4 is the runtime boundary. The final signed v3 line consumes only the
-temporary signed migration capsule; the capsule then crosses the boundary with
-the same in-editor installer, retained backup, post-restart tree verification,
-and exact signed inventory used by v4 updates. It restarts Godot after the
-swap so v4 never runs against cached v3 script classes. V4 carries no permanent
-v3 runtime path.
-
-- `godot-ai-plugin.zip` must remain a temporary bridge built from the exact
-  source commit with the canonical signed triple embedded. Never make it an
-  alias for the canonical archive or a second final plugin tree.
-- File and `class_name` deletions are permitted only when the signed candidate
-  inventory, exact-tree swap, and post-restart verification tests all pass;
-  never overlay a candidate onto the live tree.
-- Qualify the exact current-to-candidate pair that will ship. A synthetic or
-  relabeled successor is not evidence for a different release.
+For changes to `update_manager.gd` or plugin disable/enable, run
+`tests/unit/test_update_check.py` with `GODOT_BIN` set. The behaviour is
+specified in [self-update.md](self-update.md).
 
 ## Dev Server with Auto-Reload
 

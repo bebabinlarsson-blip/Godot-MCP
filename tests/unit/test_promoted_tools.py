@@ -49,9 +49,7 @@ def stack():
     CustomToolService._instance = None
     service = CustomToolService.get_instance()
     mcp = _FakeMcp()
-    registrar = PromotedToolRegistrar(
-        mcp, service, set_hidden_tools=mcp.set_hidden_tools
-    )
+    registrar = PromotedToolRegistrar(mcp, service, set_hidden_tools=mcp.set_hidden_tools)
     try:
         yield service, mcp, registrar
     finally:

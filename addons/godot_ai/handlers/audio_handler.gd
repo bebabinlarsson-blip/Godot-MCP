@@ -372,10 +372,12 @@ func generate_procedural_sfx(params: Dictionary) -> Dictionary:
 	var dest_path: String = params.get("dest_path", "")
 	if dest_path.is_empty():
 		dest_path = "res://audio/%s.wav" % preset
-	if not dest_path.begins_with("res://"):
-		dest_path = "res://" + dest_path
+	dest_path = McpPathValidator.as_res(dest_path)
 	if not dest_path.ends_with(".wav"):
 		dest_path += ".wav"
+	var dest_path_err = McpPathValidator.write_error(dest_path, "dest_path")
+	if dest_path_err != null:
+		return dest_path_err
 
 	var sample_rate: int = int(params.get("sample_rate", 22050))
 	var duration: float = float(params.get("duration", 0.0))
@@ -512,8 +514,15 @@ func generate_procedural_sfx(params: Dictionary) -> Dictionary:
 	f.store_buffer(wav_bytes)
 	f.close()
 
-	if EditorInterface.get_resource_filesystem():
-		EditorInterface.get_resource_filesystem().reindex_file(dest_path)
+	var efs := EditorInterface.get_resource_filesystem()
+	if efs and efs.get_filesystem_path(dir_path) == null and dir_path != "res://":
+		# Godot 4.7 ignores update_file() in a folder it has not scanned yet.
+		if not efs.is_scanning():
+			efs.scan()
+	elif efs:
+		efs.update_file(dest_path)
+		# update_file() only registers the file; without an import it cannot be loaded.
+		efs.reimport_files(PackedStringArray([dest_path]))
 
 	return {
 		"path": dest_path,
@@ -591,6 +600,9 @@ func scaffold_music_player(params: Dictionary) -> Dictionary:
 	var volume_db: float = float(params.get("volume_db", 0.0))
 	var bus: String = params.get("bus", "Music")
 	var loop: bool = bool(params.get("loop", true))
+	var stream_err = McpPathValidator.resource_error(stream_path, "stream_path", "AudioStream")
+	if stream_err != null:
+		return stream_err
 
 	# Ensure bus exists
 	if AudioServer.get_bus_index(bus) == -1:
@@ -647,7 +659,7 @@ func scaffold_sound_manager(params: Dictionary) -> Dictionary:
 	var default_bus: String = params.get("bus", "SFX")
 	var register_autoload: bool = bool(params.get("register_autoload", true))
 
-	var path_err = McpPathValidator.path_error(script_path, "script_path")
+	var path_err = McpPathValidator.path_error(script_path, "script_path", true)
 	if path_err != null:
 		return path_err
 
@@ -976,6 +988,9 @@ func bus_add_effect(params: Dictionary) -> Dictionary:
 
 func bus_save_layout(params: Dictionary = {}) -> Dictionary:
 	var path: String = params.get("path", "res://default_bus_layout.tres")
+	var path_err = McpPathValidator.write_error(path, "path")
+	if path_err != null:
+		return path_err
 	if not path.begins_with("res://"):
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Path must begin with res://")
 
@@ -987,6 +1002,6 @@ func bus_save_layout(params: Dictionary = {}) -> Dictionary:
 	return {
 		"data": {
 			"path": path,
-			"bus_count": layout.get_bus_count()
+			"bus_count": AudioServer.bus_count
 		}
 	}

@@ -29,16 +29,19 @@ Ops:
         Click any button, tab, checkbox, or control in the Editor.
   * ui_type(text, target="")
         Type text into any LineEdit or TextEdit in the Editor.
-  * instantiate_prefab(scene_path, parent_path="", node_name="", position=None)
-        Instantiate any .tscn prefab directly into the edited scene.
   * shader_create(shader_path, shader_type="canvas_item", code="", target_node_path="")
         Create a new GDShader and optionally assign it as a ShaderMaterial to a node.
   * mesh_primitive(primitive_type="box", node_name="", parent_path="", size=None,
-                   albedo_color=None, position=None)
-        Create a 3D primitive mesh (box, sphere, cylinder, plane, capsule, prism).
-  * collision_shape(parent_path, shape_type="box", is_2d=True, size=None, radius=16.0,
-                    height=32.0, node_name="CollisionShape")
-        Create a 2D or 3D CollisionShape and attach it to a physics body.
+                   albedo_color=None, position=None, radius=None, height=None,
+                   top_radius=None, bottom_radius=None)
+        Create a MeshInstance3D: box, sphere, cylinder, plane, capsule or prism.
+        size: box/prism [x, y, z], plane [x, z]. Cylinder uses top/bottom_radius.
+        albedo_color: "#rrggbb" or [r, g, b, a].
+  * collision_shape(parent_path, shape_type="box", size=None, radius=None, height=None,
+                    node_name="CollisionShape", is_2d=None)
+        Add a CollisionShape2D/3D under a body; the parent decides 2D or 3D.
+        2D: rectangle [x, y], circle, capsule. 3D: box [x, y, z], sphere,
+        capsule, cylinder. Sizes left out use Godot's defaults.
   * preset_motion(preset="pulse", target_node_path="", animation_player_path="",
                   anim_name="", duration=1.0, loop=True)
         Inject procedural motion presets (pulse, fade_in, fade_out, slide_in).
@@ -62,7 +65,6 @@ def register_omni_tools(mcp: FastMCP) -> None:
             "ui_tree": omni_handlers.ui_semantic_tree,
             "ui_click": omni_handlers.ui_click_control,
             "ui_type": omni_handlers.ui_type_text,
-            "instantiate_prefab": omni_handlers.scene_instantiate_prefab,
             "shader_create": omni_handlers.shader_create,
             "mesh_primitive": omni_handlers.mesh_create_primitive,
             "collision_shape": omni_handlers.collision_shape_create,

@@ -37,9 +37,7 @@ async def recording_configure_movie_writer(
         "fps": fps,
         "quality": quality,
     }
-    return await runtime.send_command(
-        "recording_configure_movie_writer", params, timeout=10.0
-    )
+    return await runtime.send_command("recording_configure_movie_writer", params, timeout=10.0)
 
 
 async def recording_get_writer_status(

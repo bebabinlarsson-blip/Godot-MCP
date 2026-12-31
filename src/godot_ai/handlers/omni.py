@@ -46,7 +46,6 @@ async def omni_execute_script(
     )
 
 
-
 async def reflection_call(
     runtime: DirectRuntime,
     target: Any,
@@ -132,7 +131,6 @@ async def reflection_instantiate(
     )
 
 
-
 async def ui_semantic_tree(
     runtime: DirectRuntime,
     max_depth: int = 8,
@@ -181,27 +179,6 @@ async def ui_type_text(
     )
 
 
-async def scene_instantiate_prefab(
-    runtime: DirectRuntime,
-    scene_path: str,
-    parent_path: str = "",
-    node_name: str = "",
-    position: list[float] | None = None,
-) -> dict:
-    """Instantiate a .tscn scene file into the current active scene hierarchy."""
-    await require_writable_async(runtime)
-    return await runtime.send_command(
-        "scene_instantiate_prefab",
-        {
-            "scene_path": scene_path,
-            "parent_path": parent_path,
-            "node_name": node_name,
-            "position": position,
-        },
-        timeout=15.0,
-    )
-
-
 async def shader_create(
     runtime: DirectRuntime,
     shader_path: str,
@@ -212,7 +189,7 @@ async def shader_create(
     """Create a new Shader (.gdshader) and optionally assign it as a ShaderMaterial to a node."""
     await require_writable_async(runtime)
     return await runtime.send_command(
-        "shader_create",
+        "omni_shader_create",
         {
             "shader_path": shader_path,
             "shader_type": shader_type,
@@ -229,13 +206,17 @@ async def mesh_create_primitive(
     node_name: str = "",
     parent_path: str = "",
     size: list[float] | None = None,
-    albedo_color: list[float] | None = None,
+    albedo_color: list[float] | str | None = None,
     position: list[float] | None = None,
+    radius: float | None = None,
+    height: float | None = None,
+    top_radius: float | None = None,
+    bottom_radius: float | None = None,
 ) -> dict:
     """Create a 3D PrimitiveMesh (box, sphere, cylinder, plane, capsule, prism)."""
     await require_writable_async(runtime)
     return await runtime.send_command(
-        "mesh_create_primitive",
+        "omni_mesh_primitive",
         {
             "primitive_type": primitive_type,
             "node_name": node_name,
@@ -243,6 +224,10 @@ async def mesh_create_primitive(
             "size": size,
             "albedo_color": albedo_color,
             "position": position,
+            "radius": radius,
+            "height": height,
+            "top_radius": top_radius,
+            "bottom_radius": bottom_radius,
         },
         timeout=15.0,
     )
@@ -252,10 +237,10 @@ async def collision_shape_create(
     runtime: DirectRuntime,
     parent_path: str,
     shape_type: str = "box",
-    is_2d: bool = True,
+    is_2d: bool | None = None,
     size: list[float] | None = None,
-    radius: float = 16.0,
-    height: float = 32.0,
+    radius: float | None = None,
+    height: float | None = None,
     node_name: str = "CollisionShape",
 ) -> dict:
     """Create and attach a 2D or 3D CollisionShape with predefined geometry to a physics body."""
@@ -298,7 +283,6 @@ async def animation_preset_motion(
         },
         timeout=15.0,
     )
-
 
 
 async def mcp_ping(

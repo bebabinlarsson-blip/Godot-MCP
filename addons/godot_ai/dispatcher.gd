@@ -5,6 +5,13 @@ extends RefCounted
 ## Routes incoming commands to handlers and manages the command queue
 ## with a per-frame time budget.
 
+## Commands that read pixels or use the GPU. `--headless` has neither, so they
+## are refused at once instead of failing deep inside the engine.
+const RENDERER_COMMANDS := [
+	"take_screenshot", "recording_capture_viewport", "recording_configure_movie_writer",
+	"compute_get_device_info", "compute_run_compute",
+]
+
 var _command_queue: Array[Dictionary] = []
 var _handlers: Dictionary = {}  # command_name -> Callable
 ## Lazy handler registration (#736): plugin.gd registers command names
@@ -329,8 +336,6 @@ func _dispatch(cmd: Dictionary) -> Dictionary:
 
 	var elapsed_ms: float = float(Time.get_ticks_msec() - start_ticks)
 	var bus_script: Variant = load("res://addons/godot_ai/utils/mcp_event_bus.gd")
-	if bus_script == null:
-		bus_script = load("res://addons/godot_omni/mcp_event_bus.gd")
 	if bus_script != null and bus_script.has_method("record_tool_call"):
 		bus_script.record_tool_call(command, raw_params, result, elapsed_ms)
 
@@ -361,12 +366,21 @@ static func _normalize_handler_result(raw_result: Variant) -> Dictionary:
 	if typeof(error_value) == TYPE_STRING:
 		var error_code := str(raw_result.get("code", ErrorCodes.INTERNAL_ERROR))
 		return ErrorCodes.make(error_code, str(error_value))
-	if typeof(raw_result.get("success")) == TYPE_BOOL:
+	## A crashed handler returns an empty dictionary, so any other plain
+	## dictionary is a real result that only lacks the envelope.
+	if not raw_result.is_empty() and error_value == null:
 		return {"data": raw_result}
 	return raw_result
 
 
 func _call_handler(command: String, params: Dictionary) -> Dictionary:
+	if command in RENDERER_COMMANDS and DisplayServer.get_name() == "headless":
+		return ErrorCodes.make(ErrorCodes.RENDERER_REQUIRED, (
+			"This needs a renderer, and the editor runs with --headless. "
+			+ "Everything else keeps working. To get pictures without a window on screen, "
+			+ "close this editor and start it with `godot-ai offscreen <godot> --editor --path <project>` "
+			+ "(Windows) or `xvfb-run <godot> --editor --path <project>` (Linux)."
+		))
 	if not _handlers.has(command):
 		var materialize_error := _materialize_lazy_command(command)
 		if not materialize_error.is_empty():
@@ -412,6 +426,16 @@ func _call_handler(command: String, params: Dictionary) -> Dictionary:
 				% [command, args_json, compact_backtrace]
 			)
 		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, msg)
+	return _name_value_param(result, params)
+
+
+## A type error about `value` must say so: the coercers only see the value, not its name.
+func _name_value_param(result: Dictionary, params: Dictionary) -> Dictionary:
+	var error: Dictionary = result.get("error", {})
+	var message := str(error.get("message", ""))
+	var about_type: bool = error.get("code") == ErrorCodes.WRONG_TYPE or message.begins_with("Expected ")
+	if about_type and params.has("value") and not "value" in message:
+		return ErrorCodes.prefix_message(result, "param 'value'")
 	return result
 
 

@@ -29,13 +29,13 @@ def test_build_and_promotion_tooling_is_exactly_pinned() -> None:
     with (ROOT / "pyproject.toml").open("rb") as file:
         configuration = tomllib.load(file)
 
-    assert configuration["build-system"]["requires"] == ["setuptools==84.0.0"]
+    assert configuration["build-system"]["requires"] == ["setuptools==84.2.1"]
     assert configuration["project"]["optional-dependencies"]["build"] == [
-        "build==1.6.0",
-        "pyinstaller==6.22.2",
+        "build==1.6.1",
+        "pyinstaller==6.22.3",
     ]
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert 'python -m pip install "build==1.6.0"' in workflow
+    assert 'python -m pip install "build==1.6.1"' in workflow
     assert "pip install --upgrade pip build" not in workflow
 
 
@@ -48,9 +48,7 @@ def test_ci_covers_every_advertised_python_minor() -> None:
 def test_ci_python_matrix_runs_every_desktop_os_at_floor_or_ceiling() -> None:
     """The matrix is two axes, not a product: every interpreter on Linux, and
     every OS with platform-specific code at the floor and/or the ceiling."""
-    workflow = yaml.safe_load(
-        (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    )
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     matrix = workflow["jobs"]["python-tests"]["strategy"]["matrix"]
     cells = {(os_name, version) for os_name in matrix["os"] for version in matrix["python-version"]}
     cells |= {(row["os"], row["python-version"]) for row in matrix["include"]}

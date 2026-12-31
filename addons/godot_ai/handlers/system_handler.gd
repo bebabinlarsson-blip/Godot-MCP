@@ -85,7 +85,7 @@ func set_clipboard(params: Dictionary) -> Dictionary:
 func get_env(params: Dictionary) -> Dictionary:
 	var var_name: String = params.get("var_name", "")
 	if var_name.is_empty():
-		return {"error": "var_name is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "var_name is required")
 
 	var val := OS.get_environment(var_name)
 	return {
@@ -100,7 +100,7 @@ func set_env(params: Dictionary) -> Dictionary:
 	var var_name: String = params.get("var_name", "")
 	var val: String = params.get("value", "")
 	if var_name.is_empty():
-		return {"error": "var_name is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "var_name is required")
 
 	OS.set_environment(var_name, val)
 	return {

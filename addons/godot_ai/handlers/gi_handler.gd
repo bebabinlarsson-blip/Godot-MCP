@@ -14,43 +14,23 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func create_decal(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No active scene root available."}
+		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene root available.")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent_node := _resolve_node(scene_root, parent_path)
+	var parent_node := _find_scene_node(scene_root, parent_path)
 	if parent_node == null:
-		return {"error": "Parent node not found at: %s" % parent_path}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at: %s" % parent_path)
 
 	var name_str: String = params.get("name", "Decal")
 	var size_arr: Array = params.get("size", [2.0, 2.0, 2.0])
 	var texture_albedo_path: String = params.get("texture_albedo", "")
+
+	var albedo_err = McpPathValidator.read_error(texture_albedo_path, "texture_albedo")
+	if albedo_err != null:
+		return albedo_err
 
 	var decal := Decal.new()
 	decal.name = name_str
@@ -62,19 +42,11 @@ func create_decal(params: Dictionary) -> Dictionary:
 		if tex != null:
 			decal.texture_albedo = tex
 
-	if _undo_redo != null:
-		_undo_redo.create_action("Create Decal")
-		_undo_redo.add_do_method(parent_node, "add_child", decal)
-		_undo_redo.add_do_method(decal, "set_owner", scene_root)
-		_undo_redo.add_do_reference(decal)
-		_undo_redo.add_undo_method(parent_node, "remove_child", decal)
-		_undo_redo.commit_action()
-	else:
-		parent_node.add_child(decal)
-		decal.owner = scene_root
+	_add_to_scene(parent_node, decal, scene_root)
 
 	return {
 		"status": "ok",
+		"undoable": true,
 		"node_path": str(scene_root.get_path_to(decal)),
 		"size": [decal.size.x, decal.size.y, decal.size.z],
 	}
@@ -83,37 +55,40 @@ func create_decal(params: Dictionary) -> Dictionary:
 func configure_decal(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No active scene root available."}
+		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene root available.")
 
 	var node_path: String = params.get("node_path", "")
-	var decal: Decal = _resolve_node(scene_root, node_path) as Decal
+	var decal: Decal = _find_scene_node(scene_root, node_path) as Decal
 	if decal == null:
-		return {"error": "Decal node not found at: %s" % node_path}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Decal node not found at: %s" % node_path)
 
-	if params.has("size") and params["size"] is Array and params["size"].size() >= 3:
-		decal.size = Vector3(float(params["size"][0]), float(params["size"][1]), float(params["size"][2]))
+	var changes: Dictionary = {}
+	var shape_err = McpJsonValues.vector_param_error(params, "size", 3)
+	if shape_err != null:
+		return shape_err
+	if params.has("size"):
+		changes["size"] = Vector3(float(params["size"][0]), float(params["size"][1]), float(params["size"][2]))
 
-	if params.has("texture_albedo") and not str(params["texture_albedo"]).is_empty():
-		if ResourceLoader.exists(params["texture_albedo"]):
-			decal.texture_albedo = load(params["texture_albedo"])
+	for key in ["texture_albedo", "texture_normal", "texture_orm"]:
+		var texture_path := str(params.get(key, ""))
+		var texture_err = McpPathValidator.read_error(texture_path, key)
+		if texture_err != null:
+			return texture_err
+		if not texture_path.is_empty():
+			if not ResourceLoader.exists(texture_path):
+				return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "%s not found: %s" % [key, texture_path])
+			changes[key] = load(texture_path)
 
-	if params.has("texture_normal") and not str(params["texture_normal"]).is_empty():
-		if ResourceLoader.exists(params["texture_normal"]):
-			decal.texture_normal = load(params["texture_normal"])
+	for key in ["emission_energy", "upper_fade", "lower_fade"]:
+		if params.has(key):
+			changes[key] = float(params[key])
 
-	if params.has("texture_orm") and not str(params["texture_orm"]).is_empty():
-		if ResourceLoader.exists(params["texture_orm"]):
-			decal.texture_orm = load(params["texture_orm"])
-
-	if params.has("emission_energy"):
-		decal.emission_energy = float(params["emission_energy"])
-	if params.has("upper_fade"):
-		decal.upper_fade = float(params["upper_fade"])
-	if params.has("lower_fade"):
-		decal.lower_fade = float(params["lower_fade"])
+	if not changes.is_empty():
+		_set_undoable(decal, changes, "Configure decal %s" % decal.name)
 
 	return {
 		"status": "ok",
+		"undoable": not changes.is_empty(),
 		"node_path": str(scene_root.get_path_to(decal)),
 		"size": [decal.size.x, decal.size.y, decal.size.z],
 	}
@@ -122,12 +97,12 @@ func configure_decal(params: Dictionary) -> Dictionary:
 func create_reflection_probe(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No active scene root available."}
+		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene root available.")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent_node := _resolve_node(scene_root, parent_path)
+	var parent_node := _find_scene_node(scene_root, parent_path)
 	if parent_node == null:
-		return {"error": "Parent node not found at: %s" % parent_path}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at: %s" % parent_path)
 
 	var name_str: String = params.get("name", "ReflectionProbe")
 	var size_arr: Array = params.get("size", [20.0, 20.0, 20.0])
@@ -143,19 +118,11 @@ func create_reflection_probe(params: Dictionary) -> Dictionary:
 	else:
 		probe.update_mode = ReflectionProbe.UPDATE_ONCE
 
-	if _undo_redo != null:
-		_undo_redo.create_action("Create ReflectionProbe")
-		_undo_redo.add_do_method(parent_node, "add_child", probe)
-		_undo_redo.add_do_method(probe, "set_owner", scene_root)
-		_undo_redo.add_do_reference(probe)
-		_undo_redo.add_undo_method(parent_node, "remove_child", probe)
-		_undo_redo.commit_action()
-	else:
-		parent_node.add_child(probe)
-		probe.owner = scene_root
+	_add_to_scene(parent_node, probe, scene_root)
 
 	return {
 		"status": "ok",
+		"undoable": true,
 		"node_path": str(scene_root.get_path_to(probe)),
 		"size": [probe.size.x, probe.size.y, probe.size.z],
 	}
@@ -164,12 +131,12 @@ func create_reflection_probe(params: Dictionary) -> Dictionary:
 func create_voxel_gi(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No active scene root available."}
+		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene root available.")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent_node := _resolve_node(scene_root, parent_path)
+	var parent_node := _find_scene_node(scene_root, parent_path)
 	if parent_node == null:
-		return {"error": "Parent node not found at: %s" % parent_path}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at: %s" % parent_path)
 
 	var name_str: String = params.get("name", "VoxelGI")
 	var size_arr: Array = params.get("size", [20.0, 20.0, 20.0])
@@ -181,19 +148,11 @@ func create_voxel_gi(params: Dictionary) -> Dictionary:
 		voxel_gi.size = Vector3(float(size_arr[0]), float(size_arr[1]), float(size_arr[2]))
 	voxel_gi.subdiv = subdivide_val
 
-	if _undo_redo != null:
-		_undo_redo.create_action("Create VoxelGI")
-		_undo_redo.add_do_method(parent_node, "add_child", voxel_gi)
-		_undo_redo.add_do_method(voxel_gi, "set_owner", scene_root)
-		_undo_redo.add_do_reference(voxel_gi)
-		_undo_redo.add_undo_method(parent_node, "remove_child", voxel_gi)
-		_undo_redo.commit_action()
-	else:
-		parent_node.add_child(voxel_gi)
-		voxel_gi.owner = scene_root
+	_add_to_scene(parent_node, voxel_gi, scene_root)
 
 	return {
 		"status": "ok",
+		"undoable": true,
 		"node_path": str(scene_root.get_path_to(voxel_gi)),
 		"size": [voxel_gi.size.x, voxel_gi.size.y, voxel_gi.size.z],
 	}
@@ -202,12 +161,12 @@ func create_voxel_gi(params: Dictionary) -> Dictionary:
 func create_lightmap_gi(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No active scene root available."}
+		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene root available.")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent_node := _resolve_node(scene_root, parent_path)
+	var parent_node := _find_scene_node(scene_root, parent_path)
 	if parent_node == null:
-		return {"error": "Parent node not found at: %s" % parent_path}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at: %s" % parent_path)
 
 	var name_str: String = params.get("name", "LightmapGI")
 	var bounces_val: int = int(params.get("bounces", 3))
@@ -216,19 +175,11 @@ func create_lightmap_gi(params: Dictionary) -> Dictionary:
 	lightmap.name = name_str
 	lightmap.bounces = bounces_val
 
-	if _undo_redo != null:
-		_undo_redo.create_action("Create LightmapGI")
-		_undo_redo.add_do_method(parent_node, "add_child", lightmap)
-		_undo_redo.add_do_method(lightmap, "set_owner", scene_root)
-		_undo_redo.add_do_reference(lightmap)
-		_undo_redo.add_undo_method(parent_node, "remove_child", lightmap)
-		_undo_redo.commit_action()
-	else:
-		parent_node.add_child(lightmap)
-		lightmap.owner = scene_root
+	_add_to_scene(parent_node, lightmap, scene_root)
 
 	return {
 		"status": "ok",
+		"undoable": true,
 		"node_path": str(scene_root.get_path_to(lightmap)),
 		"bounces": lightmap.bounces,
 	}
@@ -237,12 +188,12 @@ func create_lightmap_gi(params: Dictionary) -> Dictionary:
 func get_gi_info(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No active scene root available."}
+		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene root available.")
 
 	var node_path: String = params.get("node_path", "")
-	var node := _resolve_node(scene_root, node_path)
+	var node := _find_scene_node(scene_root, node_path)
 	if node == null:
-		return {"error": "Node not found at: %s" % node_path}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found at: %s" % node_path)
 
 	var info: Dictionary = {
 		"class": node.get_class(),

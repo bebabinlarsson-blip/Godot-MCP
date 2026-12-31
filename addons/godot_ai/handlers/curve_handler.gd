@@ -30,6 +30,9 @@ func create_curve_1d(params: Dictionary) -> Dictionary:
 			curve.add_point(pos, left_tangent, right_tangent)
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(curve, save_path, _connection)
 		if err != OK:
@@ -61,8 +64,13 @@ func create_curve_2d(params: Dictionary) -> Dictionary:
 			if i < out_tangents.size() and out_tangents[i] is Array and out_tangents[i].size() >= 2:
 				out_tan = Vector2(float(out_tangents[i][0]), float(out_tangents[i][1]))
 			curve.add_point(pos, in_tan, out_tan)
+		else:
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Each point needs 2 numbers, got %s" % JSON.stringify(pt))
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(curve, save_path, _connection)
 		if err != OK:
@@ -94,6 +102,9 @@ func create_curve_3d(params: Dictionary) -> Dictionary:
 			curve.add_point(pos, in_tan, out_tan)
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(curve, save_path, _connection)
 		if err != OK:
@@ -122,6 +133,9 @@ func create_gradient(params: Dictionary) -> Dictionary:
 		gradient.colors = packed_colors
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(gradient, save_path, _connection)
 		if err != OK:
@@ -137,6 +151,9 @@ func create_gradient(params: Dictionary) -> Dictionary:
 func create_gradient_texture(params: Dictionary) -> Dictionary:
 	var gradient: Gradient = null
 	var gradient_path: String = params.get("gradient_path", "")
+	var gradient_path_err = McpPathValidator.resource_error(gradient_path, "gradient_path", "Gradient")
+	if gradient_path_err != null:
+		return gradient_path_err
 	if not gradient_path.is_empty() and ResourceLoader.exists(gradient_path):
 		gradient = load(gradient_path) as Gradient
 
@@ -161,6 +178,9 @@ func create_gradient_texture(params: Dictionary) -> Dictionary:
 		tex = tex1d
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(tex, save_path, _connection)
 		if err != OK:
@@ -176,6 +196,9 @@ func create_gradient_texture(params: Dictionary) -> Dictionary:
 
 func sample_curve(params: Dictionary) -> Dictionary:
 	var curve_path: String = params.get("curve_path", "")
+	var curve_path_err = McpPathValidator.read_error(curve_path, "curve_path")
+	if curve_path_err != null:
+		return curve_path_err
 	var offset: float = float(params.get("offset", 0.5))
 
 	if curve_path.is_empty() or not ResourceLoader.exists(curve_path):
@@ -196,6 +219,9 @@ func sample_curve(params: Dictionary) -> Dictionary:
 
 func sample_gradient(params: Dictionary) -> Dictionary:
 	var gradient_path: String = params.get("gradient_path", "")
+	var gradient_path_err = McpPathValidator.resource_error(gradient_path, "gradient_path", "Gradient")
+	if gradient_path_err != null:
+		return gradient_path_err
 	var offset: float = float(params.get("offset", 0.5))
 
 	if gradient_path.is_empty() or not ResourceLoader.exists(gradient_path):
@@ -207,3 +233,74 @@ func sample_gradient(params: Dictionary) -> Dictionary:
 		return {"status": "ok", "color": [col.r, col.g, col.b, col.a]}
 
 	return {"error": "Resource is not a Gradient."}
+
+
+## Replace every point of an existing Curve, Curve2D or Curve3D, held by a node
+## property (undoable) or stored in a resource file.
+## Points: {offset, value, left_tangent?, right_tangent?} for Curve,
+## {position, in?, out?, tilt?} for Curve2D/Curve3D.
+func set_points(params: Dictionary) -> Dictionary:
+	var home_error: Variant = McpResourceIO.validate_home(params)
+	if home_error != null:
+		return home_error
+	var points: Array = params.get("points", [])
+	var resource_path: String = params.get("resource_path", "")
+	var resource_path_err = McpPathValidator.read_error(resource_path, "resource_path")
+	if resource_path_err != null:
+		return resource_path_err
+	var node: Node = null
+	var property: String = params.get("property", "")
+	var current: Resource = null
+	if resource_path.is_empty():
+		var scene_root := _get_scene_root()
+		if scene_root == null:
+			return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No scene is open")
+		node = _find_scene_node(scene_root, params.get("path", ""))
+		if node == null:
+			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % params.get("path", ""))
+		current = node.get(property) as Resource
+	elif ResourceLoader.exists(resource_path):
+		current = load(resource_path)
+	else:
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Curve not found: %s" % resource_path)
+	if not (current is Curve or current is Curve2D or current is Curve3D):
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Target holds no Curve, Curve2D or Curve3D (create one with resource_manage create first)")
+
+	var curve: Resource = current.duplicate()
+	curve.call("clear_points")
+	for index in points.size():
+		var point: Variant = points[index]
+		if not point is Dictionary:
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "points[%d] must be an object" % index)
+		if curve is Curve:
+			curve.add_point(
+				Vector2(float(point.get("offset", 0.0)), float(point.get("value", 0.0))),
+				float(point.get("left_tangent", 0.0)), float(point.get("right_tangent", 0.0))
+			)
+		elif curve is Curve2D:
+			var p2 := _vec3(point.get("position"))
+			var in2 := _vec3(point.get("in"))
+			var out2 := _vec3(point.get("out"))
+			curve.add_point(Vector2(p2.x, p2.y), Vector2(in2.x, in2.y), Vector2(out2.x, out2.y))
+		else:
+			curve.add_point(_vec3(point.get("position")), _vec3(point.get("in")), _vec3(point.get("out")))
+			curve.set_point_tilt(index, float(point.get("tilt", 0.0)))
+
+	var details := {"curve_class": curve.get_class(), "point_count": curve.get("point_count")}
+	if node == null:
+		details["reason"] = "The resource file was rewritten"
+		var saved := McpResourceIO.save_to_disk(curve, resource_path, true, "Curve", details, _connection)
+		if saved.has("data"):
+			curve.take_over_path(resource_path)
+		return saved
+	_set_undoable(node, {property: curve}, "Set %s points on %s" % [property, node.name])
+	details.merge({"path": _scene_path(node), "property": property, "undoable": true})
+	return {"data": details}
+
+
+static func _vec3(value: Variant) -> Vector3:
+	if value is Dictionary:
+		return Vector3(float(value.get("x", 0)), float(value.get("y", 0)), float(value.get("z", 0)))
+	if value is Array and value.size() >= 2:
+		return Vector3(float(value[0]), float(value[1]), float(value[2]) if value.size() > 2 else 0.0)
+	return Vector3.ZERO

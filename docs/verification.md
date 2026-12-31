@@ -54,7 +54,7 @@ different server the whole time.
 
 Every shell `script/ci-*` runner verifies the editor before its first tool
 mutation. With no explicit pin, exactly one session must be connected and its
-normalized `project_path` must match this checkout's `test_project/`. This also
+normalized `project_path` must match the runner's project directory (`PROJECT_DIR`). This also
 catches a wrong `MCP_SERVER_URL` that happens to lead to one unrelated editor.
 Once selected, the runner pins every subsequent non-session-management tool
 call to that session so a later connection cannot change the target.
@@ -109,25 +109,23 @@ an actionable failure, never a bypass of the process ownership checks.
    ruff check src/ tests/ script/ \
      script/ci-game-capture-smoke script/ci-stale-server-smoke \
      script/ci-unsupported-godot-smoke script/generate-star-history \
-     script/local-game-capture-diag script/v4-release
+     script/local-game-capture-diag
    ```
    Lint must pass.
 2. `pytest -v` — all environment-independent Python tests pass. While
    iterating, `pytest -m "not editor"` leaves out the rows that launch a
    real editor (they take minutes each and skip anyway without
-   `GODOT_BIN`); the pre-commit run is the full `pytest -v`. Then run the
-   Godot-backed updater row explicitly; those tests otherwise skip:
+   `GODOT_BIN`); the pre-commit run is the full `pytest -v`.
+3. Run the live sweep (headless, temporary project, nothing to open by hand):
    ```bash
-   GODOT_BIN=/absolute/path/to/Godot pytest -v \
-     tests/integration/test_self_update_upgrade_paths.py
+   GODOT_BIN=/absolute/path/to/Godot python script/live-sweep
    ```
-3. Open `test_project/` in Godot. Skip if one is already running (see above). Both forms occupy the shell, so background them or use a second terminal — you need this one for steps 4–5:
+4. For a manual smoke, open an editor project ("Editor project" in AGENTS.md):
    ```bash
-   # macOS GUI
-   /Applications/Godot_mono.app/Contents/MacOS/Godot --editor --path test_project/ &
+   godot --editor --path ~/godot-ai-project &
    # headless (CI, containers, no display)
    GODOT_AI_ALLOW_HEADLESS=1 GODOT_AI_DISABLE_TELEMETRY=true \
-     godot --headless --path test_project --editor >/tmp/godot-editor.log 2>&1 &
+     godot --headless --path ~/godot-ai-project --editor >/tmp/godot-editor.log 2>&1 &
    ```
    The headless form needs `GODOT_AI_ALLOW_HEADLESS=1`: without it the plugin
    logs `MCP | plugin disabled in headless mode`, starts no server, and nothing
@@ -135,21 +133,17 @@ an actionable failure, never a bypass of the process ownership checks.
    `GODOT_AI_DISABLE_TELEMETRY=true` keeps a local headless run out of
    production telemetry, as `script/_ci_env.sh` does for the CI runners.
    Note the job's PID; `kill` it when you're done, and check `/tmp/godot-editor.log` if the plugin never connects.
-4. `session_activate` the test_project session if multiple editors are connected
-5. `test_run` via MCP — all GDScript tests pass (0 failures). `script/ci-godot-tests` does 3–5 in one command.
+5. `session_activate` that session if several editors are connected.
 6. **Live smoke test** new/changed features against the real editor:
    - Call each new tool and verify the response makes sense
    - For write tools: verify the change is visible in the editor, and verify undo works (Ctrl+Z in Godot)
    - For read tools: compare response against what you see in the editor
    - Check `editor_state` to confirm readiness field is present
-7. If the change touches self-update, the migration bridge, or plugin
-   disable/enable, the updater row in step 2 and
-   `test_project/tests/test_update_installer.gd` in step 5 are the required
-   automated coverage ([self-update.md](self-update.md)). Also complete the
-   visible-editor checks below for lifecycle and update changes.
+7. If the change touches the update check or plugin disable/enable, also
+   complete the visible-editor checks below.
 8. Only commit when all of the above are green
 
-## Verify lifecycle and updates throughout implementation
+## Verify lifecycle changes throughout implementation
 
 Close each disposable editor when its test is finished. Preserve logs and
 receipts, inspect the final screenshot, then request a normal exit and verify
@@ -200,53 +194,28 @@ Use isolated projects owned by the current session. Keep client configuration
 and capability directories separate from the user's normal environment. Follow
 the [worktree and scene safety rules](worktrees.md).
 
-1. Start from each published release, **3.2.5 and 4.0.4**. Verify the release
-   signatures and record the untouched add-on's file hashes. Record the actual
-   backend and attach-bridge package versions as well as the plugin version.
-2. Connect a real client through that release's bridge. Open a scene and call
-   scene, node, and script handlers. Verify a scene mutation and its undo.
-3. Exercise connection loss, plugin disable and enable, plugin reload, and
+1. Open a scene, connect a real client and call scene, node, and script
+   handlers. Verify a scene mutation and its undo.
+2. Exercise connection loss, plugin disable and enable, plugin reload, and
    editor restart. Check the scene, reconnecting client, and subsequent tool
    responses after each action. A socket loss must not kill a healthy backend.
-4. Click **Update** in the actual dock. Observe its confirmation, progress,
-   activation, and completion. Verify the installed tree, client configuration,
-   and authenticated tool calls after activation, including after any restart.
-5. Record editor and server PIDs, versions, logs, scene continuity, and every
-   manual recovery action. Agree on the allowed editor and client restarts
-   before evaluating whether the update is seamless. A harness that expects a
-   restart does not by itself establish that UX requirement.
+3. For an upgrade from an older release, replace `addons/godot_ai/` with the
+   editor closed and confirm the next start connects and repins the client entry.
+4. Record editor and server PIDs, versions, logs, and every manual recovery
+   action.
 
 A failed visible-editor check fails verification even when unit tests pass.
 Keep the failure open until the exact sequence passes. Report any unavailable
 check as incomplete.
 
-Distinguish local fixtures from exact release evidence. The interactive
-`script/local-self-update-smoke` supports `--from-v3-tag v3.2.5` and
-`--base-from-release-tag v4.0.4`, but modifies fixture code and uses local server
-snapshots. Record those substitutions. These runs help catch regressions during
-development, but cannot prove an untouched published stack upgrades correctly.
-
-An untouched published updater accepts only a candidate signed by its trusted
-release key. Obtain that candidate through the existing
-[release qualification workflow](releasing.md), then verify both published
-origins against it. Reuse `script/runtime_qualification.py` for immutable
-artifact and packaged-runtime checks, and add the visible dock interaction.
-Its automated headless run does not cover that interaction. Do not replace the
-trust key or bypass signature verification and report the result as exact
-release evidence. A pristine published-to-published run is useful baseline
-evidence, but does not verify an unpublished candidate.
-
 ## Testing against Godot
 
-1. Open `test_project/` in Godot, enable plugin in Project Settings > Plugins
-2. Open a scene (e.g. `main.tscn`)
+1. Open your editor project in Godot, enable plugin in Project Settings > Plugins
+2. Open or create a scene
 3. Plugin starts the server automatically; logs should show `Session connected`
 4. In the dock, use **Configure** for your MCP client, then restart that client
    so it launches the authenticated `godot-ai attach` stdio bridge. Do not add
    the backend's bare `/mcp` URL directly.
 
-**Worktree gotcha**: each working tree (main checkout or git worktree) has its own
-`test_project/addons/godot_ai` symlink pointing to *that tree's* `plugin/`. If you
-edit a worktree's plugin but Godot is running on the main repo's `test_project/`,
-your changes won't appear there. Use `script/open-godot-here` to launch Godot on the
-current working tree's `test_project/`.
+**Worktree gotcha**: the editor runs whichever `addons/godot_ai` its project links. Check the
+link before blaming your change.

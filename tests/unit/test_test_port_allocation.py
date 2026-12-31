@@ -42,7 +42,10 @@ print(json.dumps(allocate_free_ports(1)))
         completed = subprocess.run(
             [sys.executable, "-c", worker, json.dumps(candidates), json.dumps(sys.path)],
             cwd=root,
-            capture_output=True, text=True, check=True, timeout=30,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
         )
         return json.loads(completed.stdout)[0]
 

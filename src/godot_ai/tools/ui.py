@@ -29,8 +29,8 @@ Ops:
         Set text on a Label/Button/LineEdit/TextEdit/RichTextLabel.
   • build_layout(tree, parent_path="")
         Atomically build a UI subtree from a nested spec
-        ({type, name?, properties?, anchor_preset?, anchor_margin?, theme?,
-        children?}). Validates everything before mutating.
+        ({type, name?, script?, groups?, properties?, anchor_preset?,
+        anchor_margin?, theme?, children?}). Validates everything before mutating.
         `properties` is direct node properties only. Theme constants like
         container spacing live under `theme_override_constants/<name>` —
         e.g. `{"theme_override_constants/separation": 8}` on a
@@ -62,4 +62,3 @@ def register_ui_tools(mcp: FastMCP) -> None:
             "scaffold_screen": ui_handlers.ui_scaffold_screen,
         },
     )
-

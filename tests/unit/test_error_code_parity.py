@@ -20,12 +20,7 @@ from pathlib import Path
 from godot_ai.protocol.errors import ErrorCode
 
 ERROR_CODES_GD = (
-    Path(__file__).resolve().parents[2]
-    / "plugin"
-    / "addons"
-    / "godot_ai"
-    / "utils"
-    / "error_codes.gd"
+    Path(__file__).resolve().parents[2] / "addons" / "godot_ai" / "utils" / "error_codes.gd"
 )
 
 _CONST_RE = re.compile(r'^\s*const\s+([A-Z_]+)\s*:=\s*"([A-Z_]+)"\s*$', re.MULTILINE)

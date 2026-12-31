@@ -18,8 +18,9 @@ Ops:
   - get_scene_tree(depth=10, root_path="")
         Inspect the running scene tree. root_path accepts an absolute runtime
         path or a scene-relative path rooted at the current scene.
-  - get_node_info(path, include_properties=True)
+  - get_node_info(path, include_properties=True, names=[], changed_only=False)
         Inspect one running node's metadata and optional property snapshot.
+        names keeps only those properties; changed_only only non-default ones.
   - get_ui_elements(root_path="", include_hidden=False,
                     include_disabled=True, max_depth=10)
         Inspect visible runtime Control nodes for UI testing. Includes path,
@@ -48,7 +49,7 @@ Ops:
         Send a joypad button or axis event. control: "button" | "axis".
   - input_action(action, pressed=True, strength=1.0)
         Set a project action's pressed state directly in the running game.
-  - input_sequence(steps, settle_frames=0)
+  - input_sequence(steps, settle_frames=0, frames_per_second=0)
         Apply a frame-timed action timeline in one call — the frame-accurate,
         multi-step form of input_action. Each step is
         {at_frame, action, pressed=True, strength=1.0}; the game applies each
@@ -56,10 +57,12 @@ Ops:
         replies once. Use this instead of separate input_action calls whenever
         timing matters (jump arcs, combos, walk-into-trigger): per-call network
         latency makes hitting a target frame impossible otherwise. Steps must
-        be ordered by non-decreasing at_frame; frames (not ms) are the timing
-        basis. Action-based input is focus-independent, so it works on a
+        be ordered by non-decreasing at_frame. A frame is one physics tick
+        (60 per second unless the project changes it), max 600 per call.
+        Action-based input is focus-independent, so it works on a
         backgrounded game window. Cannot run inside batch_execute.
-  - simulate_input(action="", key="", duration=0.5, press=True, strength=1.0)
+  - simulate_input(action="", key="", duration=0.5, press=True, strength=1.0,
+                   settle_frames=5)
         Simulate hardware or action input with duration and automatic clean release.
         For actions, executes a timed sequence and releases after duration seconds.
   - input_state(actions=None)

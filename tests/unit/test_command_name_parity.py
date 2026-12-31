@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PLUGIN_GD = REPO_ROOT / "plugin" / "addons" / "godot_ai" / "plugin.gd"
+PLUGIN_GD = REPO_ROOT / "addons" / "godot_ai" / "plugin.gd"
 PYTHON_SRC = REPO_ROOT / "src" / "godot_ai"
 
 ## Multiline-aware: `register(\n\t"name"` and `send_command(\n    "name"`

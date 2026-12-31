@@ -10,7 +10,7 @@ Use the related docs for adjacent concerns:
 - [implementation-plan.md](implementation-plan.md) for the active roadmap
 - [tool-taxonomy.md](tool-taxonomy.md) for the detailed tool surface
 - [testing-strategy.md](testing-strategy.md) for verification and CI
-- [packaging-distribution.md](packaging-distribution.md) for release/install mechanics
+- [releasing.md](releasing.md) for release/install mechanics
 
 ---
 
@@ -74,12 +74,12 @@ should be described honestly rather than calling a large owner a thin facade.
 ## Plugin File Structure
 
 ```text
-plugin/addons/godot_ai/
+addons/godot_ai/
 ├── plugin.cfg
 ├── plugin.gd                    ## EditorPlugin lifecycle, handler registration
 ├── connection.gd                ## WebSocket client + send_deferred_response
 ├── dispatcher.gd                ## command routing, frame budget, DEFERRED_RESPONSE sentinel
-├── mcp_dock.gd                  ## editor dock: status, clients, logs, self-update banner, Tools tab
+├── godot_mcp_dock.gd            ## editor dock: status line, Connect / Log / Tools / Settings tabs, update banner
 ├── client_configurator.gd       ## client policy, mutation dispatch, verification, launch discovery
 ├── tool_catalog.gd              ## mirrors src/godot_ai/tools/domains.py; CI-enforced
 ├── handlers/                    ## one file per domain; ~30 handlers
@@ -120,14 +120,12 @@ plugin/addons/godot_ai/
     ├── server_lifecycle.gd      ## one serialized lifecycle episode
     ├── server_authority.gd      ## transport/process/replacement grants
     ├── transport_capability.gd  ## private record validation and status auth
-    ├── update_manager.gd        ## signed v4 discovery/download owner; embeds the release public key
-    ├── release_verifier.gd      ## McpReleaseVerifier: pure manifest/signature/archive/inventory checks
-    ├── update_installer.gd      ## stage, lock, two-rename swap, restart, post-restart verify
+    ├── update_manager.gd        ## announces a newer release; installs nothing
     ├── client_mutation_lock.gd  ## durable account-wide mutation authority
     ├── uv_resolution_policy.gd  ## one production uvx resolver policy
     ├── port_resolver.gd         ## process identity and port helpers
     ├── windows_port_reservation.gd  ## avoids Windows-reserved ephemeral ports
-    └── uv_cache_cleanup.gd      ## prunes stale uvx cache before self-update
+    └── uv_cache_cleanup.gd      ## prunes the stale uvx cache
 ```
 
 The server-side counterparts live in:
@@ -137,7 +135,6 @@ The server-side counterparts live in:
 - `src/godot_ai/transport/websocket.py` — WebSocket server adopting/owning the :9500 socket
 - `src/godot_ai/transport/security.py` and `transport/capability.py` — bounded authenticated HTTP and private bootstrap records
 - `src/godot_ai/sessions/registry.py` — one authoritative editor/peer/pending-request table with immutable public snapshots
-- `src/godot_ai/release_verify.py` — standalone signed-release verification behind `script/v4-release` (development dependency; the server imports nothing from it at runtime)
 - `src/godot_ai/godot_client/client.py` — typed async client; raises `GodotCommandError`
 - `src/godot_ai/runtime/direct.py` — `DirectRuntime`, the in-process runtime adapter that handlers depend on
 - `src/godot_ai/handlers/` — shared sync handlers; `_readiness.py` gates writes; `_target.py` resolves nodes
@@ -234,30 +231,10 @@ replace a verified owned backend. The lease is lifecycle evidence, not
 kill authority; lease calls are nevertheless authenticated by the same private
 HTTP capability as the rest of the server.
 
-### Self-update
+### Updates
 
-The updater is one in-editor path, specified in
-[self-update.md](self-update.md). `utils/update_manager.gd` discovers a newer
-`4.x` release exposing the exact six-name asset set and downloads only the
-canonical triple. `utils/release_verifier.gd` (`McpReleaseVerifier`, pure and
-unit-testable) checks the manifest signature against the embedded
-`RELEASE_SIGNING_PUBLIC_KEY_PEM`, the release identity, the archive hash, and
-every inventory entry. `utils/update_installer.gd` stages the verified tree
-under `res://addons/.godot_ai_update/stage/`, waits for the dispatcher to
-drain and runs `prepare_for_update_reload()`, takes `lock.json`, renames the
-live tree to `backup/<old version>/` and the stage into place, writes
-`pending.json`, persists the enabled entry without loading the new tree in the
-old process, and restarts the editor. The new process hashes the live tree
-against the marker before normal composition and records `success`,
-`rolled_back` (the live tree goes to `quarantine/`, the backup is restored) or
-`repair_required` (no backup to restore; the plugin stays inactive). The final
-v3 line crosses once through a signed capsule whose bridge runs the same
-installer; see [v4-migration.md](v4-migration.md).
-
-No separate process, `uvx` invocation, journal, or lease is involved; `uvx`
-runs the server, not the plugin. The live tree is only ever the old exact tree
-or the new exact tree — the two renames are the whole swap — and nothing under
-`addons/.godot_ai_update/` is deleted on a failure path.
+The plugin only announces a newer release; it installs nothing. See
+[self-update.md](self-update.md).
 
 Within v4, published `class_name` APIs remain explicit compatibility surface.
 Do not keep private v3 shims or legacy wire/update branches merely to make the
@@ -340,12 +317,12 @@ The plugin does this over Godot's editor-debugger channel — the same
 channel Godot itself uses for the Remote scene tree, profiler, and
 live-edit — via three cooperating pieces:
 
-- `plugin/addons/godot_ai/debugger/mcp_debugger_plugin.gd` — an
+- `addons/godot_ai/debugger/mcp_debugger_plugin.gd` — an
   `EditorDebuggerPlugin` that registers on `_enter_tree`. `_has_capture`
   claims the `"mcp"` prefix. `_capture` routes the replies that come back
   from the game: `mcp:hello` (boot beacon), `mcp:screenshot_response`,
   `mcp:screenshot_error`.
-- `plugin/addons/godot_ai/runtime/game_helper.gd` — an autoload the plugin
+- `addons/godot_ai/runtime/game_helper.gd` — an autoload the plugin
   registers as `_mcp_game_helper` via direct `ProjectSettings.set_setting`
   + `save()` on `_enter_tree` (the `EditorPlugin.add_autoload_singleton`
   convenience method only mutates in-memory settings and doesn't persist

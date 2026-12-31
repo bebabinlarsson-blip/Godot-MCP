@@ -191,6 +191,48 @@ static func _reject_sensitive_write(path: String) -> String:
 	return ""
 
 
+## Put a project-relative path under `res://`. A path with a scheme or an
+## absolute filesystem path comes back unchanged, so the checks below refuse it
+## instead of quietly re-rooting it inside the project.
+static func as_res(path: String) -> String:
+	if path.is_empty() or "://" in path or path.is_absolute_path():
+		return path
+	return "res://" + path
+
+
+## For a file a handler creates, changes or deletes: `res://` (with the
+## sensitive-file rules) or `user://`. Null when fine or when `path` is empty
+## (whether a param is required is the handler's own check).
+static func write_error(path: String, param_name: String = "path") -> Variant:
+	if path.is_empty():
+		return null
+	if path.begins_with("user://"):
+		return loadable_error(path, param_name)
+	return path_error(path, param_name, true)
+
+
+## For a file a handler reads: `res://`, `user://` or `uid://`. Null when fine
+## or when `path` is empty.
+static func read_error(path: String, param_name: String = "path") -> Variant:
+	return null if path.is_empty() else loadable_error(path, param_name)
+
+
+## For a resource a handler loads into a property: without this a missing file or
+## the wrong kind of resource was skipped and the call still answered ok.
+static func resource_error(path: String, param_name: String, type_name: String) -> Variant:
+	if path.is_empty():
+		return null
+	var err = loadable_error(path, param_name)
+	if err != null:
+		return err
+	if not ResourceLoader.exists(path):
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "%s: no resource at %s" % [param_name, path])
+	var res := load(path)
+	if res == null or not res.is_class(type_name):
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "%s: %s is not a %s" % [param_name, path, type_name])
+	return null
+
+
 ## Validate a write/read `res://` path and return a ready error dict, or null
 ## when the path is fine. The single wrapper every handler should use so the
 ## error code (VALUE_OUT_OF_RANGE — a bad path is a value-domain error) stays

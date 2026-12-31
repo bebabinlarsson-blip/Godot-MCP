@@ -12,52 +12,34 @@ async def headless_run_script(
     runtime: DirectRuntime,
     script_path: str = "",
     inline_code: str = "",
+    timeout_sec: float = 60.0,
 ) -> dict[str, Any]:
-    """Execute a GDScript file or inline code snippet in headless mode."""
+    """Run a GDScript file or snippet in a second, windowless Godot."""
     await require_writable_async(runtime)
     params: dict[str, Any] = {
         "script_path": script_path,
         "inline_code": inline_code,
+        "timeout_sec": timeout_sec,
     }
-    return await runtime.send_command("headless_run_script", params, timeout=30.0)
+    return await runtime.send_command("headless_run_script", params, timeout=timeout_sec + 10.0)
 
 
 async def headless_run_headless_scene(
     runtime: DirectRuntime,
     scene_path: str,
     quit_after_frames: int = 60,
+    timeout_sec: float = 60.0,
 ) -> dict[str, Any]:
-    """Execute a scene headlessly for testing or headless game simulation."""
+    """Run a scene in a second, windowless Godot and return its output."""
     await require_writable_async(runtime)
     params: dict[str, Any] = {
         "scene_path": scene_path,
         "quit_after_frames": quit_after_frames,
+        "timeout_sec": timeout_sec,
     }
-    return await runtime.send_command("headless_run_headless_scene", params, timeout=30.0)
-
-
-async def headless_export_project_cli(
-    runtime: DirectRuntime,
-    preset: str,
-    output_path: str,
-    is_debug: bool = False,
-) -> dict[str, Any]:
-    """Trigger a headless project export via Godot CLI preset."""
-    await require_writable_async(runtime)
-    params: dict[str, Any] = {
-        "preset": preset,
-        "output_path": output_path,
-        "is_debug": is_debug,
-    }
-    return await runtime.send_command("headless_export_project_cli", params, timeout=60.0)
-
-
-async def headless_reimport_assets_cli(
-    runtime: DirectRuntime,
-) -> dict[str, Any]:
-    """Reimport modified assets via a headless editor pass."""
-    await require_writable_async(runtime)
-    return await runtime.send_command("headless_reimport_assets_cli", {}, timeout=30.0)
+    return await runtime.send_command(
+        "headless_run_headless_scene", params, timeout=timeout_sec + 10.0
+    )
 
 
 async def headless_get_engine_info(

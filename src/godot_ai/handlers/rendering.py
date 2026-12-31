@@ -25,9 +25,7 @@ async def rendering_scaffold_world_environment(
         "tonemap_mode": tonemap_mode,
         "name": name,
     }
-    return await runtime.send_command(
-        "rendering_scaffold_world_environment", params, timeout=10.0
-    )
+    return await runtime.send_command("rendering_scaffold_world_environment", params, timeout=10.0)
 
 
 async def rendering_set_environment_effects(
@@ -61,9 +59,7 @@ async def rendering_set_environment_effects(
         params["volumetric_fog_enabled"] = volumetric_fog_enabled
     if volumetric_fog_density is not None:
         params["volumetric_fog_density"] = volumetric_fog_density
-    return await runtime.send_command(
-        "rendering_set_environment_effects", params, timeout=10.0
-    )
+    return await runtime.send_command("rendering_set_environment_effects", params, timeout=10.0)
 
 
 async def rendering_set_camera_attributes(
@@ -86,9 +82,7 @@ async def rendering_set_camera_attributes(
         params["dof_blur_far_enabled"] = dof_blur_far_enabled
     if dof_blur_far_distance is not None:
         params["dof_blur_far_distance"] = dof_blur_far_distance
-    return await runtime.send_command(
-        "rendering_set_camera_attributes", params, timeout=10.0
-    )
+    return await runtime.send_command("rendering_set_camera_attributes", params, timeout=10.0)
 
 
 async def rendering_apply_lighting_preset(
@@ -102,9 +96,7 @@ async def rendering_apply_lighting_preset(
         "preset": preset,
         "node_path": node_path,
     }
-    return await runtime.send_command(
-        "rendering_apply_lighting_preset", params, timeout=10.0
-    )
+    return await runtime.send_command("rendering_apply_lighting_preset", params, timeout=10.0)
 
 
 async def rendering_get_environment_info(
@@ -113,6 +105,4 @@ async def rendering_get_environment_info(
 ) -> dict[str, Any]:
     """Read active environment properties, background mode, and post-processing toggles."""
     params: dict[str, Any] = {"node_path": node_path}
-    return await runtime.send_command(
-        "rendering_get_environment_info", params, timeout=10.0
-    )
+    return await runtime.send_command("rendering_get_environment_info", params, timeout=10.0)

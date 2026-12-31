@@ -6,9 +6,9 @@ extends RefCounted
 ## so the UI can render checkboxes, tool counts, and tooltips without
 ## round-tripping to a running server.
 ##
-## DO NOT EDIT by hand. tests/unit/test_tool_domains.py verifies this file
-## against actual tool registration and fails CI when they drift; the
-## failure message prints the up-to-date catalog body for paste-over.
+## DOMAINS is generated: run `python script/generate-tool-catalog.py` after
+## changing tools. tests/unit/test_tool_domains.py fails when this file and
+## the real tool registration differ.
 ##
 ## The four core tools are always registered and cannot be excluded — they
 ## render as a single grayed-out "Core" row in the UI. Each non-core domain
@@ -27,97 +27,46 @@ const CORE_TOOLS := [
 ## Counted alongside CORE_TOOLS so the dock's totals match the real
 ## server surface.
 const ALWAYS_ON_TOOLS := [
-	"ping",
 	"session_manage",
 ]
 
 ## Ordered list of user-toggleable domains. Each entry:
 ##   id:    matches the name passed to `--exclude-domains`
-##   label: human-friendly display (same as id for now, kept separate so
-##          a future renaming doesn't break the setting)
+##   label: human-friendly display
 ##   count: number of NON-CORE tools in this domain
 ##   tools: flat list of tool names registered by this domain (non-core only)
+##   about: one sentence shown as the row's description
 const DOMAINS := [
-	{"id": "animation", "label": "animation", "count": 2, "tools": ["animation_create", "animation_manage"]},
-	{"id": "animation_tree", "label": "animation_tree", "count": 1, "tools": ["animation_tree_manage"]},
-	{"id": "api", "label": "api", "count": 1, "tools": ["api_manage"]},
-	{"id": "audio", "label": "audio", "count": 1, "tools": ["audio_manage"]},
-	{"id": "audio_effect", "label": "audio_effect", "count": 1, "tools": ["audio_effect_manage"]},
-	{"id": "autoload", "label": "autoload", "count": 1, "tools": ["autoload_manage"]},
-	{"id": "batch", "label": "batch", "count": 1, "tools": ["batch_execute"]},
-	{"id": "body", "label": "body", "count": 1, "tools": ["body_manage"]},
-	{"id": "camera", "label": "camera", "count": 1, "tools": ["camera_manage"]},
-	{"id": "character", "label": "character", "count": 1, "tools": ["character_manage"]},
-	{"id": "client", "label": "client", "count": 1, "tools": ["client_manage"]},
-	{"id": "cloud", "label": "cloud", "count": 1, "tools": ["cloud_manage"]},
-	{"id": "compute", "label": "compute", "count": 1, "tools": ["compute_manage"]},
-	{"id": "config", "label": "config", "count": 1, "tools": ["config_manage"]},
-	{"id": "crypto", "label": "crypto", "count": 1, "tools": ["crypto_manage"]},
-	{"id": "csg", "label": "csg", "count": 1, "tools": ["csg_manage"]},
-	{"id": "curve", "label": "curve", "count": 1, "tools": ["curve_manage"]},
-	{"id": "custom", "label": "custom", "count": 1, "tools": ["custom_manage"]},
-	{"id": "dialogue", "label": "dialogue", "count": 1, "tools": ["dialogue_manage"]},
-	{"id": "display", "label": "display", "count": 1, "tools": ["display_manage"]},
-	{"id": "editor", "label": "editor", "count": 4, "tools": ["editor_manage", "editor_reload_plugin", "editor_screenshot", "logs_read"]},
-	{"id": "editor_settings", "label": "editor_settings", "count": 1, "tools": ["editor_settings_manage"]},
-	{"id": "export", "label": "export", "count": 1, "tools": ["export_manage"]},
-	{"id": "filesystem", "label": "filesystem", "count": 1, "tools": ["filesystem_manage"]},
-	{"id": "font", "label": "font", "count": 1, "tools": ["font_manage"]},
-	{"id": "fsm", "label": "fsm", "count": 1, "tools": ["fsm_manage"]},
-	{"id": "game", "label": "game", "count": 1, "tools": ["game_manage"]},
-	{"id": "geometry", "label": "geometry", "count": 1, "tools": ["geometry_manage"]},
-	{"id": "gi", "label": "gi", "count": 1, "tools": ["gi_manage"]},
-	{"id": "gridmap", "label": "gridmap", "count": 1, "tools": ["gridmap_manage"]},
-	{"id": "headless", "label": "headless", "count": 1, "tools": ["headless_manage"]},
-	{"id": "http", "label": "http", "count": 1, "tools": ["http_manage"]},
-	{"id": "input_event", "label": "input_event", "count": 1, "tools": ["input_event_manage"]},
-	{"id": "input_map", "label": "input_map", "count": 1, "tools": ["input_map_manage"]},
-	{"id": "joint", "label": "joint", "count": 1, "tools": ["joint_manage"]},
-	{"id": "light", "label": "light", "count": 1, "tools": ["light_manage"]},
-	{"id": "loader", "label": "loader", "count": 1, "tools": ["loader_manage"]},
-	{"id": "localization", "label": "localization", "count": 1, "tools": ["localization_manage"]},
-	{"id": "material", "label": "material", "count": 1, "tools": ["material_manage"]},
-	{"id": "mesh", "label": "mesh", "count": 1, "tools": ["mesh_manage"]},
-	{"id": "multiplayer", "label": "multiplayer", "count": 1, "tools": ["multiplayer_manage"]},
-	{"id": "navigation", "label": "navigation", "count": 1, "tools": ["navigation_manage"]},
-	{"id": "nav_query", "label": "nav_query", "count": 1, "tools": ["nav_query_manage"]},
-	{"id": "network", "label": "network", "count": 1, "tools": ["network_manage"]},
-	{"id": "node", "label": "node", "count": 4, "tools": ["node_create", "node_find", "node_manage", "node_set_property"]},
-	{"id": "occluder", "label": "occluder", "count": 1, "tools": ["occluder_manage"]},
-	{"id": "omni", "label": "omni", "count": 1, "tools": ["omni_manage"]},
-	{"id": "parallax", "label": "parallax", "count": 1, "tools": ["parallax_manage"]},
-	{"id": "particle", "label": "particle", "count": 1, "tools": ["particle_manage"]},
-	{"id": "path", "label": "path", "count": 1, "tools": ["path_manage"]},
-	{"id": "pck", "label": "pck", "count": 1, "tools": ["pck_manage"]},
-	{"id": "physics", "label": "physics", "count": 1, "tools": ["physics_manage"]},
-	{"id": "physics_query", "label": "physics_query", "count": 1, "tools": ["physics_query_manage"]},
-	{"id": "plugin", "label": "plugin", "count": 1, "tools": ["plugin_manage"]},
-	{"id": "profiler", "label": "profiler", "count": 1, "tools": ["profiler_manage"]},
-	{"id": "project", "label": "project", "count": 2, "tools": ["project_manage", "project_run"]},
-	{"id": "recording", "label": "recording", "count": 1, "tools": ["recording_manage"]},
-	{"id": "rendering", "label": "rendering", "count": 1, "tools": ["rendering_manage"]},
-	{"id": "resource", "label": "resource", "count": 1, "tools": ["resource_manage"]},
-	{"id": "save", "label": "save", "count": 1, "tools": ["save_manage"]},
-	{"id": "scene", "label": "scene", "count": 3, "tools": ["scene_manage", "scene_open", "scene_save"]},
-	{"id": "script", "label": "script", "count": 4, "tools": ["script_attach", "script_create", "script_manage", "script_patch"]},
-	{"id": "shader", "label": "shader", "count": 1, "tools": ["shader_manage"]},
-	{"id": "shader_global", "label": "shader_global", "count": 1, "tools": ["shader_global_manage"]},
-	{"id": "signal", "label": "signal", "count": 1, "tools": ["signal_manage"]},
-	{"id": "skeleton", "label": "skeleton", "count": 1, "tools": ["skeleton_manage"]},
-	{"id": "sprite", "label": "sprite", "count": 1, "tools": ["sprite_manage"]},
-	{"id": "system", "label": "system", "count": 1, "tools": ["system_manage"]},
-	{"id": "testing", "label": "testing", "count": 2, "tools": ["test_manage", "test_run"]},
-	{"id": "texture", "label": "texture", "count": 1, "tools": ["texture_manage"]},
-	{"id": "theme", "label": "theme", "count": 1, "tools": ["theme_manage"]},
-	{"id": "tilemap", "label": "tilemap", "count": 1, "tools": ["tilemap_manage"]},
-	{"id": "tileset", "label": "tileset", "count": 1, "tools": ["tileset_manage"]},
-	{"id": "tween", "label": "tween", "count": 1, "tools": ["tween_manage"]},
-	{"id": "ui", "label": "ui", "count": 1, "tools": ["ui_manage"]},
-	{"id": "undo_redo", "label": "undo_redo", "count": 1, "tools": ["undo_redo_manage"]},
-	{"id": "viewport", "label": "viewport", "count": 1, "tools": ["viewport_manage"]},
-	{"id": "visual_shader", "label": "visual_shader", "count": 1, "tools": ["visual_shader_manage"]},
-	{"id": "world", "label": "world", "count": 1, "tools": ["world_manage"]},
-	{"id": "xr", "label": "xr", "count": 1, "tools": ["xr_manage"]},
+	{"id": "editor", "label": "Editor", "count": 4, "tools": ["editor_manage", "editor_reload_plugin", "editor_screenshot", "logs_read"], "about": "The Godot editor itself: selection, undo, editor settings, plugins, running GDScript, calling any engine object, and the editor's own UI."},
+	{"id": "scene", "label": "Scene", "count": 3, "tools": ["scene_manage", "scene_open", "scene_save"], "about": "Scene files: create, save as, list open scenes, place many instances, diagnose problems."},
+	{"id": "node", "label": "Node", "count": 4, "tools": ["node_create", "node_find", "node_manage", "node_set_property"], "about": "Nodes in the edited scene (children, move, transform, groups, methods) and their signal connections."},
+	{"id": "project", "label": "Project", "count": 2, "tools": ["project_manage", "project_run"], "about": "Project settings, main scene, autoload singletons and translations."},
+	{"id": "script", "label": "Script", "count": 4, "tools": ["script_attach", "script_create", "script_manage", "script_patch"], "about": "Read, search and check GDScript files, and look up engine classes."},
+	{"id": "resource", "label": "Resource", "count": 1, "tools": ["resource_manage"], "about": "Resource files (.tres): find, create, assign; environments, collision shapes, noise, gradients and curves; background loading."},
+	{"id": "filesystem", "label": "Filesystem", "count": 1, "tools": ["filesystem_manage"], "about": "Project files under res://: read, write, move, delete, search, import, and download free assets."},
+	{"id": "input_map", "label": "Input map", "count": 1, "tools": ["input_map_manage"], "about": "The project's input actions, and the keys, mouse and gamepad buttons bound to them."},
+	{"id": "game", "label": "Game", "count": 1, "tools": ["game_manage"], "about": "The RUNNING game: inspect its nodes and UI, press keys, move the mouse, pause, step frames and run playtests. The game has to be running."},
+	{"id": "testing", "label": "Tests", "count": 1, "tools": ["test_run"], "about": "Run the project's GDScript test suites."},
+	{"id": "batch", "label": "Batch", "count": 1, "tools": ["batch_execute"], "about": "Run several editor commands in one call."},
+	{"id": "ui", "label": "UI", "count": 1, "tools": ["ui_manage"], "about": "Control-node user interfaces: layout, ready-made screens, themes and fonts."},
+	{"id": "animation", "label": "Animation", "count": 2, "tools": ["animation_create", "animation_manage"], "about": "AnimationPlayer clips, sprite-sheet animation, AnimationTree, tweens and skeletons."},
+	{"id": "material", "label": "Material", "count": 1, "tools": ["material_manage"], "about": "Materials and textures: create, edit, assign."},
+	{"id": "particle", "label": "Particle", "count": 1, "tools": ["particle_manage"], "about": "2D and 3D GPU/CPU particle effects, with presets."},
+	{"id": "camera", "label": "Camera", "count": 1, "tools": ["camera_manage"], "about": "2D and 3D cameras, SubViewports, split screen, XR rigs and movie recording."},
+	{"id": "audio", "label": "Audio", "count": 1, "tools": ["audio_manage"], "about": "Audio players, buses, bus effects and generated sound effects."},
+	{"id": "gameplay", "label": "Gameplay", "count": 1, "tools": ["gameplay_manage"], "about": "Ready-made game systems written into the project: player characters, state machines, dialogue and save games."},
+	{"id": "tilemap", "label": "Tilemap", "count": 1, "tools": ["tilemap_manage"], "about": "TileMapLayer cells, TileSet resources and 3D GridMaps."},
+	{"id": "navigation", "label": "Navigation", "count": 1, "tools": ["navigation_manage"], "about": "Navigation regions, agents, links, obstacles and path queries."},
+	{"id": "custom", "label": "Custom", "count": 1, "tools": ["custom_manage"], "about": "Tools that addons in the open project have registered themselves."},
+	{"id": "shader", "label": "Shader", "count": 1, "tools": ["shader_manage"], "about": "Shader files, visual shaders, global shader parameters and compute shaders."},
+	{"id": "physics", "label": "Physics", "count": 1, "tools": ["physics_manage"], "about": "Collision shapes, bodies, joints, sensors, ray and shape queries, and layer names, in 2D and 3D."},
+	{"id": "export", "label": "Export", "count": 1, "tools": ["export_manage"], "about": "Build the project from its export presets, PCK files and headless runs."},
+	{"id": "path", "label": "Path", "count": 1, "tools": ["path_manage"], "about": "Path2D/Path3D nodes and the curves they follow."},
+	{"id": "mesh", "label": "Mesh", "count": 1, "tools": ["mesh_manage"], "about": "3D meshes, primitives, CSG shapes and 2D polygon geometry."},
+	{"id": "rendering", "label": "Rendering", "count": 1, "tools": ["rendering_manage"], "about": "Lights, sky, fog, post effects, decals, global illumination and occluders."},
+	{"id": "system", "label": "System", "count": 1, "tools": ["system_manage"], "about": "Window and display, OS and time, memory and render statistics, config files, JSON and hashing."},
+	{"id": "network", "label": "Network", "count": 1, "tools": ["network_manage"], "about": "HTTP requests, sockets and high-level multiplayer."},
+	{"id": "sprite", "label": "Sprite", "count": 1, "tools": ["sprite_manage"], "about": "Animated sprites, MultiMesh, Line2D, parallax and canvas layers."},
 ]
 
 

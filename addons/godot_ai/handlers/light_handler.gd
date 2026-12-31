@@ -14,39 +14,15 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func scaffold_light_3d(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var type_str: String = params.get("type", "DirectionalLight3D").to_lower()
 	var node_name: String = params.get("name", "Light3D")
@@ -76,12 +52,12 @@ func scaffold_light_3d(params: Dictionary) -> Dictionary:
 		var c: Array = params["color"]
 		light.light_color = Color(float(c[0]), float(c[1]), float(c[2]))
 
-	parent.add_child(light)
-	light.owner = scene_root
+	_add_to_scene(parent, light, scene_root)
 
 	return {
 		"success": true,
-		"light_path": str(light.get_path()),
+		"undoable": true,
+		"light_path": _scene_path(light),
 		"type": light.get_class()
 	}
 
@@ -89,12 +65,12 @@ func scaffold_light_3d(params: Dictionary) -> Dictionary:
 func scaffold_light_2d(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var type_str: String = params.get("type", "PointLight2D").to_lower()
 	var node_name: String = params.get("name", "Light2D")
@@ -115,12 +91,12 @@ func scaffold_light_2d(params: Dictionary) -> Dictionary:
 		var c: Array = params["color"]
 		light.color = Color(float(c[0]), float(c[1]), float(c[2]))
 
-	parent.add_child(light)
-	light.owner = scene_root
+	_add_to_scene(parent, light, scene_root)
 
 	return {
 		"success": true,
-		"light_path": str(light.get_path()),
+		"undoable": true,
+		"light_path": _scene_path(light),
 		"type": light.get_class()
 	}
 
@@ -128,12 +104,17 @@ func scaffold_light_2d(params: Dictionary) -> Dictionary:
 func scaffold_decal(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
+
+	var albedo_path := McpPathValidator.as_res(str(params.get("texture_albedo", "")))
+	var albedo_err = McpPathValidator.read_error(albedo_path, "texture_albedo")
+	if albedo_err != null:
+		return albedo_err
 
 	var decal := Decal.new()
 	decal.name = params.get("name", "Decal")
@@ -141,32 +122,29 @@ func scaffold_decal(params: Dictionary) -> Dictionary:
 		var s: Array = params["size"]
 		decal.size = Vector3(float(s[0]), float(s[1]), float(s[2]))
 
-	var albedo_path: String = params.get("texture_albedo", "")
 	if not albedo_path.is_empty():
-		if not albedo_path.begins_with("res://"):
-			albedo_path = "res://" + albedo_path
 		var tex := ResourceLoader.load(albedo_path)
 		if tex is Texture2D:
 			decal.texture_albedo = tex
 
-	parent.add_child(decal)
-	decal.owner = scene_root
+	_add_to_scene(parent, decal, scene_root)
 
 	return {
 		"success": true,
-		"decal_path": str(decal.get_path())
+		"undoable": true,
+		"decal_path": _scene_path(decal)
 	}
 
 
 func scaffold_probe(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var type_str: String = params.get("type", "ReflectionProbe").to_lower()
 	var node_name: String = params.get("name", "Probe")
@@ -185,12 +163,12 @@ func scaffold_probe(params: Dictionary) -> Dictionary:
 			probe_node = rp
 
 	probe_node.name = node_name
-	parent.add_child(probe_node)
-	probe_node.owner = scene_root
+	_add_to_scene(parent, probe_node, scene_root)
 
 	return {
 		"success": true,
-		"probe_path": str(probe_node.get_path()),
+		"undoable": true,
+		"probe_path": _scene_path(probe_node),
 		"type": probe_node.get_class()
 	}
 
@@ -198,42 +176,41 @@ func scaffold_probe(params: Dictionary) -> Dictionary:
 func set_light_properties(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var light_path: String = params.get("light_path", "")
-	var node := _resolve_node(scene_root, light_path)
+	var node := _find_scene_node(scene_root, light_path)
 	if node == null:
-		return {"error": "Light node not found: %s" % light_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Light node not found: %s" % light_path)
 
-	if node is Light3D:
-		if params.has("energy"): node.light_energy = float(params["energy"])
-		if params.has("shadows"): node.shadow_enabled = bool(params["shadows"])
-		if params.has("volumetric_fog_energy"): node.light_volumetric_fog_energy = float(params["volumetric_fog_energy"])
+	var changes: Dictionary = {}
+	if node is Light3D or node is Light2D:
+		var prefix := "light_" if node is Light3D else ""
+		if params.has("energy"): changes[prefix + "energy"] = float(params["energy"])
+		if params.has("shadows"): changes["shadow_enabled"] = bool(params["shadows"])
+		if node is Light3D and params.has("volumetric_fog_energy"):
+			changes["light_volumetric_fog_energy"] = float(params["volumetric_fog_energy"])
 		if params.has("color") and params["color"] is Array and params["color"].size() >= 3:
 			var c: Array = params["color"]
-			node.light_color = Color(float(c[0]), float(c[1]), float(c[2]))
-	elif node is Light2D:
-		if params.has("energy"): node.energy = float(params["energy"])
-		if params.has("shadows"): node.shadow_enabled = bool(params["shadows"])
-		if params.has("color") and params["color"] is Array and params["color"].size() >= 3:
-			var c: Array = params["color"]
-			node.color = Color(float(c[0]), float(c[1]), float(c[2]))
+			changes[prefix + "color"] = Color(float(c[0]), float(c[1]), float(c[2]))
 
-	return {
-		"success": true,
-		"light_path": str(node.get_path())
-	}
+	var reply := {"success": true, "light_path": _scene_path(node), "undoable": not changes.is_empty()}
+	if changes.is_empty():
+		reply["reason"] = "Nothing to change"
+	else:
+		_set_undoable(node, changes, "Set light %s" % node.name)
+	return reply
 
 
 func get_light_info(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var light_path: String = params.get("light_path", "")
-	var node := _resolve_node(scene_root, light_path)
+	var node := _find_scene_node(scene_root, light_path)
 	if node == null:
-		return {"error": "Light node not found: %s" % light_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Light node not found: %s" % light_path)
 
 	if node is Light3D:
 		return {
@@ -253,4 +230,4 @@ func get_light_info(params: Dictionary) -> Dictionary:
 			"color": [node.color.r, node.color.g, node.color.b]
 		}
 
-	return {"error": "Node is not a Light2D or Light3D", "code": ErrorCodes.INVALID_PARAMS}
+	return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Node is not a Light2D or Light3D")

@@ -165,7 +165,7 @@ func change_scene(scene_path: String) -> void:
 	file.store_string(code)
 	file.close()
 
-	EditorInterface.get_resource_filesystem().reindex_file(script_path)
+	EditorInterface.get_resource_filesystem().update_file(script_path)
 
 	var key := "autoload/%s" % name
 	var value := "*" + script_path

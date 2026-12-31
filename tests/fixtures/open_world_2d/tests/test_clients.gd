@@ -11,17 +11,8 @@ func test_project_enables_core_addon() -> void:
 	assert_true(project.contains("res://addons/godot_ai/plugin.cfg"))
 
 
-func test_project_enables_omni_addon() -> void:
-	var project := FileAccess.get_file_as_string("res://project.godot")
-	assert_true(project.contains("res://addons/godot_omni/plugin.cfg"))
-
-
 func test_core_plugin_configuration_exists() -> void:
 	assert_true(FileAccess.file_exists("res://addons/godot_ai/plugin.cfg"))
-
-
-func test_omni_plugin_configuration_exists() -> void:
-	assert_true(FileAccess.file_exists("res://addons/godot_omni/plugin.cfg"))
 
 
 func test_core_exposes_session_activation() -> void:

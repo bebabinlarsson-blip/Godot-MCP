@@ -37,7 +37,6 @@ async def multiplayer_scaffold_spawner(
     spawner_name: str = "MultiplayerSpawner",
     spawn_path: str = "..",
     spawnable_scenes: list[str] | None = None,
-    auto_spawn: bool = True,
 ) -> dict[str, Any]:
     """Scaffold and attach a MultiplayerSpawner node."""
     await require_writable_async(runtime)
@@ -48,7 +47,6 @@ async def multiplayer_scaffold_spawner(
             "spawner_name": spawner_name,
             "spawn_path": spawn_path,
             "spawnable_scenes": spawnable_scenes or [],
-            "auto_spawn": auto_spawn,
         },
         timeout=15.0,
     )

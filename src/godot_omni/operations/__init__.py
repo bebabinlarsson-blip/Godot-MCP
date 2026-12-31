@@ -1,1 +1,0 @@
-"""Godot Omni Operations Catalog."""

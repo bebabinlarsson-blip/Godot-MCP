@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from types import SimpleNamespace
 
-import httpx
+import httpx2
 import pytest
 
 import godot_ai
@@ -173,7 +173,7 @@ def test_invalid_exclude_domains_use_parser_error(monkeypatch, capsys) -> None:
 
 def test_http_lease_failure_uses_stderr_only(monkeypatch, capsys) -> None:
     async def fail(*_args):
-        raise httpx.ConnectError("lease refused")
+        raise httpx2.ConnectError("lease refused")
 
     monkeypatch.setattr(attach_main_module, "run_attach", fail)
 

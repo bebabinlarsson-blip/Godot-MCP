@@ -151,7 +151,7 @@ func scaffold_polygon_2d(params: Dictionary) -> Dictionary:
 	var parent_path: String = params.get("parent_path", "")
 	var parent: Node = scene_root
 	if not parent_path.is_empty():
-		parent = scene_root.get_node_or_null(NodePath(parent_path))
+		parent = _find_scene_node(scene_root, parent_path)
 		if parent == null:
 			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at %s" % parent_path)
 
@@ -177,22 +177,15 @@ func scaffold_polygon_2d(params: Dictionary) -> Dictionary:
 			p2d.color = Color(float(raw_color[0]), float(raw_color[1]), float(raw_color[2]), float(raw_color[3]))
 		node = p2d
 
-	if _undo_redo != null:
-		_undo_redo.create_action("Scaffold Polygon " + poly_name)
-		_undo_redo.add_do_method(parent, "add_child", node)
-		_undo_redo.add_do_property(node, "owner", scene_root)
-		_undo_redo.add_undo_method(parent, "remove_child", node)
-		_undo_redo.commit_action()
-	else:
-		parent.add_child(node)
-		node.owner = scene_root
+	_add_to_scene(parent, node, scene_root)
 
 	return {
 		"data": {
 			"node_name": str(node.name),
-			"node_path": str(node.get_path()),
+			"node_path": _scene_path(node),
 			"is_collision": is_collision,
-			"vertex_count": points.size()
+			"vertex_count": points.size(),
+			"undoable": true
 		}
 	}
 
@@ -200,6 +193,9 @@ func scaffold_polygon_2d(params: Dictionary) -> Dictionary:
 func generate_mesh(params: Dictionary) -> Dictionary:
 	var mesh_type: String = params.get("mesh_type", "cube").to_lower()
 	var dest_path: String = params.get("dest_path", "")
+	var dest_path_err = McpPathValidator.write_error(dest_path, "dest_path")
+	if dest_path_err != null:
+		return dest_path_err
 	var parent_path: String = params.get("parent_path", "")
 	var size_raw = params.get("size", [2.0, 2.0, 2.0])
 	var sx: float = float(size_raw[0]) if size_raw is Array and size_raw.size() >= 1 else 2.0
@@ -303,27 +299,23 @@ func generate_mesh(params: Dictionary) -> Dictionary:
 	if scene_root != null:
 		var parent: Node = scene_root
 		if not parent_path.is_empty():
-			parent = scene_root.get_node_or_null(NodePath(parent_path))
+			parent = _find_scene_node(scene_root, parent_path)
 		if parent != null:
 			var mi := MeshInstance3D.new()
 			mi.name = mesh_type.capitalize() + "Mesh"
 			mi.mesh = array_mesh
-			if _undo_redo != null:
-				_undo_redo.create_action("Scaffold MeshInstance3D " + mi.name)
-				_undo_redo.add_do_method(parent, "add_child", mi)
-				_undo_redo.add_do_property(mi, "owner", scene_root)
-				_undo_redo.add_undo_method(parent, "remove_child", mi)
-				_undo_redo.commit_action()
-			else:
-				parent.add_child(mi)
-				mi.owner = scene_root
-			attached_node_path = str(mi.get_path())
+			_add_to_scene(parent, mi, scene_root)
+			attached_node_path = _scene_path(mi)
 
-	return {
-		"data": {
-			"mesh_type": mesh_type,
-			"surface_count": array_mesh.get_surface_count(),
-			"dest_path": dest_path,
-			"attached_node_path": attached_node_path
-		}
+	var data := {
+		"mesh_type": mesh_type,
+		"surface_count": array_mesh.get_surface_count(),
+		"dest_path": dest_path,
+		"attached_node_path": attached_node_path,
+		"undoable": not attached_node_path.is_empty()
 	}
+	if attached_node_path.is_empty():
+		data["reason"] = "No node was added to a scene"
+	elif not dest_path.is_empty():
+		data["reason"] = "Undo removes the node; the saved mesh file stays on disk"
+	return {"data": data}

@@ -22,7 +22,7 @@ _SRC_ROOT = _REPO_ROOT / "src" / "godot_ai"
 ## Path to the GDScript catalog the dock UI reads. Parity test below parses
 ## it and verifies it matches live registration — if this file moves, update
 ## here and in the dock.
-_CATALOG_GD = _REPO_ROOT / "plugin" / "addons" / "godot_ai" / "tool_catalog.gd"
+_CATALOG_GD = _REPO_ROOT / "addons" / "godot_ai" / "tool_catalog.gd"
 _RUNTIME_BOUNDARY_DOCS = [
     _REPO_ROOT / "AGENTS.md",
     _REPO_ROOT / ".claude" / "CLAUDE.md",
@@ -164,7 +164,7 @@ def _parse_gd_catalog() -> tuple[list[str], dict[str, list[str]]]:
     domains_match = re.search(r"const DOMAINS := \[(.*?)^\]", text, re.DOTALL | re.MULTILINE)
     assert domains_match, "DOMAINS block not found in tool_catalog.gd"
     domain_entries = re.findall(
-        r'\{"id": "([^"]+)",\s*"label":\s*"[^"]*",\s*"count":\s*(\d+),\s*"tools":\s*\[([^\]]*)\]\}',
+        r'\{"id": "([^"]+)",\s*"label":\s*"[^"]*",\s*"count":\s*(\d+),\s*"tools":\s*\[([^\]]*)\]',
         domains_match.group(1),
     )
     domains: dict[str, list[str]] = {}
@@ -180,17 +180,7 @@ def _parse_gd_catalog() -> tuple[list[str], dict[str, list[str]]]:
 def test_gdscript_catalog_matches_python_registration():
     """If this fails, tool_catalog.gd drifted from src/godot_ai/tools/*.
 
-    The failure message lists what's missing/extra per domain so a developer
-    can update the GDScript const. Regenerate with:
-
-        python -c "from godot_ai.server import create_server; \\
-                   from godot_ai.tools.domains import EXCLUDABLE_DOMAINS; \\
-                   import asyncio; \\
-                   full = {t.name for t in asyncio.run(create_server().list_tools())}; \\
-                   for d in sorted(EXCLUDABLE_DOMAINS): \\
-                       trimmed = {t.name for t in asyncio.run( \\
-                           create_server(exclude_domains=[d]).list_tools())}; \\
-                       print(d, sorted(full - trimmed))"
+    Regenerate it with ``python script/generate-tool-catalog.py``.
     """
     gd_core, gd_domains = _parse_gd_catalog()
 

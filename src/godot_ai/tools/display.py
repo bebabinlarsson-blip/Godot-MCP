@@ -27,8 +27,10 @@ Ops:
         Set mouse capture mode (visible, hidden, captured, confined, confined_hidden).
 
   * scaffold_subwindow(parent_path="", window_type="Window", name="SubWindow",
-                       title="Window", size=[400, 300], transient=true, exclusive=false)
+                       title="Window", size=[400, 300], transient=true, exclusive=false,
+                       dialog_text="")
         Scaffold a Window, AcceptDialog, or ConfirmationDialog in the scene.
+        dialog_text is the message shown by the two dialog types.
 """
 
 

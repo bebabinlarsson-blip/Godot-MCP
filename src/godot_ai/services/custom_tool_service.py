@@ -6,13 +6,12 @@ caches them per session and broadcasts MCP
 ``notifications/tools/list_changed`` so connected AI clients re-fetch the
 tool list.
 
-Broadcast mechanism: FastMCP 3.4.2 has no out-of-request-context
-broadcast API — ``Context.send_notification`` requires an active request.
-Instead, ``TrackMcpSessions`` middleware (``middleware/track_mcp_sessions``)
-registers every live ``mcp.server.session.ServerSession`` here in a
-``WeakSet``, and ``notify_tools_change`` calls the SDK's official
-``ServerSession.send_tool_list_changed()`` on each. This works uniformly
-across stdio / sse / streamable-http.
+Broadcast mechanism: there is no request in flight when the plugin pushes, so
+``TrackMcpSessions`` middleware (``middleware/track_mcp_sessions``) registers
+what outlives a request. ``notify_tools_change`` then calls
+``send_tool_list_changed()`` on each handshake-era connection, and
+``FastMCP.notify_tools_changed()`` for 2026-07-28 ``subscriptions/listen``
+streams. This works across stdio and streamable-http.
 
 Do NOT reach into transport internals (e.g. the streamable-http session
 manager's ``_server_instances`` / ``_read_stream_writer``): the read
@@ -88,6 +87,7 @@ class CustomToolService:
         ## WeakSet: a closed session is dropped by GC — we never own its
         ## lifecycle, we only borrow it to send notifications.
         self._mcp_sessions: weakref.WeakSet[ServerSession] = weakref.WeakSet()
+        self._mcp_servers: weakref.WeakSet = weakref.WeakSet()
         ## Per-send timeout for notify_tools_change (tests shrink it).
         self.notify_timeout_s: float = _NOTIFY_TIMEOUT_S
         ## Synchronous hook fired after every catalog mutation, BEFORE the
@@ -111,6 +111,9 @@ class CustomToolService:
 
     def track_mcp_session(self, session: ServerSession) -> None:
         self._mcp_sessions.add(session)
+
+    def track_mcp_server(self, server) -> None:
+        self._mcp_servers.add(server)
 
     # --- Tool catalog ---
 
@@ -236,19 +239,18 @@ class CustomToolService:
         dispatch. ``gather`` returns once every send has completed or
         timed out — fast clients don't wait for the slowest beyond its cap.
         """
-        sessions = list(self._mcp_sessions)
-        if not sessions:
-            return
         await asyncio.gather(
-            *(self._notify_one(s) for s in sessions),
+            *(self._notify_one(s) for s in list(self._mcp_sessions)),
+            *(
+                asyncio.wait_for(server.notify_tools_changed(), self.notify_timeout_s)
+                for server in list(self._mcp_servers)
+            ),
             return_exceptions=True,
         )
 
     async def _notify_one(self, session: ServerSession) -> None:
         try:
-            await asyncio.wait_for(
-                session.send_tool_list_changed(), timeout=self.notify_timeout_s
-            )
+            await asyncio.wait_for(session.send_tool_list_changed(), timeout=self.notify_timeout_s)
         except Exception:
             ## Timeout, transport torn down, or send raised — drop the corpse
             ## so the next broadcast doesn't retry it (WeakSet would GC it

@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-import httpx
+import httpx2
 import pytest
 
 from godot_ai import __version__, orphan_reaper
@@ -45,7 +45,7 @@ from godot_ai.protocol.attach import (
 from godot_ai.transport.capability import CapabilityRecord
 from tests.conftest import TEST_TRANSPORT_CAPABILITIES
 
-_HTTPX_ASYNC_CLIENT = httpx.AsyncClient
+_HTTPX_ASYNC_CLIENT = httpx2.AsyncClient
 TEST_CAPABILITY_RECORD = CapabilityRecord(
     TEST_TRANSPORT_CAPABILITIES.http,
     TEST_TRANSPORT_CAPABILITIES.websocket,
@@ -93,20 +93,20 @@ def status_payload(**overrides: object) -> dict[str, object]:
 def install_probe_response(
     monkeypatch: pytest.MonkeyPatch,
     *,
-    response: httpx.Response | None = None,
+    response: httpx2.Response | None = None,
     error: Exception | None = None,
 ) -> None:
-    class StaticStream(httpx.AsyncByteStream):
+    class StaticStream(httpx2.AsyncByteStream):
         async def __aiter__(self):
             assert response is not None
             yield response.content
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         assert request.headers["authorization"] == (f"Bearer {TEST_TRANSPORT_CAPABILITIES.http}")
         if error is not None:
             raise error
         assert response is not None
-        return httpx.Response(
+        return httpx2.Response(
             response.status_code,
             headers=response.headers,
             stream=StaticStream(),
@@ -114,14 +114,14 @@ def install_probe_response(
 
     def client_factory(**kwargs):
         assert kwargs.pop("trust_env") is False
-        return _HTTPX_ASYNC_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
+        return _HTTPX_ASYNC_CLIENT(transport=httpx2.MockTransport(handler), **kwargs)
 
     monkeypatch.setattr(
         ensure_module,
         "read_capabilities",
         lambda _port: TEST_CAPABILITY_RECORD,
     )
-    monkeypatch.setattr(ensure_module.httpx, "AsyncClient", client_factory)
+    monkeypatch.setattr(ensure_module.httpx2, "AsyncClient", client_factory)
 
 
 def test_backend_status_validates_brand_fields_and_domains() -> None:
@@ -374,9 +374,7 @@ async def test_advisory_lock_wraps_open_failure(
     }
 
 
-def test_advisory_lock_wraps_seek_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_advisory_lock_wraps_seek_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     class FailingHandle:
         closed = False
 
@@ -489,8 +487,13 @@ asyncio.run(main())
 """
     holder = subprocess.Popen(
         [
-            sys.executable, "-c", script, str(lock_path), str(ready_path),
-            str(release_path), "empty" if empty_file else "normal",
+            sys.executable,
+            "-c",
+            script,
+            str(lock_path),
+            str(ready_path),
+            str(release_path),
+            "empty" if empty_file else "normal",
         ],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
@@ -576,24 +579,24 @@ def test_advisory_lock_permanent_platform_error_fails_immediately(
 async def test_probe_backend_handles_transport_and_foreign_responses(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    request = httpx.Request("GET", "http://127.0.0.1:8000/godot-ai/status")
+    request = httpx2.Request("GET", "http://127.0.0.1:8000/godot-ai/status")
     install_probe_response(
         monkeypatch,
-        error=httpx.ConnectError("refused", request=request),
+        error=httpx2.ConnectError("refused", request=request),
     )
     assert await probe_backend(8000) is None
 
-    install_probe_response(monkeypatch, response=httpx.Response(503))
+    install_probe_response(monkeypatch, response=httpx2.Response(503))
     with pytest.raises(AttachStartupError) as non_200:
         await probe_backend(8000)
     assert non_200.value.code == "PORT_OCCUPIED"
 
-    install_probe_response(monkeypatch, response=httpx.Response(200, content=b"not-json"))
+    install_probe_response(monkeypatch, response=httpx2.Response(200, content=b"not-json"))
     with pytest.raises(AttachStartupError) as invalid_json:
         await probe_backend(8000)
     assert invalid_json.value.code == "PORT_OCCUPIED"
 
-    install_probe_response(monkeypatch, response=httpx.Response(200, json={"name": "other"}))
+    install_probe_response(monkeypatch, response=httpx2.Response(200, json={"name": "other"}))
     with pytest.raises(AttachStartupError) as foreign:
         await probe_backend(8000)
     assert foreign.value.code == "PORT_OCCUPIED"
@@ -602,14 +605,14 @@ async def test_probe_backend_handles_transport_and_foreign_responses(
 async def test_probe_backend_accepts_valid_status_and_rejects_malformed_brand(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    install_probe_response(monkeypatch, response=httpx.Response(200, json=status_payload()))
+    install_probe_response(monkeypatch, response=httpx2.Response(200, json=status_payload()))
     assert (await probe_backend(8000)).instance_id == (  # type: ignore[union-attr]
         TEST_CAPABILITY_RECORD.instance_nonce
     )
 
     install_probe_response(
         monkeypatch,
-        response=httpx.Response(200, json=status_payload(instance_id=42)),
+        response=httpx2.Response(200, json=status_payload(instance_id=42)),
     )
     with pytest.raises(AttachStartupError) as malformed:
         await probe_backend(8000)
@@ -630,8 +633,8 @@ async def test_probe_retries_once_only_when_the_atomic_record_rotates(monkeypatc
     async def request(_client, _url, capability):
         capabilities_seen.append(capability)
         if len(capabilities_seen) == 1:
-            return httpx.Response(401), b""
-        return httpx.Response(200), json.dumps(
+            return httpx2.Response(401), b""
+        return httpx2.Response(200), json.dumps(
             status_payload(instance_id=second.instance_nonce)
         ).encode()
 
@@ -651,7 +654,7 @@ async def test_probe_does_not_retry_an_unchanged_record(monkeypatch) -> None:
     async def request(_client, _url, _capability):
         nonlocal calls
         calls += 1
-        return httpx.Response(401), b""
+        return httpx2.Response(401), b""
 
     monkeypatch.setattr(
         ensure_module,
@@ -683,7 +686,7 @@ async def test_probe_rejects_oversized_or_ambiguous_status(
     monkeypatch,
     body: bytes,
 ) -> None:
-    install_probe_response(monkeypatch, response=httpx.Response(200, content=body))
+    install_probe_response(monkeypatch, response=httpx2.Response(200, content=body))
     with pytest.raises(AttachStartupError) as exc_info:
         await probe_backend(8000)
     assert exc_info.value.code == "PORT_OCCUPIED"
@@ -1440,3 +1443,27 @@ async def test_first_ensure_never_waits_for_a_replacement(tmp_path: Path) -> Non
     assert (await ensurer.ensure()).instance_id == "instance-a"
     assert spawns["n"] == 1
     assert time.monotonic() - started < 1.0
+
+
+async def test_probe_adopts_the_backend_that_beat_our_own_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After a restart the editor and the bridge can both spawn; the loser adopts."""
+    ours = "o" * 43
+    seen: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request.headers["authorization"])
+        return httpx2.Response(401, stream=httpx2.ByteStream(b""))
+
+    monkeypatch.setattr(ensure_module, "read_capabilities", lambda _port: TEST_CAPABILITY_RECORD)
+    monkeypatch.setattr(
+        ensure_module.httpx2,
+        "AsyncClient",
+        lambda **kwargs: _HTTPX_ASYNC_CLIENT(
+            transport=httpx2.MockTransport(handler), timeout=kwargs["timeout"]
+        ),
+    )
+    with pytest.raises(AttachStartupError):
+        await probe_backend(8000, ours)
+    assert seen == [f"Bearer {ours}", f"Bearer {TEST_TRANSPORT_CAPABILITIES.http}"]

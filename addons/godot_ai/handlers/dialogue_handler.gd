@@ -348,6 +348,8 @@ func hide_box() -> void:
 			"register_autoload": register_autoload,
 			"autoload_saved": autoload_ok,
 			"typewriter_speed": typewriter_speed,
+			"undoable": false,
+			"reason": "Writes script, scene and project.godot files to disk",
 		}
 	}
 
@@ -421,5 +423,7 @@ func create_dialogue(params: Dictionary) -> Dictionary:
 			"dialogue_id": dialogue_id,
 			"node_count": nodes.size(),
 			"overwrite": overwrite,
+			"undoable": false,
+			"reason": "The dialogue file was written to disk",
 		}
 	}

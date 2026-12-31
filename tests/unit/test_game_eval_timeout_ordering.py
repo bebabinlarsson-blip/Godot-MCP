@@ -34,7 +34,7 @@ from pathlib import Path
 from godot_ai.handlers.game import GAME_COMMAND_TIMEOUT_SEC
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PLUGIN_ROOT = REPO_ROOT / "plugin" / "addons" / "godot_ai"
+PLUGIN_ROOT = REPO_ROOT / "addons" / "godot_ai"
 
 
 def _scrape_float(path: Path, pattern: str) -> float:

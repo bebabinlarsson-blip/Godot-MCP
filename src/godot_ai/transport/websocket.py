@@ -213,10 +213,13 @@ def _reject_json_constant(value: str) -> Any:
 
 
 def _strict_json_loads(raw: str | bytes) -> Any:
+    # strict=False: Godot's JSON.stringify leaves control characters (such as the
+    # ANSI colour codes in console output) unescaped inside strings.
     return json.loads(
         raw,
         object_pairs_hook=_unique_json_object,
         parse_constant=_reject_json_constant,
+        strict=False,
     )
 
 
@@ -279,7 +282,7 @@ async def _send_handshake_frame(
 
 ## Allowlist of plugin-emitted telemetry event names. Drop everything else
 ## silently; the plugin and server lists must stay in sync. Plugin-side
-## allowlist lives in ``plugin/addons/godot_ai/telemetry.gd``.
+## allowlist lives in ``addons/godot_ai/telemetry.gd``.
 _PLUGIN_EVENT_NAMES: frozenset[str] = frozenset(
     {
         "dock_startup",

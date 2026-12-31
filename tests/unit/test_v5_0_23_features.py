@@ -4,6 +4,8 @@ light_manage, http_manage, shader_global_manage, and recording_manage.
 
 from __future__ import annotations
 
+import socket
+
 import pytest
 
 from godot_ai.handlers import http as http_handlers
@@ -12,7 +14,6 @@ from godot_ai.handlers import pck as pck_handlers
 from godot_ai.handlers import recording as recording_handlers
 from godot_ai.handlers import shader_global as shader_global_handlers
 from godot_ai.handlers import system as system_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -295,16 +296,15 @@ async def test_recording_handlers():
 
 
 @pytest.mark.asyncio
-async def test_server_registers_v5_0_23_tools():
-    server = create_server()
-    tools = {t.name for t in await server.list_tools()}
-    expected = {
-        "pck_manage",
-        "system_manage",
-        "light_manage",
-        "http_manage",
-        "shader_global_manage",
-        "recording_manage",
-    }
-    assert expected.issubset(tools)
-    assert len(tools) >= 79
+async def test_http_to_a_closed_local_port_answers_without_asking_godot() -> None:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{sock.getsockname()[1]}/"
+        ## Bound but not listening: the connection is refused.
+        sent = await http_handlers.http_send_request(None, url=url)
+    assert sent["success"] is False and sent["result_code"] == 2
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        assert await http_handlers._dead_local_port(f"http://localhost:{port}/") == ""

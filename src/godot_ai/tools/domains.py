@@ -19,12 +19,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-## Registration order matches server.create_server(). Keep in sync.
-##
-## Single-verb / sub-domain entries (control, curve, environment,
-## physics_shape, texture) were folded into adjacent ``*_manage`` rollups
-## (``ui_manage`` and ``resource_manage``) and no longer appear as standalone
-## domains.
+from godot_ai.tools.consolidation import MERGED
+
+## The domains a user sees and can switch off. Smaller domains are published
+## inside one of these (``consolidation.MERGED``); their old names are still
+## accepted by ``parse_exclude_list`` and then drop only their own ops.
 DOMAINS: tuple[str, ...] = (
     "session",
     "editor",
@@ -33,80 +32,30 @@ DOMAINS: tuple[str, ...] = (
     "project",
     "script",
     "resource",
-    "api",
     "filesystem",
-    "client",
-    "signal",
-    "autoload",
     "input_map",
     "game",
     "testing",
     "batch",
     "ui",
-    "theme",
     "animation",
     "material",
     "particle",
     "camera",
     "audio",
-    "character",
-    "dialogue",
-    "save",
-    "fsm",
+    "gameplay",
     "tilemap",
-    "tileset",
-    "gridmap",
-    "csg",
     "navigation",
     "custom",
-    "omni",
     "shader",
     "physics",
-    "localization",
-    "geometry",
-    "viewport",
-    "multiplayer",
-    "tween",
-    "profiler",
-    "display",
-    "loader",
-    "compute",
     "export",
-    "xr",
-    "undo_redo",
     "path",
     "mesh",
     "rendering",
-    "skeleton",
-    "crypto",
-    "plugin",
-    "pck",
     "system",
-    "light",
-    "http",
-    "shader_global",
-    "recording",
-    "texture",
-    "font",
     "network",
-    "visual_shader",
-    "animation_tree",
     "sprite",
-    "editor_settings",
-    "joint",
-    "occluder",
-    "config",
-    "parallax",
-    "body",
-    "world",
-    "audio_effect",
-    "nav_query",
-    "headless",
-    "cloud",
-    "gi",
-    "input_event",
-    "physics_query",
-    "curve",
 )
 
 ## Domains that contain at least one core (always-loaded) tool. When the
@@ -146,7 +95,7 @@ def parse_exclude_list(raw: str | Iterable[str] | None) -> set[str]:
     else:
         parts = [str(p).strip() for p in raw]
     names = {p for p in parts if p}
-    unknown = names - EXCLUDABLE_DOMAINS
+    unknown = names - EXCLUDABLE_DOMAINS - set(MERGED)
     if unknown:
         raise ValueError(
             "Unknown or non-excludable domain(s): "

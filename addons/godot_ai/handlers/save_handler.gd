@@ -16,11 +16,14 @@ func scaffold_save_system(params: Dictionary) -> Dictionary:
 	var name: String = params.get("name", "SaveManager")
 	var script_path: String = params.get("script_path", "res://scripts/save_manager.gd")
 	var save_directory: String = params.get("save_directory", "user://saves/")
+	var save_directory_err = McpPathValidator.write_error(save_directory, "save_directory")
+	if save_directory_err != null:
+		return save_directory_err
 	var register_autoload: bool = bool(params.get("register_autoload", true))
 	var enable_encryption: bool = bool(params.get("enable_encryption", false))
 	var encryption_password: String = params.get("encryption_password", "")
 
-	var script_err = McpPathValidator.path_error(script_path, "script_path")
+	var script_err = McpPathValidator.path_error(script_path, "script_path", true)
 	if script_err != null:
 		return script_err
 
@@ -208,8 +211,13 @@ func delete_save(slot_name: String) -> bool:
 
 func save_slot(params: Dictionary) -> Dictionary:
 	var slot_name: String = params.get("slot_name", "slot_1")
+	if not slot_name.is_empty() and not slot_name.is_valid_filename():
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "slot_name must be a plain file name, got: %s" % slot_name)
 	var data: Dictionary = params.get("data", {})
 	var directory: String = params.get("directory", "user://saves/")
+	var directory_err = McpPathValidator.write_error(directory, "directory")
+	if directory_err != null:
+		return directory_err
 
 	if not DirAccess.dir_exists_absolute(directory):
 		DirAccess.make_dir_recursive_absolute(directory)
@@ -250,7 +258,12 @@ func save_slot(params: Dictionary) -> Dictionary:
 
 func load_slot(params: Dictionary) -> Dictionary:
 	var slot_name: String = params.get("slot_name", "slot_1")
+	if not slot_name.is_empty() and not slot_name.is_valid_filename():
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "slot_name must be a plain file name, got: %s" % slot_name)
 	var directory: String = params.get("directory", "user://saves/")
+	var directory_err = McpPathValidator.read_error(directory, "directory")
+	if directory_err != null:
+		return directory_err
 	var path := directory.path_join(slot_name + ".save")
 
 	if not FileAccess.file_exists(path):
@@ -273,6 +286,9 @@ func load_slot(params: Dictionary) -> Dictionary:
 
 func list_slots(params: Dictionary) -> Dictionary:
 	var directory: String = params.get("directory", "user://saves/")
+	var directory_err = McpPathValidator.read_error(directory, "directory")
+	if directory_err != null:
+		return directory_err
 	var slots: Array[Dictionary] = []
 
 	if DirAccess.dir_exists_absolute(directory):
@@ -311,7 +327,12 @@ func list_slots(params: Dictionary) -> Dictionary:
 
 func delete_slot(params: Dictionary) -> Dictionary:
 	var slot_name: String = params.get("slot_name", "")
+	if not slot_name.is_empty() and not slot_name.is_valid_filename():
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "slot_name must be a plain file name, got: %s" % slot_name)
 	var directory: String = params.get("directory", "user://saves/")
+	var directory_err = McpPathValidator.write_error(directory, "directory")
+	if directory_err != null:
+		return directory_err
 	if slot_name.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Missing required param: slot_name")
 

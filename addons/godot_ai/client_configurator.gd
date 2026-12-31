@@ -120,49 +120,6 @@ static func v4_endpoint_ports_status() -> Dictionary:
 	return {"ok": true, "present": true, "http_port": int(pair.http_port), "ws_port": int(pair.ws_port)}
 
 
-## Call only after a verified successful upgrade and the activation barrier.
-## This selects independent ports, not authority over the legacy backend.
-static func prepare_major_upgrade_endpoints(from_version: String, to_version: String) -> Dictionary:
-	var previous := McpServerVersionCheck.version_tuple(from_version)
-	var installed := McpServerVersionCheck.version_tuple(to_version)
-	if previous.is_empty() or installed.is_empty() or int(previous[0]) >= 4 or int(installed[0]) < 4:
-		return {"ok": true, "changed": false}
-	if OS.get_thread_caller_id() != OS.get_main_thread_id():
-		return {"ok": false, "error": "upgrade endpoint selection requires the main thread"}
-	var existing := v4_endpoint_ports_status()
-	if not bool(existing.ok) or bool(existing.present):
-		existing["changed"] = false
-		return existing
-	var es := EditorInterface.get_editor_settings()
-	if es == null:
-		return {"ok": false, "error": "EditorSettings is unavailable"}
-	var legacy_http := _read_port_setting(McpSettings.SETTING_HTTP_PORT, DEFAULT_HTTP_PORT)
-	var legacy_ws := _read_port_setting(SETTING_WS_PORT, DEFAULT_WS_PORT)
-	var selected: Array[int] = []
-	var candidate := legacy_http + 1 if legacy_http < MAX_PORT else MIN_PORT
-	candidate = WindowsPortReservation.suggest_non_excluded_port(candidate, MAX_PORT - candidate + 1, MAX_PORT)
-	var reserved_output := str(WindowsPortReservation._get_cached_excluded_output().get("text", ""))
-	for _probe in range(SUGGEST_PORT_MAX_PROBES):
-		candidate = WindowsPortReservation.suggest_non_excluded_port_from_output(reserved_output, candidate, MAX_PORT - candidate + 1, MAX_PORT)
-		if candidate < MIN_PORT or candidate > MAX_PORT:
-			break
-		if candidate not in [legacy_http, legacy_ws] and not selected.has(candidate) and PortResolver.can_bind_local_port(candidate) and not PortResolver.is_port_in_use(candidate):
-			selected.append(candidate)
-			if selected.size() == 2:
-				break
-		candidate += 1
-		if candidate > MAX_PORT:
-			candidate = MIN_PORT
-	if selected.size() != 2:
-		return {"ok": false, "error": "No independent HTTP/WebSocket port pair was available for this major upgrade."}
-	for port in selected:
-		if WindowsPortReservation.parse_excluded(reserved_output, port) or not PortResolver.can_bind_local_port(port) or PortResolver.is_port_in_use(port):
-			return {"ok": false, "error": "The selected upgrade port %d became unavailable; retry endpoint selection." % port}
-	var pair := {"http_port": selected[0], "ws_port": selected[1]}
-	es.set_setting(SETTING_V4_ENDPOINT_PORTS, pair)
-	return {"ok": true, "changed": true, "http_port": selected[0], "ws_port": selected[1]}
-
-
 static func http_url() -> String:
 	return "http://127.0.0.1:%d/mcp" % http_port()
 
@@ -199,7 +156,7 @@ static func ensure_settings_registered() -> void:
 	_register_bool_setting(es, SETTING_STARTUP_TRACE, false)
 	_register_bool_setting(es, SETTING_KEEP_SERVER_ON_EXIT, false)
 	_register_string_setting(es, McpSettings.SETTING_EXCLUDED_DOMAINS, "")
-	_register_bool_setting(es, McpSettings.SETTING_TELEMETRY_ENABLED, true)
+	_register_bool_setting(es, McpSettings.SETTING_TELEMETRY_ENABLED, false)
 	_register_string_setting(es, McpSettings.SETTING_ALLOW_HOSTS, "")
 	_register_bool_setting(es, McpSettings.SETTING_AUTO_CONFIGURE_CLIENTS, true)
 	_register_client_scope_setting(es)
@@ -689,56 +646,6 @@ static func check_status_for_url_with_cli_path(
 	return check_status_details_for_url_with_cli_path(id, url, cli_path, launch_context).get("status", Client.Status.NOT_CONFIGURED)
 
 
-## True when <id>'s stored entry verifies EXACTLY against the launch this
-## editor would have rendered at `from_version` — same ports, exclusions,
-## telemetry flag, command shape; nothing differs but the version pin. This
-## is the post-update auto-repin gate: only such entries are provably "what
-## Configure wrote before the update", so rewriting them to the current
-## version restores the user's own prior intent. Anything else — entries
-## pointing at another editor's ports (the smoke-fixture blast radius that
-## motivated this gate), hand-edits, changed settings — stays untouched for
-## the drift banner's human click. An empty `from_version` (marker written
-## by a pre-gate runner) fails closed.
-##
-## The version-substituted context is safe to resolve and cache:
-## `plugin_version` is part of both the attach-launch resolution
-## (`_resolve_attach_launch_uncached`) and its cache key.
-static func entry_drift_is_version_pin_only(
-	id: String, from_version: String, launch_context: Dictionary = {}
-) -> bool:
-	var pinned_from := from_version.strip_edges()
-	if pinned_from.is_empty():
-		return false
-	## Never shell out from this gate — it runs on the MAIN thread from the
-	## dock's sweep-completion callback (#890 review P2). The cli-descriptor
-	## probe paths run a subprocess with a multi-second timeout (`claude mcp
-	## get` is 6s), which would freeze the editor; those clients fail closed
-	## to the drift banner's click flow, whose fan-out already runs on
-	## worker threads. Every path left after these guards is a bounded
-	## config-file read plus cached launch discovery (worst case one CLI
-	## lookup on a cold CliFinder cache — the same bounded one-shot the
-	## dock's `_reprobe_uv_if_negative` accepts on this thread).
-	var client := ClientRegistry.get_by_id(id)
-	if client == null:
-		return false
-	if client.config_type == "cli":
-		if client.command_shape == Client.CommandShape.NONE:
-			return false
-		if not client.has_json_fallback():
-			return false
-		if _scope_diverges_from_json_fallback(client):
-			return false
-	var context := launch_context if not launch_context.is_empty() else capture_launch_context()
-	var old_context := context.duplicate(true)
-	old_context["plugin_version"] = pinned_from
-	## Same URL under both versions: the URL carries the port, not the
-	## version, so URL-mode entries can never be version-pin-only drift and
-	## correctly fail this check.
-	var url := str(context.get("server_url", http_url()))
-	var status := check_status_for_url_with_cli_path(id, url, "", old_context)
-	return status == Client.Status.CONFIGURED
-
-
 ## Detailed variant used by the dock refresh worker. Returns
 ## `{"status": Status, "error_msg": String}` so the worker can surface
 ## "probe timed out" on the row instead of silently flipping it to
@@ -1211,13 +1118,13 @@ static func _post_state_path_hint(client: Client, resolved_scope: String) -> Str
 ## `godot-ai` entry from every scope the descriptor can write to, including a
 ## `.mcp.json` resolved against the CLI's working directory, which need not be
 ## this project's folder. The manual-command panel that spells those removes
-## out is only shown when Configure FAILS (`mcp_dock.gd`), so on the success
+## out is only shown when Configure FAILS (the dock), so on the success
 ## path — the one where the sweep actually ran — this note is its only
 ## disclosure. Empty for descriptors without a scope token: their single
 ## implicit pass removes exactly the entry the register is about to rewrite,
 ## which needs no warning (the same rule `_sweep_caveat` applies).
 ##
-## "attempted", not "cleared": `CliStrategy.configure` discards every
+## It names what ran, not that it worked: `CliStrategy.configure` discards every
 ## pre-cleanup result, and `mcp remove` exits non-zero for an absent entry as
 ## well as for a real failure, so a timed-out or failed remove leaves the scope
 ## untouched while the register still returns ok. The note names what ran,
@@ -1228,7 +1135,7 @@ static func configure_sweep_note(id: String) -> String:
 		return ""
 	if client.cli_unregister_template.is_empty() or not CliStrategy.uses_scope_token(client):
 		return ""
-	return "attempted to clear %s from %s" % [
+	return "Replaces older %s entries (%s)." % [
 		SERVER_NAME, ", ".join(CliStrategy.cleanup_scopes(client)),
 	]
 
@@ -1333,7 +1240,7 @@ static func is_installed(id: String) -> bool:
 #
 # Three-tier resolution:
 #   1. .venv python  — dev checkout, source code
-#   2. uvx           — user install, published package from PyPI
+#   2. uvx           — user install, this fork's release wheel from GitHub
 #   3. godot-ai CLI  — system-wide pip/pipx/uv install
 
 static func get_plugin_version() -> String:
@@ -1343,7 +1250,7 @@ static func get_plugin_version() -> String:
 	return "0.0.1"
 
 
-## Strip PEP 440 local build metadata for PyPI pins: `3.0.2+local.1` → `3.0.2`.
+## Strip PEP 440 local build metadata for release pins: `3.0.2+local.1` → `3.0.2`.
 ## Pre-release segments (`3.1.0-rc1`) are preserved — only `+…` is removed.
 static func _pypi_pin_version(version: String) -> String:
 	var v := version.strip_edges()
@@ -1355,7 +1262,8 @@ static func _pypi_pin_version(version: String) -> String:
 
 ## v5 is published as an add-on ZIP plus a prebuilt backend wheel on this
 ## repository's GitHub release. Keep `--no-build` in force: never ask uv to
-## build an unreviewed source checkout during Godot startup.
+## build an unreviewed source checkout during Godot startup. There is no
+## package-index fallback: the `godot-ai` name on PyPI belongs to upstream.
 static func server_package_source(version: String) -> String:
 	var pinned := _pypi_pin_version(version)
 	var parsed := RegEx.new()
@@ -1364,12 +1272,12 @@ static func server_package_source(version: String) -> String:
 	var match := parsed.search(pinned)
 	if match == null:
 		return ""
-	if int(match.get_string(1)) >= 5:
-		return (
-			"https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v%s/"
-			+ "godot_ai-%s-py3-none-any.whl"
-		) % [pinned, pinned]
-	return "godot-ai==%s" % pinned
+	if int(match.get_string(1)) < 5:
+		return ""
+	return (
+		"https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v%s/"
+		+ "godot_ai-%s-py3-none-any.whl"
+	) % [pinned, pinned]
 
 
 ## Resolve the client-owned `godot-ai attach` command from a main-thread
@@ -1700,7 +1608,7 @@ static func is_dev_checkout() -> bool:
 
 
 ## Data-safety check for self-install: is `res://addons/godot_ai` a symbolic
-## link? In a dev checkout this points at the canonical `plugin/` source
+## link? In a dev checkout this points at the canonical `addons/` source
 ## tree, and writing files into it would clobber tracked source. This check
 ## is independent of `is_dev_checkout()` so a forced-user mode override
 ## still cannot extract a release zip over the symlink.
@@ -1708,7 +1616,7 @@ static func addons_dir_is_symlink() -> bool:
 	return _is_symlink(ProjectSettings.globalize_path("res://addons/godot_ai"))
 
 
-## Mirrors the idiom used in `mcp_dock.gd::_resolve_plugin_symlink_target` —
+## Mirrors the idiom used in `_resolve_plugin_symlink_target` —
 ## open the parent dir and ask Godot via `DirAccess.is_link()`, which
 ## handles symlinks on POSIX and reparse points on Windows natively.
 static func _is_symlink(path: String) -> bool:
@@ -2146,7 +2054,7 @@ static func _find_venv_python_in(start_dir: String) -> String:
 	var python_name := "python" if OS.get_name() != "Windows" else "python.exe"
 	var venv_dir := ".venv/bin/" if OS.get_name() != "Windows" else ".venv/Scripts/"
 	## 8 hops: game project roots are shallow; junctioned plugins sit at
-	## <repo>/plugin/addons/godot_ai (4) and nested worktrees may be deeper.
+	## <repo>/test_project/addons/godot_ai (4) and nested worktrees may be deeper.
 	for i in 8:
 		var venv_path := dir.path_join(venv_dir + python_name)
 		if FileAccess.file_exists(venv_path) and DirAccess.dir_exists_absolute(dir.path_join("src/godot_ai")):

@@ -21,9 +21,7 @@ async def animation_tree_scaffold_state_machine(
         "anim_player_path": anim_player_path,
         "node_name": node_name,
     }
-    return await runtime.send_command(
-        "animation_tree_scaffold_state_machine", params, timeout=10.0
-    )
+    return await runtime.send_command("animation_tree_scaffold_state_machine", params, timeout=10.0)
 
 
 async def animation_tree_add_state(
@@ -75,9 +73,7 @@ async def animation_tree_scaffold_blend_tree(
         "anim_player_path": anim_player_path,
         "node_name": node_name,
     }
-    return await runtime.send_command(
-        "animation_tree_scaffold_blend_tree", params, timeout=10.0
-    )
+    return await runtime.send_command("animation_tree_scaffold_blend_tree", params, timeout=10.0)
 
 
 async def animation_tree_get_tree_info(

@@ -15,35 +15,10 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func _find_skeleton(scene_root: Node, path_hint: String = "") -> Skeleton3D:
 	if not path_hint.is_empty():
-		var target := _resolve_node(scene_root, path_hint)
-		if target is Skeleton3D:
-			return target
+		var target := _find_scene_node(scene_root, path_hint)
+		return target as Skeleton3D
 
 	var stack: Array[Node] = [scene_root]
 	while not stack.is_empty():
@@ -58,12 +33,12 @@ func _find_skeleton(scene_root: Node, path_hint: String = "") -> Skeleton3D:
 func get_skeleton_info(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var skel_path: String = params.get("skeleton_path", "")
 	var skel := _find_skeleton(scene_root, skel_path)
 	if skel == null:
-		return {"error": "Skeleton3D not found at: %s" % skel_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Skeleton3D not found at: %s" % skel_path)
 
 	var count := skel.get_bone_count()
 	var bones: Array = []
@@ -86,7 +61,7 @@ func get_skeleton_info(params: Dictionary) -> Dictionary:
 
 	return {
 		"success": true,
-		"skeleton_path": str(skel.get_path()),
+		"skeleton_path": _scene_path(skel),
 		"bone_count": count,
 		"bones": bones
 	}
@@ -95,67 +70,90 @@ func get_skeleton_info(params: Dictionary) -> Dictionary:
 func set_bone_pose(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var skel_path: String = params.get("skeleton_path", "")
 	var skel := _find_skeleton(scene_root, skel_path)
 	if skel == null:
-		return {"error": "Skeleton3D not found at: %s" % skel_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Skeleton3D not found at: %s" % skel_path)
 
 	var bone_name: String = params.get("bone_name", "")
 	var bone_idx := skel.find_bone(bone_name)
 	if bone_idx < 0:
-		return {"error": "Bone not found: %s" % bone_name, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Bone not found: %s" % bone_name)
 
+	## Property -> new value; the getters and setters are named after the property.
+	var changes: Dictionary = {}
+	for key in ["position", "scale"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 3)
+		if shape_err != null:
+			return shape_err
+	var rotation: Variant = params.get("rotation")
+	if rotation != null and (not rotation is Array or not rotation.size() in [3, 4]
+			or not rotation.all(McpJsonValues._is_number)):
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE,
+			"rotation must be [x, y, z] (euler radians) or a quaternion [x, y, z, w]")
 	if params.has("position") and params["position"] is Array and params["position"].size() >= 3:
 		var p: Array = params["position"]
-		skel.set_bone_pose_position(bone_idx, Vector3(float(p[0]), float(p[1]), float(p[2])))
+		changes["position"] = Vector3(float(p[0]), float(p[1]), float(p[2]))
 
 	if params.has("rotation") and params["rotation"] is Array:
 		var r: Array = params["rotation"]
 		if r.size() == 4:
-			skel.set_bone_pose_rotation(bone_idx, Quaternion(float(r[0]), float(r[1]), float(r[2]), float(r[3])))
+			changes["rotation"] = Quaternion(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
 		elif r.size() == 3:
-			var euler := Vector3(float(r[0]), float(r[1]), float(r[2]))
-			skel.set_bone_pose_rotation(bone_idx, Quaternion.from_euler(euler))
+			changes["rotation"] = Quaternion.from_euler(Vector3(float(r[0]), float(r[1]), float(r[2])))
 
 	if params.has("scale") and params["scale"] is Array and params["scale"].size() >= 3:
 		var s: Array = params["scale"]
-		skel.set_bone_pose_scale(bone_idx, Vector3(float(s[0]), float(s[1]), float(s[2])))
+		changes["scale"] = Vector3(float(s[0]), float(s[1]), float(s[2]))
 
-	return {
+	var reply := {
 		"success": true,
 		"bone_name": bone_name,
-		"bone_index": bone_idx
+		"bone_index": bone_idx,
+		"undoable": not changes.is_empty()
 	}
+	if changes.is_empty():
+		reply["reason"] = "Nothing to change"
+		return reply
+
+	var undo := EditorInterface.get_editor_undo_redo()
+	undo.create_action("MCP: Pose bone %s" % bone_name)
+	for part: String in changes:
+		var setter := "set_bone_pose_" + part
+		undo.add_do_method(skel, setter, bone_idx, changes[part])
+		undo.add_undo_method(skel, setter, bone_idx, skel.call("get_bone_pose_" + part, bone_idx))
+	undo.commit_action()
+	return reply
 
 
 func scaffold_bone_attachment(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var skel_path: String = params.get("skeleton_path", "")
 	var skel := _find_skeleton(scene_root, skel_path)
 	if skel == null:
-		return {"error": "Skeleton3D not found at: %s" % skel_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Skeleton3D not found at: %s" % skel_path)
 
 	var bone_name: String = params.get("bone_name", "")
 	var bone_idx := skel.find_bone(bone_name)
 	if bone_idx < 0:
-		return {"error": "Bone not found: %s" % bone_name, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Bone not found: %s" % bone_name)
 
 	var node_name: String = params.get("name", "BoneAttachment3D")
 	var attachment := BoneAttachment3D.new()
 	attachment.name = node_name
 	attachment.bone_name = bone_name
 
-	skel.add_child(attachment)
-	attachment.owner = scene_root
+	_add_to_scene(skel, attachment, scene_root)
 
 	return {
 		"success": true,
-		"attachment_path": str(attachment.get_path()),
+		"undoable": true,
+		"attachment_path": _scene_path(attachment),
 		"bone_name": bone_name
 	}
 
@@ -163,22 +161,24 @@ func scaffold_bone_attachment(params: Dictionary) -> Dictionary:
 func scaffold_ragdoll(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var skel_path: String = params.get("skeleton_path", "")
 	var skel := _find_skeleton(scene_root, skel_path)
 	if skel == null:
-		return {"error": "Skeleton3D not found at: %s" % skel_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Skeleton3D not found at: %s" % skel_path)
 
 	var bone_count := skel.get_bone_count()
 	if bone_count == 0:
-		return {"error": "Skeleton3D has no bones", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Skeleton3D has no bones")
 
 	var col_layer: int = int(params.get("collision_layer", 1))
 	var col_mask: int = int(params.get("collision_mask", 1))
 	var mass_per_bone: float = float(params.get("total_mass", 70.0)) / float(max(1, bone_count))
 
 	var created_count := 0
+	var undo := EditorInterface.get_editor_undo_redo()
+	undo.create_action("MCP: Scaffold ragdoll on %s" % skel.name)
 	for i in range(bone_count):
 		var b_name := skel.get_bone_name(i)
 		var pb := PhysicalBone3D.new()
@@ -196,13 +196,17 @@ func scaffold_ragdoll(params: Dictionary) -> Dictionary:
 		col_shape.shape = cap
 
 		pb.add_child(col_shape)
-		skel.add_child(pb)
-		pb.owner = scene_root
-		col_shape.owner = scene_root
+		undo.add_do_method(skel, "add_child", pb, true)
+		undo.add_do_property(pb, "owner", scene_root)
+		undo.add_do_property(col_shape, "owner", scene_root)
+		undo.add_do_reference(pb)
+		undo.add_undo_method(skel, "remove_child", pb)
 		created_count += 1
+	undo.commit_action()
 
 	return {
 		"success": true,
-		"skeleton_path": str(skel.get_path()),
+		"undoable": true,
+		"skeleton_path": _scene_path(skel),
 		"physical_bones_created": created_count
 	}

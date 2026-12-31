@@ -307,8 +307,10 @@ static func _apply_resource_properties(res: Resource, properties: Dictionary, de
 			"Nested resource properties exceed the maximum depth of %d — flatten the {\"__class__\": ...} nesting or create the deep sub-resources in separate calls" % MAX_NESTED_RESOURCE_DEPTH
 		)
 	var prop_types := {}
+	var infos := {}
 	for prop in res.get_property_list():
 		prop_types[prop.name] = prop.get("type", TYPE_NIL)
+		infos[prop.name] = prop
 	for key in properties.keys():
 		if not prop_types.has(key):
 			var valid: Array[String] = []
@@ -334,6 +336,11 @@ static func _apply_resource_properties(res: Resource, properties: Dictionary, de
 		if target_type == TYPE_NIL:
 			target_type = typeof(res.get(key))
 		var v = properties[key]
+		if target_type == TYPE_INT and v is String:
+			var named := NodeHandler._coerce_enum(res, infos[key], v)
+			if named.has("error"):
+				return named
+			v = named.value
 		if target_type == TYPE_OBJECT and v is String:
 			if v == "":
 				v = null
