@@ -459,6 +459,18 @@ def _scalar_mismatch_label(value: Any, allowed: tuple[type, ...]) -> str | None:
     return " | ".join(names)
 
 
+def _required_container_kinds(annotation: Any) -> set[str]:
+    """Container kinds when nothing but a list/dict (or None) fits ``annotation``."""
+    origin = get_origin(annotation)
+    args = get_args(annotation)
+    if origin is Annotated:
+        return _required_container_kinds(args[0])
+    if origin in (Union, UnionType):
+        arms = [_required_container_kinds(arg) for arg in args if arg is not type(None)]
+        return set().union(*arms) if all(arms) else set()
+    return _json_container_kinds(annotation)
+
+
 def _expected_json_label(kinds: set[str]) -> str:
     if kinds == {"list"}:
         return "JSON array"
@@ -473,6 +485,25 @@ def _json_kind(value: Any) -> str:
     if isinstance(value, dict):
         return "dict"
     return type(value).__name__
+
+
+def _vector_items(value: Any, annotation: Any) -> list[Any] | None:
+    """``{x, y}``-style object as a list, when ``annotation`` is a list of numbers."""
+    if not isinstance(value, dict) or not _is_number_list(annotation):
+        return None
+    if not all(isinstance(part, int | float) for part in value.values()):
+        return None
+    for names in ("xy", "xyz", "xyzw", "rgb", "rgba"):
+        if value.keys() == set(names):
+            return [value[name] for name in names]
+    return None
+
+
+def _is_number_list(annotation: Any) -> bool:
+    args = get_args(annotation)
+    if get_origin(annotation) is list:
+        return bool(args) and args[0] in (int, float)
+    return any(_is_number_list(arg) for arg in args)
 
 
 def _coerce_stringified_json_values(
@@ -623,9 +654,19 @@ async def dispatch_manage_op(
             if parameter is not None:
                 annotation = parameter.annotation
         allowed = _scalar_annotation_types(annotation)
-        if allowed is None:
-            continue
-        expected = _scalar_mismatch_label(value, allowed)
+        if allowed is not None:
+            expected = _scalar_mismatch_label(value, allowed)
+        else:
+            ## A wrong container kind used to reach the plugin as a GDScript error.
+            kinds = _required_container_kinds(annotation)
+            fits = not kinds or value is None or _json_kind(value) in kinds
+            ## Vectors and colours may arrive as {x, y, z} / {r, g, b}; hand the
+            ## plugin the list so no handler has to parse the object form.
+            items = None if fits else _vector_items(value, annotation)
+            if items is not None:
+                call_params = {**call_params, key: items}
+                fits = True
+            expected = None if fits else _expected_json_label(kinds)
         if expected is not None:
             raise GodotCommandError(
                 code=ErrorCode.INVALID_PARAMS,

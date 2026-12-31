@@ -89,7 +89,7 @@ func create_font_variation(params: Dictionary) -> Dictionary:
 func create_label_settings(params: Dictionary) -> Dictionary:
 	var font_path: String = params.get("font_path", "")
 	font_path = McpPathValidator.as_res(font_path)
-	var font_path_err = McpPathValidator.read_error(font_path, "font_path")
+	var font_path_err = McpPathValidator.resource_error(font_path, "font_path", "Font")
 	if font_path_err != null:
 		return font_path_err
 	var font_size: int = int(params.get("font_size", 16))
@@ -133,7 +133,7 @@ func create_label_settings(params: Dictionary) -> Dictionary:
 func get_font_info(params: Dictionary) -> Dictionary:
 	var font_path: String = params.get("font_path", "")
 	font_path = McpPathValidator.as_res(font_path)
-	var font_path_err = McpPathValidator.read_error(font_path, "font_path")
+	var font_path_err = McpPathValidator.resource_error(font_path, "font_path", "Font")
 	if font_path_err != null:
 		return font_path_err
 	if font_path.is_empty():

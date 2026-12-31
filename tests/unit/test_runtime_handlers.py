@@ -2854,9 +2854,8 @@ def test_session_activate_handler_success():
 
 def test_session_activate_handler_not_found():
     runtime = DirectRuntime(registry=SessionRegistry(), client=StubClient())
-    result = session_handlers.session_activate(runtime, "nonexistent")
-    assert result["status"] == "error"
-    assert "No session matches" in result["message"]
+    with pytest.raises(GodotCommandError, match="No session matches"):
+        session_handlers.session_activate(runtime, "nonexistent")
 
 
 def test_session_activate_by_project_name_hint():
@@ -2891,12 +2890,10 @@ def test_session_activate_ambiguous_hint_errors_with_candidates():
     registry.register(_make_session("bbbb-uuid", project_path="/home/user/game_project_two/"))
     runtime = DirectRuntime(registry=registry, client=StubClient())
 
-    result = session_handlers.session_activate(runtime, "game_project")
+    with pytest.raises(GodotCommandError, match="matched 2 sessions") as raised:
+        session_handlers.session_activate(runtime, "game_project")
 
-    assert result["status"] == "error"
-    assert "matched 2 sessions" in result["message"]
-    assert len(result["candidates"]) == 2
-    candidate_ids = {candidate["session_id"] for candidate in result["candidates"]}
+    candidate_ids = {candidate["session_id"] for candidate in raised.value.data["candidates"]}
     assert candidate_ids == {"aaaa-uuid", "bbbb-uuid"}
 
 
@@ -2920,11 +2917,10 @@ def test_session_activate_no_match_lists_available_sessions():
     registry.register(_make_session("aaaa", project_path="/home/user/game/"))
     runtime = DirectRuntime(registry=registry, client=StubClient())
 
-    result = session_handlers.session_activate(runtime, "nomatch")
+    with pytest.raises(GodotCommandError) as raised:
+        session_handlers.session_activate(runtime, "nomatch")
 
-    assert result["status"] == "error"
-    assert len(result["available"]) == 1
-    assert result["available"][0]["name"] == "game"
+    assert [item["name"] for item in raised.value.data["available"]] == ["game"]
 
 
 def test_session_activate_empty_hint_does_not_match_any():
@@ -2932,9 +2928,8 @@ def test_session_activate_empty_hint_does_not_match_any():
     registry.register(_make_session("aaaa"))
     runtime = DirectRuntime(registry=registry, client=StubClient())
 
-    result = session_handlers.session_activate(runtime, "")
-
-    assert result["status"] == "error"
+    with pytest.raises(GodotCommandError, match="No session matches"):
+        session_handlers.session_activate(runtime, "")
 
 
 def test_session_resource_data_delegates_to_session_list():
@@ -5861,3 +5856,27 @@ async def test_audio_player_create_blocks_when_not_writable():
     ## happened is the actual write command leaving the server.
     sent = [call["command"] for call in client.calls]
     assert "audio_player_create" not in sent
+
+
+async def test_node_build_tree_forwards_tree_and_scene_guard():
+    client = StubClient()
+    runtime = DirectRuntime(registry=SessionRegistry(), client=client)
+    tree = {"scene": "res://coin.tscn", "name": "Coin"}
+    await node_handlers.node_build_tree(
+        runtime, tree=tree, parent_path="/Level", scene_file="res://level.tscn"
+    )
+    assert client.calls[-1]["command"] == "build_layout"
+    assert client.calls[-1]["params"] == {
+        "tree": tree,
+        "parent_path": "/Level",
+        "scene_file": "res://level.tscn",
+    }
+
+
+async def test_scene_create_only_sends_overwrite_when_asked():
+    client = StubClient()
+    runtime = DirectRuntime(registry=SessionRegistry(), client=client)
+    await scene_handlers.scene_create(runtime, path="res://a.tscn")
+    assert "overwrite" not in client.calls[-1]["params"]
+    await scene_handlers.scene_create(runtime, path="res://a.tscn", overwrite=True)
+    assert client.calls[-1]["params"]["overwrite"] is True

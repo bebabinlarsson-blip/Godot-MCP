@@ -4,6 +4,8 @@ light_manage, http_manage, shader_global_manage, and recording_manage.
 
 from __future__ import annotations
 
+import socket
+
 import pytest
 
 from godot_ai.handlers import http as http_handlers
@@ -291,3 +293,18 @@ async def test_recording_handlers():
     cmd, params = runtime.last_command
     assert cmd == "recording_get_writer_status"
     assert params == {}
+
+
+@pytest.mark.asyncio
+async def test_http_to_a_closed_local_port_answers_without_asking_godot() -> None:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{sock.getsockname()[1]}/"
+        ## Bound but not listening: the connection is refused.
+        sent = await http_handlers.http_send_request(None, url=url)
+    assert sent["success"] is False and sent["result_code"] == 2
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        assert await http_handlers._dead_local_port(f"http://localhost:{port}/") == ""

@@ -46,3 +46,53 @@ async def export_run_export(
         },
         timeout=timeout_sec + 10.0,
     )
+
+
+async def export_create_preset(
+    runtime: DirectRuntime,
+    preset_name: str,
+    platform: str,
+    export_path: str = "",
+    options: dict[str, Any] | None = None,
+    runnable: bool | None = None,
+) -> dict[str, Any]:
+    """Add a preset to export_presets.cfg."""
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "export_create_preset",
+        {
+            "preset_name": preset_name,
+            "platform": platform,
+            "export_path": export_path,
+            "options": options or {},
+            "runnable": runnable,
+        },
+    )
+
+
+async def export_update_preset(
+    runtime: DirectRuntime,
+    preset_name: str,
+    new_name: str = "",
+    export_path: str = "",
+    options: dict[str, Any] | None = None,
+    runnable: bool | None = None,
+) -> dict[str, Any]:
+    """Change an existing export preset."""
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "export_update_preset",
+        {
+            "preset_name": preset_name,
+            "new_name": new_name,
+            "export_path": export_path,
+            "options": options or {},
+            "runnable": runnable,
+        },
+    )
+
+
+async def export_remove_preset(runtime: DirectRuntime, preset_name: str) -> dict[str, Any]:
+    """Remove an export preset."""
+    await require_writable_async(runtime)
+    return await runtime.send_command("export_remove_preset", {"preset_name": preset_name})

@@ -6,21 +6,6 @@ extends RefCounted
 ## handshake and episode transition; this class intentionally owns no timer,
 ## connection, or manager reference.
 
-## First release whose attached bridge follows servers of the same major.
-const FIRST_BRIDGE_TOLERANT_VERSION := "4.0.4"
-
-
-## Whether clients attached at `from_version` can reconnect after updating
-## to `to_version` without restarting their bridge (#1024).
-static func attached_bridges_follow(from_version: String, to_version: String) -> bool:
-	var from_tuple := version_tuple(from_version)
-	var to_tuple := version_tuple(to_version)
-	if from_tuple.is_empty() or to_tuple.is_empty():
-		return false
-	if int(from_tuple[0]) != int(to_tuple[0]):
-		return false
-	return compare(from_tuple, version_tuple(FIRST_BRIDGE_TOLERANT_VERSION)) >= 0
-
 
 ## Leading numeric `major.minor.patch` of a version as `[major, minor, patch]`,
 ## or `[]` when it does not start that way (a dev build, a malformed pin).
@@ -41,19 +26,6 @@ static func compare(a: Array, b: Array) -> int:
 	return 0
 
 
-## `candidate` is a parseable version older than `reference` within the same
-## major version. Unparseable, equal, newer, or another major all read false:
-## a caller may only replace what it can prove is older than itself.
-static func is_older_same_major(candidate: String, reference: String) -> bool:
-	var candidate_tuple := version_tuple(candidate)
-	var reference_tuple := version_tuple(reference)
-	if candidate_tuple.is_empty() or reference_tuple.is_empty():
-		return false
-	if int(candidate_tuple[0]) != int(reference_tuple[0]):
-		return false
-	return compare(candidate_tuple, reference_tuple) < 0
-
-
 static func evaluate(actual_version: String, expected_version: String) -> Dictionary:
 	if actual_version.is_empty():
 		return {"compatible": false, "reason": "missing_version"}
@@ -62,7 +34,11 @@ static func evaluate(actual_version: String, expected_version: String) -> Dictio
 	var actual_tuple := version_tuple(actual_version)
 	var expected_tuple := version_tuple(expected_version)
 	if not actual_tuple.is_empty() and not expected_tuple.is_empty():
-		var compatible: bool = int(actual_tuple[0]) == int(expected_tuple[0])
+		## An older minor lacks tools this plugin ships, so it must be replaced.
+		var compatible: bool = (
+			int(actual_tuple[0]) == int(expected_tuple[0])
+			and int(actual_tuple[1]) >= int(expected_tuple[1])
+		)
 		return {
 			"compatible": compatible,
 			"reason": "" if compatible else "version_mismatch",

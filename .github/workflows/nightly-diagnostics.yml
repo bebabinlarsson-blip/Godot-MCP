@@ -1,9 +1,8 @@
 name: Nightly diagnostics
 
-# The real-editor updater scenarios on every desktop OS and the locked storm
-# profile on Linux, against a real Godot 4.8 editor. These are diagnostics, not release gates:
-# release-qualification.yml and release.yml never read their output. A red
-# run is a regression to investigate. Nothing here needs signing credentials.
+# The real-editor scenarios on every desktop OS and the locked storm profile on
+# Linux, against a real Godot 4.8 editor. These are diagnostics, not release
+# gates.
 on:
   schedule:
     - cron: "17 4 * * *" # 04:17 UTC daily
@@ -20,8 +19,8 @@ env:
   GODOT_AI_DISABLE_TELEMETRY: "true"
 
 jobs:
-  updater-scenarios:
-    name: Real-editor updater scenarios / ${{ matrix.label }} / Godot 4.8
+  editor-scenarios:
+    name: Real-editor scenarios / ${{ matrix.label }} / Godot 4.8
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -35,14 +34,11 @@ jobs:
           - os: windows-latest
             label: Windows
     env:
-      GODOT_AI_FLEET_CROSSINGS: "1"
       GODOT_AI_MODE: dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The bridge-failure tests start from the exact final-v3 tree.
-          fetch-depth: 0
 
       - name: Build plugin link
         run: bash script/verify-worktree
@@ -71,21 +67,17 @@ jobs:
             sudo apt-get update && sudo apt-get install -y xvfb
           fi
 
-      - name: Real-editor updater scenarios on every desktop OS
+      - name: Real-editor scenarios on every desktop OS
         shell: bash
         env:
           GODOT_BIN: godot
         run: |
           mkdir -p diagnostics
           pytest_args=(-v -s --durations=0 --basetemp="${RUNNER_TEMP}/pytest-basetemp"
-            --junitxml=diagnostics/updater-scenarios.xml
-            tests/integration/test_migration_bridge_failures.py
-            tests/integration/test_self_update_upgrade_paths.py
+            --junitxml=diagnostics/editor-scenarios.xml
             tests/integration/test_godot_editor_restart.py
             tests/integration/test_plugin_reload_persistence.py
-            tests/integration/test_qualification_resources.py
-            tests/integration/test_qualification_https.py
-            tests/integration/test_runtime_qualification_driver.py)
+            tests/integration/test_qualification_resources.py)
           if [ "${{ runner.os }}" = "Linux" ]; then
             xvfb-run -a pytest "${pytest_args[@]}"
           else
@@ -111,8 +103,8 @@ jobs:
         shell: bash
         timeout-minutes: 3
         env:
-          # Clean CI checkouts copy the two tracked smoke suites, which contain 17 tests.
-          GODOT_AI_MIN_TESTS: "17"
+          # Clean CI checkouts copy the two tracked smoke suites, which contain 15 tests.
+          GODOT_AI_MIN_TESTS: "15"
         run: bash script/ci-godot-tests
 
       - name: Ten-reload stress test
@@ -128,7 +120,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: nightly-updater-scenarios-${{ matrix.label }}
+          name: nightly-editor-scenarios-${{ matrix.label }}
           path: diagnostics/
           if-no-files-found: warn
           retention-days: 14

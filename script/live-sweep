@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""Call every published tool op against a real headless Godot editor.
+
+    GODOT_BIN=/path/to/godot python script/live-sweep
+
+The editor and every game it starts run headless, so nothing appears on screen.
+Needs a Python with this repo installed (`pip install -e ".[dev]"`). Everything
+runs in a temporary folder: project, editor settings, ports. Nothing outside it
+is touched and only processes started here are stopped. Exit code 1 means an
+unexpected failure; see script/live_sweep_cases.py for the calls.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import functools
+import http.server
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "script"))
+
+import live_sweep_cases as sweep  # noqa: E402
+from fastmcp import Client  # noqa: E402
+from fastmcp.client.transports import StdioTransport  # noqa: E402
+
+PROJECT_GODOT = """config_version=5
+
+[application]
+
+config/name="mcpsweep"
+config/features=PackedStringArray("4.8")
+config/icon="res://icon.png"
+
+[editor]
+
+run/main_run_args="--headless"
+
+[autoload]
+
+_mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
+"""
+# Editor log lines that fail the run even when every call answered.
+BAD_LOG = ("SCRIPT ERROR", "Parse Error", "Inconsistent redo history")
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args) -> None:
+        pass
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def standalone_godot(godot: Path, tmp: Path) -> Path:
+    """A self-contained Godot ignores our settings folder: run a copy without the marker."""
+    if not any((godot.parent / marker).exists() for marker in ("_sc_", "._sc_")):
+        return godot
+    target = tmp / "godot"
+    target.mkdir()
+    for binary in godot.parent.iterdir():
+        if binary.is_file() and binary.stem.lower().startswith("godot"):
+            shutil.copy2(binary, target / binary.name)
+    return target / godot.name
+
+
+def editor_environment(tmp: Path) -> dict[str, str]:
+    env = dict(os.environ)
+    for name in (
+        "APPDATA",
+        "LOCALAPPDATA",
+        "USERPROFILE",
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+        "CLAUDE_CONFIG_DIR",  # AI client configs can live outside HOME
+        "CODEX_HOME",
+    ):
+        folder = tmp / "env" / name.lower()
+        folder.mkdir(parents=True)
+        env[name] = str(folder)
+    env.update(
+        GODOT_AI_DISABLE_TELEMETRY="true",
+        GODOT_AI_ALLOW_HEADLESS="1",
+        GODOT_AI_VENV_PYTHON=sys.executable,
+    )
+    return env
+
+
+def write_editor_settings(env: dict[str, str], version: str, port: int, ws_port: int) -> None:
+    if os.name == "nt":
+        folder = Path(env["APPDATA"]) / "Godot"
+    elif sys.platform == "darwin":
+        folder = Path(env["HOME"]) / "Library/Application Support/Godot"
+    else:
+        folder = Path(env["XDG_CONFIG_HOME"]) / "godot"
+    folder.mkdir(parents=True)
+    (folder / f"editor_settings-{version}.tres").write_text(
+        '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
+        f"godot_ai/http_port = {port}\n"
+        f"godot_ai/ws_port = {ws_port}\n"
+        "godot_ai/auto_configure_clients = false\n"
+        "godot_ai/telemetry_enabled = false\n",
+        encoding="utf-8",
+    )
+
+
+def stop_own_process(process: subprocess.Popen) -> None:
+    """Stop the editor we started, with its children. Never matches by name."""
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait(timeout=30)
+
+
+def fill(value, replacements: dict[str, str]):
+    if isinstance(value, str):
+        for old, new in replacements.items():
+            value = value.replace(old, new)
+        return value
+    if isinstance(value, dict):
+        return {key: fill(item, replacements) for key, item in value.items()}
+    if isinstance(value, list):
+        return [fill(item, replacements) for item in value]
+    return value
+
+
+class Sweep:
+    def __init__(self, client: Client, editor: subprocess.Popen, replacements: dict[str, str]):
+        self.client = client
+        self.editor = editor
+        self.replacements = replacements
+        self.results: list[tuple[str, str | None, str, str]] = []  # tool, op, status, detail
+
+    async def call(self, tool: str, op: str | None, params: dict) -> tuple[bool, str]:
+        arguments = params if op is None else {"op": op, "params": params}
+        try:
+            result = await self.client.call_tool(tool, arguments, raise_on_error=False)
+        except Exception as error:  # a timeout or a dropped call is a failed case
+            return False, f"EXC {error!r}"
+        text = " ".join(getattr(item, "text", f"<{item.type}>") for item in result.content)
+        return not result.is_error, text
+
+    async def wait(self, game: bool, seconds: int = 90) -> None:
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if self.editor.poll() is not None:
+                raise RuntimeError(f"editor exited with {self.editor.returncode}")
+            ok, text = await self.call("editor_state", None, {})
+            if ok and (not game or re.search(r'"game_capture_ready":\s*true', text)):
+                return
+            await asyncio.sleep(0.5)
+        raise RuntimeError("timed out waiting for the " + ("game" if game else "editor"))
+
+    async def expect_ok(self, tool: str, op: str | None, params: dict) -> None:
+        ok, text = await self.call(tool, op, params)
+        self.results.append((tool, op, "ok" if ok else "FAILED", "" if ok else text))
+
+    async def history(self) -> None:
+        """A change, undo, redo and save: the editor log must stay clean."""
+        await self.expect_ok("node_create", None, {"type": "Node", "name": "UndoMe"})
+        await self.expect_ok("scene_save", None, {})
+        await self.expect_ok("editor_manage", "undo", {})
+        await self.expect_ok("scene_save", None, {})
+        await self.expect_ok("editor_manage", "redo", {})
+        await self.expect_ok("scene_save", None, {})
+
+    async def refused(self) -> None:
+        for bad_root in sweep.BAD_ROOTS:
+            for tool, op, template in sweep.REFUSED_TEMPLATES:
+                bad = fill(bad_root, self.replacements)
+                params = fill(template, {**self.replacements, "{bad}": bad})
+                ok, text = await self.call(tool, op, params)
+                # The server may refuse first, the editor handler second.
+                good = not ok and re.search(r"(?i)path|res://|user://|traversal", text)
+                detail = "" if good else f"{bad}: {'accepted ' if ok else ''}{text}"
+                self.results.append((tool, op, "refused" if good else "FAILED", detail))
+
+    async def run(self) -> None:
+        for tool, op, params in sweep.CASES:
+            if tool in ("@wait_game", "@wait_editor"):
+                await self.wait(tool == "@wait_game")
+                continue
+            if tool == "@history":
+                await self.history()
+                continue
+            if tool == "@refused":
+                await self.refused()
+                continue
+            if tool == "@refuse":  # one call that must fail: (op = the error text)
+                name, inner, arguments = params
+                ok, text = await self.call(name, inner, arguments)
+                good = not ok and op in text
+                detail = "" if good else f"wanted {op}: {text}"
+                self.results.append((name, inner, "refused" if good else "FAILED", detail))
+                continue
+            if (tool, op) in sweep.SKIP:
+                continue
+            if any(
+                tool == skip_tool and params.get(key) == value
+                for skip_tool, key, value in sweep.SKIP_CALLS
+            ):
+                continue
+            ok, text = await self.call(tool, op, fill(params, self.replacements))
+            if (tool, op) == ("session_manage", "list"):
+                found = re.search(r'"session_id"\s*:\s*"([^"]+)"', text)
+                self.replacements["@SID"] = found.group(1) if found else ""
+            wanted = sweep.EXPECTED.get((tool, op))
+            if wanted and not ok and wanted in text:
+                self.results.append((tool, op, "refused", ""))
+            else:
+                self.results.append((tool, op, "ok" if ok else "FAILED", "" if ok else text))
+
+
+async def published_ops(client: Client) -> set[tuple[str, str | None]]:
+    published: set[tuple[str, str | None]] = set()
+    for tool in await client.list_tools():
+        schema = getattr(tool, "input_schema", None) or tool.inputSchema  # MCP SDK v2 name
+        op = schema.get("properties", {}).get("op")
+        if op:
+            published |= {(tool.name, name) for name in op.get("enum", [op.get("const")])}
+        else:
+            published.add((tool.name, None))
+    return published
+
+
+def report(results: list, published: set) -> bool:
+    cased = {(tool, op) for tool, op, _ in sweep.CASES if not tool.startswith("@")}
+    cased |= {params[:2] for tool, _, params in sweep.CASES if tool == "@refuse"}
+    missing = published - cased - set(sweep.SKIP)
+    unknown = (cased | set(sweep.SKIP)) - published
+    print(f"\n{'tool':32}{'ok':>6}{'refused':>9}{'skipped':>9}{'FAILED':>8}")
+    for name in sorted({tool for tool, _ in published}):
+        count = {status: 0 for status in ("ok", "refused", "FAILED")}
+        for tool, _, status, _ in results:
+            if tool == name:
+                count[status] += 1
+        skipped = sum(tool == name for tool, _ in sweep.SKIP)
+        print(f"{name:32}{count['ok']:>6}{count['refused']:>9}{skipped:>9}{count['FAILED']:>8}")
+    print("\nSkipped:")
+    for (tool, op), reason in sorted(sweep.SKIP.items()):
+        print(f"  {tool} {op}: {reason}")
+    for (tool, key, value), reason in sorted(sweep.SKIP_CALLS.items()):
+        print(f"  {tool} {key}={value}: {reason}")
+    failed = [row for row in results if row[2] == "FAILED"]
+    for tool, op, _, detail in failed:
+        print(f"FAILED {tool} {op or ''}: {' '.join(detail.split())[:300]}")
+    for tool, op in sorted(missing, key=str):
+        print(f"NO CASE for published op: {tool} {op or ''}")
+    for tool, op in sorted(unknown, key=str):
+        print(f"CASE for unpublished op: {tool} {op or ''}")
+    print(
+        f"\n{len(published)} published ops, {len(results)} calls, {len(failed)} failed, "
+        f"{len(missing)} without a case, {len(unknown)} unknown"
+    )
+    return not (failed or missing or unknown)
+
+
+async def drive(tmp: Path, godot: Path, web: str) -> bool:
+    env = editor_environment(tmp)
+    port, ws_port = free_port(), free_port()
+    version = subprocess.run(
+        [str(godot), "--version"], capture_output=True, text=True, env=env, timeout=60
+    ).stdout.strip()
+    match = re.match(r"(\d+\.\d+)", version)
+    if not match:
+        raise SystemExit(f"{godot} --version gave no version: {version!r}")
+    write_editor_settings(env, match[1], port, ws_port)
+
+    project = tmp / "project"
+    project.mkdir()
+    (project / "project.godot").write_text(PROJECT_GODOT, encoding="utf-8")
+    shutil.copytree(REPO / "addons/godot_ai", project / "addons/godot_ai")
+    shutil.copy2(REPO / "addons/godot_ai/icon.png", project / "icon.png")
+    base = [str(godot), "--headless", "--path", str(project)]
+    log_path = tmp / "editor.log"
+    with log_path.open("wb") as log:
+        subprocess.run(
+            [*base, "--import"], stdout=log, stderr=subprocess.STDOUT, env=env, timeout=300
+        )
+        editor = subprocess.Popen(
+            [*base, "--editor"],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            env=env,
+            start_new_session=os.name != "nt",
+        )
+    passed = False
+    try:
+        transport = StdioTransport(
+            sys.executable,
+            ["-m", "godot_ai", "attach", "--port", str(port), "--ws-port", str(ws_port)],
+            env=env,
+            keep_alive=False,
+        )
+        replacements = {"{web}": web, "{abs}": tmp.as_posix(), "@SID": ""}
+        async with Client(transport, timeout=180) as client:
+            run = Sweep(client, editor, replacements)
+            await run.wait(game=False)
+            published = await published_ops(client)
+            await run.run()
+        passed = report(run.results, published)
+    finally:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            editor.wait(timeout=30)  # the last case asks the editor to quit
+        stop_own_process(editor)
+        text = log_path.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        bad = [index for index, line in enumerate(lines) if any(mark in line for mark in BAD_LOG)]
+        for index in bad:
+            calls = [line.strip() for line in lines[:index] if "[recv]" in line]
+            after = calls[-1][:200] if calls else "editor start"
+            if "validate_script" in after and "Parse Error" in lines[index]:
+                continue  # one case validates broken code on purpose
+            print(f"EDITOR LOG (after {after}):", "\n  ".join(lines[index : index + 3]))
+            passed = False
+        escaped = sorted(str(path) for path in tmp.rglob("gm_escape*"))
+        if escaped:
+            print("FILES WRITTEN BY REFUSED CALLS:", *escaped, sep="\n  ")
+            passed = False
+        if not passed:
+            print("\nLast editor log lines:", *lines[-30:], sep="\n  ")
+    return passed
+
+
+def main() -> int:
+    godot = os.environ.get("GODOT_BIN") or (sys.argv[1] if len(sys.argv) > 1 else "")
+    godot = shutil.which(godot) if godot else None
+    if not godot:
+        print("Set GODOT_BIN to a Godot 4.7+ editor binary.", file=sys.stderr)
+        return 2
+    tmp = Path(tempfile.mkdtemp(prefix="godot-ai-sweep-")).resolve()
+    web_root = tmp / "web"
+    web_root.mkdir()
+    (web_root / "hello.txt").write_text("hi", encoding="utf-8")
+    shutil.copy2(REPO / "addons/godot_ai/icon.png", web_root / "icon.png")
+    server = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(web_root))
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        binary = standalone_godot(Path(godot).resolve(), tmp)
+        web = f"http://127.0.0.1:{server.server_port}"
+        passed = asyncio.run(drive(tmp, binary, web))
+    finally:
+        server.shutdown()
+        for _ in range(20):  # Windows releases file locks a moment after exit
+            shutil.rmtree(tmp, ignore_errors=True)
+            if not tmp.exists():
+                break
+            time.sleep(0.5)
+        if tmp.exists():
+            print(f"Could not delete {tmp}", file=sys.stderr)
+    print("PASS" if passed else "FAIL")
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

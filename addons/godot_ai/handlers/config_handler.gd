@@ -118,7 +118,9 @@ func expression_eval(params: Dictionary) -> Dictionary:
 
 	var names_packed := PackedStringArray()
 	for n in input_names:
-		names_packed.append(str(n))
+		if not n is String:
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "param 'input_names' must hold strings, got %s" % JSON.stringify(n))
+		names_packed.append(n)
 
 	var err := expr.parse(expr_str, names_packed)
 	if err != OK:
@@ -126,7 +128,7 @@ func expression_eval(params: Dictionary) -> Dictionary:
 
 	var result = expr.execute(input_values, null, true)
 	if expr.has_execute_failed():
-		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Expression execution failed")
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Expression execution failed with these 'input_values': %s" % expr.get_error_text())
 
 	return {
 		"success": true,

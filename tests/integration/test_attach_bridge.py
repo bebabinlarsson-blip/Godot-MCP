@@ -554,3 +554,55 @@ async def test_loopback_status_lease_and_mcp_ignore_proxy_environment(
     finally:
         _terminate_test_process(process)
         backend_log.close()
+
+
+async def test_bridge_survives_backend_restart_and_never_replays(tmp_path: Path) -> None:
+    """The pooled connection to a dead backend must not reach the next call."""
+
+    http_port = allocate_free_ports(1)[0]
+    call_log = tmp_path / "calls.log"
+    backend_script = """
+import sys
+from fastmcp import FastMCP
+
+mcp = FastMCP("counting-backend")
+
+@mcp.tool
+def counted_mutation() -> dict:
+    with open(sys.argv[2], "a", encoding="utf-8") as calls:
+        calls.write("call\\n")
+    return {}
+
+mcp.run(transport="streamable-http", host="127.0.0.1", port=int(sys.argv[1]), show_banner=False)
+"""
+    backend_log = (tmp_path / "backend.log").open("wb")
+
+    async def start_backend() -> subprocess.Popen[bytes]:
+        process = subprocess.Popen(
+            [sys.executable, "-c", backend_script, str(http_port), str(call_log)],
+            stdin=subprocess.DEVNULL,
+            stdout=backend_log,
+            stderr=backend_log,
+        )
+        await _wait_port_open(http_port)
+        return process
+
+    async def ensure_ready() -> BackendStatus:
+        return _external_status()
+
+    process = await start_backend()
+    try:
+        proxy = create_attach_proxy(
+            f"http://127.0.0.1:{http_port}/mcp", ensure_ready, ensure_ready, lambda: "t" * 32
+        )
+        async with Client(proxy, timeout=20) as client:
+            await client.call_tool("counted_mutation", {})
+            _terminate_test_process(process)
+            assert await _wait_port_closed(http_port)
+            process = await start_backend()
+            await client.call_tool("counted_mutation", {})
+
+        assert call_log.read_text(encoding="utf-8").splitlines() == ["call", "call"]
+    finally:
+        _terminate_test_process(process)
+        backend_log.close()

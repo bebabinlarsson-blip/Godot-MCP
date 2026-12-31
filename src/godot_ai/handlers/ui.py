@@ -48,6 +48,7 @@ async def ui_build_layout(
     return await runtime.send_command(
         "build_layout",
         {"tree": tree, "parent_path": parent_path},
+        timeout=30.0,
     )
 
 

@@ -1,6 +1,7 @@
 @tool
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
 var _undo_redo: EditorUndoRedoManager
@@ -192,6 +193,15 @@ func apply_preset(params: Dictionary) -> Dictionary:
 	if shader_path_err != null:
 		return shader_path_err
 
+	if not target_node_path.is_empty():
+		var root := EditorInterface.get_edited_scene_root()
+		var receiver := _find_scene_node(root, target_node_path) if root != null else null
+		if receiver == null and root != null and (target_node_path == root.name or target_node_path == "."):
+			receiver = root
+		if receiver == null or not "material" in receiver:
+			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND,
+				"target_node_path must name a CanvasItem that takes a material: %s" % target_node_path)
+
 	var dir_path := shader_path.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir_path):
 		DirAccess.make_dir_recursive_absolute(dir_path)
@@ -266,7 +276,27 @@ func set_param(params: Dictionary) -> Dictionary:
 	if mat == null:
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "No ShaderMaterial found on target or material path")
 
-	mat.set_shader_parameter(StringName(param_name), value)
+	var uniform: Dictionary = {}
+	var names: PackedStringArray = []
+	for info: Dictionary in (mat.shader.get_shader_uniform_list() if mat.shader != null else []):
+		names.append(info.name)
+		if info.name == param_name:
+			uniform = info
+	if uniform.is_empty():
+		return ErrorCodes.make(ErrorCodes.PROPERTY_NOT_ON_CLASS,
+			"Shader has no uniform '%s'. Uniforms: %s" % [param_name, ", ".join(names)])
+	var typed: Variant = value
+	if uniform.type == TYPE_OBJECT and value is String:
+		var texture_err = McpPathValidator.read_error(value, "value")
+		if texture_err != null:
+			return texture_err
+		typed = load(value) if ResourceLoader.exists(value) else value
+	elif uniform.type != TYPE_OBJECT:
+		typed = NodeHandler._coerce_value(value, uniform.type)
+	if value != null and typeof(typed) != uniform.type:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE,
+			"Uniform '%s' is %s; got %s" % [param_name, type_string(uniform.type), JSON.stringify(value)])
+	mat.set_shader_parameter(StringName(param_name), typed)
 	return {
 		"data": {
 			"param": param_name,

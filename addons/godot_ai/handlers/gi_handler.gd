@@ -63,7 +63,10 @@ func configure_decal(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Decal node not found at: %s" % node_path)
 
 	var changes: Dictionary = {}
-	if params.has("size") and params["size"] is Array and params["size"].size() >= 3:
+	var shape_err = McpJsonValues.vector_param_error(params, "size", 3)
+	if shape_err != null:
+		return shape_err
+	if params.has("size"):
 		changes["size"] = Vector3(float(params["size"][0]), float(params["size"][1]), float(params["size"][2]))
 
 	for key in ["texture_albedo", "texture_normal", "texture_orm"]:
@@ -71,7 +74,9 @@ func configure_decal(params: Dictionary) -> Dictionary:
 		var texture_err = McpPathValidator.read_error(texture_path, key)
 		if texture_err != null:
 			return texture_err
-		if not texture_path.is_empty() and ResourceLoader.exists(texture_path):
+		if not texture_path.is_empty():
+			if not ResourceLoader.exists(texture_path):
+				return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "%s not found: %s" % [key, texture_path])
 			changes[key] = load(texture_path)
 
 	for key in ["emission_energy", "upper_fade", "lower_fade"]:

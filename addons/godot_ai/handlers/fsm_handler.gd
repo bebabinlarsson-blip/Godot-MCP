@@ -27,6 +27,10 @@ func scaffold_fsm(params: Dictionary) -> Dictionary:
 	if path_err != null:
 		return path_err
 
+	if not target_node_path.is_empty():
+		var target_check := McpNodeValidator.resolve_or_error(target_node_path, "target_node_path")
+		if target_check.has("error"):
+			return target_check
 	if not DirAccess.dir_exists_absolute(script_dir):
 		DirAccess.make_dir_recursive_absolute(script_dir)
 

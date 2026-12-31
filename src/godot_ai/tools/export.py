@@ -18,7 +18,19 @@ Ops:
         Inspect detailed build settings and options for a specific preset.
 
   * run_export(preset_name, output_path="", debug=false, timeout_sec=600)
-        Execute a headless project export via Godot CLI.
+        Execute a headless project export via Godot CLI. A missing export
+        template is reported by file name before anything runs.
+
+  * create_preset(preset_name, platform, export_path="", options={}, runnable=null)
+        Add a preset to export_presets.cfg. platform: Windows Desktop, Linux,
+        macOS, Web or Android. options are Godot's export option keys (for
+        example "variant/thread_support") and are written as given.
+
+  * update_preset(preset_name, new_name="", export_path="", options={}, runnable=null)
+        Change a preset; only the passed fields and option keys change.
+
+  * remove_preset(preset_name)
+        Delete a preset. Preset changes are file writes and are not undoable.
 """
 
 
@@ -31,6 +43,9 @@ def register_export_tools(mcp: FastMCP) -> None:
             "list_presets": export_handlers.export_list_presets,
             "get_preset_info": export_handlers.export_get_preset_info,
             "run_export": export_handlers.export_run_export,
+            "create_preset": export_handlers.export_create_preset,
+            "update_preset": export_handlers.export_update_preset,
+            "remove_preset": export_handlers.export_remove_preset,
         },
         read_resource_forms={
             "list_presets": None,

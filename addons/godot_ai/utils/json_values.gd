@@ -15,6 +15,8 @@ extends RefCounted
 ## wrong array lengths, or non-numeric components return null instead of
 ## guessing zeros — callers turn null into their own typed error.
 
+const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
+
 const COLOR_KEYS: Array[String] = ["r", "g", "b"]
 const VECTOR2_KEYS: Array[String] = ["x", "y"]
 const VECTOR3_KEYS: Array[String] = ["x", "y", "z"]
@@ -85,6 +87,40 @@ static func parse_vector3(value: Variant) -> Variant:
 			if not _is_number(item):
 				return null
 		return Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
+	return null
+
+
+## Numbers of a fixed-size value, from a list ([1, 2]) or a dict ({x, y}).
+## Empty array when the shape does not match `keys` or a part is not a number.
+static func components(value: Variant, keys: Array[String]) -> Array:
+	var out: Array = []
+	if value is Array and value.size() == keys.size():
+		out = value
+	elif value is Dictionary and value.has_all(keys):
+		out = keys.map(func(key: String) -> Variant: return value[key])
+	return out if out.all(_is_number) else []
+
+
+## Refuse a malformed vector parameter instead of replacing it with zeros.
+## A {x, y[, z]} dict is rewritten in place as a list. Null when the value is
+## usable or absent (an explicit null counts as absent).
+static func vector_param_error(params: Dictionary, key: String, size: int) -> Variant:
+	var value: Variant = params.get(key)
+	if value == null:
+		params.erase(key)
+		return null
+	if value is Vector2 and size == 2:
+		value = [value.x, value.y]
+	elif value is Vector3 and size == 3:
+		value = [value.x, value.y, value.z]
+	var keys := VECTOR2_KEYS if size == 2 else VECTOR3_KEYS
+	var parts := components(value, keys)
+	if parts.is_empty():
+		return ErrorCodes.make(
+			ErrorCodes.WRONG_TYPE,
+			"%s must be %d numbers, [%s] or {%s}; got %s" % [
+				key, size, ", ".join(keys), ", ".join(keys), JSON.stringify(params[key])])
+	params[key] = parts
 	return null
 
 

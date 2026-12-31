@@ -47,27 +47,7 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host "[ok] Cleared stale core.hooksPath config."
 }
 
-# --- 2. Build the test_project plugin junction ----------------------------
-# The link is not tracked in git (see #185 / .gitignore). A directory
-# junction works without admin rights or Windows Developer Mode — unlike
-# real symlinks — so any Windows contributor can run this without changing
-# system settings.
-$addonsDir = Join-Path $repoRoot 'test_project\addons'
-if (-not (Test-Path -LiteralPath $addonsDir)) {
-    New-Item -ItemType Directory -Path $addonsDir -Force | Out-Null
-}
-
-$linkPath = Join-Path $addonsDir 'godot_ai'
-$targetPath = Join-Path $repoRoot 'addons\godot_ai'
-
-# One shared implementation with script/verify-worktree (#935): a verified
-# junction is accepted or repaired (pointer removed with rmdir, never recursed
-# into); a REAL directory at the link path is moved to a timestamped .stale.*
-# sibling instead of deleted, because it may hold uncommitted add-on edits.
-& (Join-Path $PSScriptRoot '_plugin_junction.ps1') -LinkPath $linkPath -TargetPath $targetPath
-if ($LASTEXITCODE -ne 0) { throw "could not establish test_project\addons\godot_ai junction (exit $LASTEXITCODE)" }
-
-# --- 3. Python venv via uv ------------------------------------------------
+# --- 2. Python venv via uv ------------------------------------------------
 $uv = Get-Command uv -ErrorAction SilentlyContinue
 if (-not $uv) {
     Write-Host ""

@@ -68,7 +68,7 @@ func scaffold_animated_sprite(params: Dictionary) -> Dictionary:
 
 	node.name = params.get("node_name", "AnimatedSprite")
 	var frames_path: String = McpPathValidator.as_res(params.get("sprite_frames_path", ""))
-	var frames_path_err = McpPathValidator.read_error(frames_path, "frames_path")
+	var frames_path_err = McpPathValidator.resource_error(frames_path, "frames_path", "SpriteFrames")
 	if frames_path_err != null:
 		return frames_path_err
 	if not frames_path.is_empty():

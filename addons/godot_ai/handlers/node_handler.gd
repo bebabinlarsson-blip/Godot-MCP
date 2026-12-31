@@ -99,12 +99,16 @@ func delete_node(params: Dictionary) -> Dictionary:
 
 	var parent := node.get_parent()
 	var idx := node.get_index()
+	var owned := _owned_descendants(node, scene_root)
 
 	_undo_redo.create_action("MCP: Delete %s" % node.name)
 	_undo_redo.add_do_method(parent, "remove_child", node)
 	_undo_redo.add_undo_method(parent, "add_child", node, true)
 	_undo_redo.add_undo_method(parent, "move_child", node, idx)
 	_undo_redo.add_undo_method(node, "set_owner", scene_root)
+	## remove_child clears these owners; an unowned node is not saved.
+	for child in owned:
+		_undo_redo.add_undo_method(child, "set_owner", scene_root)
 	_undo_redo.add_undo_reference(node)
 	_undo_redo.commit_action()
 
@@ -153,24 +157,23 @@ func reparent_node(params: Dictionary) -> Dictionary:
 	## descendants before commit: remove_child clears owner on any child whose
 	## owner sits outside the pruned subtree, so both do and undo must restore
 	## those owners as part of the recorded action.
-	var descendants := _collect_descendants(node)
+	## Only nodes this scene owns: taking ownership of an instanced scene's inner
+	## nodes would copy them into this scene file on save.
+	var owned := _owned_descendants(node, scene_root)
 
 	_undo_redo.create_action("MCP: Reparent %s" % node.name)
 	_undo_redo.add_do_method(old_parent, "remove_child", node)
 	_undo_redo.add_do_method(new_parent, "add_child", node, true)
 	_undo_redo.add_do_method(node, "set_owner", scene_root)
-	for child in descendants:
+	for child in owned:
 		_undo_redo.add_do_method(child, "set_owner", scene_root)
 	_undo_redo.add_do_reference(node)
 	_undo_redo.add_undo_method(new_parent, "remove_child", node)
 	_undo_redo.add_undo_method(old_parent, "add_child", node, true)
 	_undo_redo.add_undo_method(old_parent, "move_child", node, old_idx)
 	_undo_redo.add_undo_method(node, "set_owner", scene_root)
-	for child in descendants:
-		## Keep a null owner as null. Substituting scene_root would make an
-		## intentionally unowned descendant scene-owned on undo (#904).
-		var prior_owner: Node = child.owner
-		_undo_redo.add_undo_method(child, "set_owner", prior_owner)
+	for child in owned:
+		_undo_redo.add_undo_method(child, "set_owner", scene_root)
 	_undo_redo.add_undo_reference(node)
 	_undo_redo.commit_action()
 
@@ -201,11 +204,110 @@ func set_property(params: Dictionary) -> Dictionary:
 
 	var value = params.get("value")
 
+	var coerced := coerce_property(node, property, value)
+	if coerced.has("error"):
+		return coerced
+	value = coerced.value
+	var old_value: Variant = coerced.old_value
+
+	_undo_redo.create_action("MCP: Set %s.%s" % [node.name, property])
+	_undo_redo.add_do_property(node, property, value)
+	_undo_redo.add_undo_property(node, property, old_value)
+	if coerced.instantiated:
+		_undo_redo.add_do_reference(value)
+	_undo_redo.commit_action()
+
+	return {
+		"data": {
+			"path": node_path,
+			"property": property,
+			"value": _reply_value(node.get(property)),
+			"old_value": _reply_value(old_value),
+			"undoable": true,
+		}
+	}
+
+
+## Turn a JSON value into the Variant that `property` on `node` expects, without
+## writing it. Returns {"value", "old_value", "instantiated"} or {"error"}.
+## Shared by set_property and the node-tree builder (ui_handler).
+## Convert a dictionary of JSON values and set them on any object. Everything is
+## checked first, so an error leaves the object untouched. Returns null or an
+## error dictionary.
+static func set_properties(target: Object, properties: Dictionary) -> Variant:
+	var coerced := coerce_properties(target, properties)
+	if coerced.has("error"):
+		return coerced
+	for property: String in coerced.values:
+		target.set(property, coerced.values[property])
+	return null
+
+
+## {"values": converted values} or an error dictionary.
+static func coerce_properties(target: Object, properties: Dictionary) -> Dictionary:
+	var values := {}
+	for property in properties:
+		var coerced := coerce_property(target, str(property), properties[property])
+		if coerced.has("error"):
+			return coerced
+		values[str(property)] = coerced.value
+	return {"values": values}
+
+
+## Turn an enum name into its number: the label the inspector shows ("Custom
+## Color") or the constant with or without its prefix ("BG_COLOR", "color").
+## Returns {"value"} or an error that lists the names.
+static func _coerce_enum(target: Object, info: Dictionary, value: String) -> Dictionary:
+	var names := {}
+	if info.get("hint", 0) == PROPERTY_HINT_ENUM:
+		var next := 0
+		for entry: String in String(info.hint_string).split(","):
+			var parts := entry.rsplit(":", true, 1)
+			if parts.size() == 2 and parts[1].is_valid_int():
+				next = int(parts[1])
+			names[parts[0].strip_edges().to_lower().replace(" ", "_")] = next
+			next += 1
+	var labels := names.keys()
+	## Engine properties name their enum only on the getter's return type.
+	var enum_name := String(info.get("class_name", ""))
+	var getter := ClassDB.class_get_property_getter(target.get_class(), info.name)
+	for method in target.get_method_list():
+		if method.name == getter:
+			enum_name = String(method["return"].get("class_name", ""))
+	var enum_path := enum_name.split(".")
+	if enum_path.size() == 2 and ClassDB.class_has_enum(enum_path[0], enum_path[1]):
+		var constants := ClassDB.class_get_enum_constants(enum_path[0], enum_path[1])
+		var prefix: String = constants[0] if constants.size() > 1 else ""
+		for constant in constants:
+			while not constant.begins_with(prefix):
+				prefix = prefix.left(-1)
+		prefix = prefix.left(prefix.rfind("_") + 1)
+		for constant in constants:
+			var number := ClassDB.class_get_integer_constant(enum_path[0], constant)
+			for key: String in [constant.to_lower(), constant.trim_prefix(prefix).to_lower()]:
+				if not names.has(key):
+					names[key] = number
+		if labels.is_empty():
+			labels = Array(constants)
+	var wanted := value.strip_edges().to_lower().replace(" ", "_")
+	if names.has(wanted):
+		return {"value": names[wanted]}
+	if value.is_valid_int():
+		return {"value": int(value)}
+	return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE,
+		"Property '%s' on %s has no value '%s'. Use %s" % [
+			info.name, target.get_class(), value,
+			"a number" if labels.is_empty() else "one of: " + ", ".join(labels)])
+
+
+static func coerce_property(node: Object, property: String, value: Variant) -> Dictionary:
 	var found := false
 	var prop_type: int = TYPE_NIL
+	var info := {}
 	for prop in node.get_property_list():
 		if prop.name == property:
 			found = true
+			info = prop
 			prop_type = prop.get("type", TYPE_NIL)
 			break
 	if not found:
@@ -215,6 +317,12 @@ func set_property(params: Dictionary) -> Dictionary:
 	# Prefer declared property type; fall back to runtime type for dynamic props
 	# (scripted @export vars can report TYPE_NIL in the property list).
 	var target_type: int = prop_type if prop_type != TYPE_NIL else typeof(old_value)
+
+	if target_type == TYPE_INT and value is String:
+		var named := _coerce_enum(node, info, value)
+		if named.has("error"):
+			return named
+		value = named.value
 
 	var instantiated_resource := false
 
@@ -293,23 +401,7 @@ func set_property(params: Dictionary) -> Dictionary:
 		var coerce_err := _check_coerced(value, target_type)
 		if coerce_err != null:
 			return coerce_err
-
-	_undo_redo.create_action("MCP: Set %s.%s" % [node.name, property])
-	_undo_redo.add_do_property(node, property, value)
-	_undo_redo.add_undo_property(node, property, old_value)
-	if instantiated_resource:
-		_undo_redo.add_do_reference(value)
-	_undo_redo.commit_action()
-
-	return {
-		"data": {
-			"path": node_path,
-			"property": property,
-			"value": _serialize_value(node.get(property)),
-			"old_value": _serialize_value(old_value),
-			"undoable": true,
-		}
-	}
+	return {"value": value, "old_value": old_value, "instantiated": instantiated_resource}
 
 
 func rename_node(params: Dictionary) -> Dictionary:
@@ -395,12 +487,16 @@ func duplicate_node(params: Dictionary) -> Dictionary:
 	## inside the action so redo restores them. Undo is just remove_child of
 	## the copy; descendants live on `dup` via add_do_reference and do not need
 	## their own undo set_owner.
-	var descendants := _collect_descendants(dup)
+	var owned: Array[Node] = []
+	for child in _owned_descendants(node, scene_root):
+		var copy := dup.get_node_or_null(node.get_path_to(child))
+		if copy != null:
+			owned.append(copy)
 
 	_undo_redo.create_action("MCP: Duplicate %s" % node.name)
 	_undo_redo.add_do_method(parent, "add_child", dup, true)
 	_undo_redo.add_do_method(dup, "set_owner", scene_root)
-	for child in descendants:
+	for child in owned:
 		_undo_redo.add_do_method(child, "set_owner", scene_root)
 	_undo_redo.add_do_reference(dup)
 	_undo_redo.add_undo_method(parent, "remove_child", dup)
@@ -551,14 +647,14 @@ func set_selection(params: Dictionary) -> Dictionary:
 	}
 
 
-## All descendants of `node` (not including `node` itself), depth-first.
-## Used to record per-child set_owner inside an undo action without targeting
-## the handler as an UndoRedo receiver (upstream PR #927 / issue #904).
-static func _collect_descendants(node: Node) -> Array[Node]:
+## Descendants of `node` that belong to `scene_root` itself, depth-first. Leaves
+## out the inner nodes of instanced sub-scenes and intentionally unowned nodes.
+static func _owned_descendants(node: Node, scene_root: Node) -> Array[Node]:
 	var out: Array[Node] = []
 	for child in node.get_children():
-		out.append(child)
-		out.append_array(_collect_descendants(child))
+		if child.owner == scene_root:
+			out.append(child)
+		out.append_array(_owned_descendants(child, scene_root))
 	return out
 
 
@@ -567,6 +663,7 @@ static func _collect_descendants(node: Node) -> Array[Node]:
 const VECTOR2_KEYS: Array[String] = ["x", "y"]
 const VECTOR3_KEYS: Array[String] = ["x", "y", "z"]
 const VECTOR4_KEYS: Array[String] = ["x", "y", "z", "w"]
+const RECT_KEYS: Array[String] = ["x", "y", "w", "h"]
 const COLOR_KEYS: Array[String] = ["r", "g", "b"]
 
 
@@ -658,9 +755,9 @@ static func _check_coerced(value: Variant, target_type: int, prefix: String = ""
 static func _shape_hint(target_type: int) -> String:
 	match target_type:
 		TYPE_PACKED_VECTOR2_ARRAY:
-			return "[{\"x\":0,\"y\":0}, ...]"
+			return "[[x,y], ...] or [{\"x\":0,\"y\":0}, ...]"
 		TYPE_PACKED_VECTOR3_ARRAY:
-			return "[{\"x\":0,\"y\":0,\"z\":0}, ...]"
+			return "[[x,y,z], ...] or [{\"x\":0,\"y\":0,\"z\":0}, ...]"
 		TYPE_PACKED_VECTOR4_ARRAY:
 			return "[{\"x\":0,\"y\":0,\"z\":0,\"w\":0}, ...]"
 		TYPE_PACKED_COLOR_ARRAY:
@@ -738,6 +835,22 @@ static func _check_dict_coerce_failed(value: Variant, target_type: int) -> Varia
 ## Dictionary→Vector2/Vector3/Color cases REQUIRE all canonical keys;
 ## wrong-shape dicts flow through unchanged. See issue #123 — previous
 ## `dict.get(key, 0)` defaults silently zero-filled missing axes.
+## {value} coerced to the type a setting already has, or {error}. A new
+## setting (current == null) takes any JSON value.
+static func coerce_setting(key: String, value: Variant, current: Variant) -> Dictionary:
+	if current == null:
+		return {"value": value}
+	var target := typeof(current)
+	var coerced: Variant = value
+	if not (target == TYPE_INT and value is float and float(int(value)) != value):
+		coerced = _coerce_value(value, target)
+	var fits := typeof(coerced) == target or (target == TYPE_OBJECT and coerced == null)
+	if not fits:
+		return {"error": ErrorCodes.make(ErrorCodes.WRONG_TYPE,
+			"Setting '%s' is %s; got %s" % [key, type_string(target), JSON.stringify(value)])}
+	return {"value": coerced}
+
+
 static func _coerce_value(value: Variant, target_type: int) -> Variant:
 	match target_type:
 		## Vector2/Vector3/Color route through the canonical strict parser
@@ -797,47 +910,37 @@ static func _coerce_value(value: Variant, target_type: int) -> Variant:
 			if value is Array:
 				var out := PackedVector2Array()
 				for item in value:
-					if item is Vector2:
-						out.append(item)
-					elif item is Dictionary and item.has_all(VECTOR2_KEYS):
-						out.append(Vector2(item["x"], item["y"]))
-					else:
+					var parsed_item: Variant = McpJsonValues.parse_vector2(item)
+					if parsed_item == null:
 						return value  # leave for _check_coerced to flag
+					out.append(parsed_item)
 				return out
 		TYPE_PACKED_VECTOR3_ARRAY:
 			if value is Array:
 				var out := PackedVector3Array()
 				for item in value:
-					if item is Vector3:
-						out.append(item)
-					elif item is Dictionary and item.has_all(VECTOR3_KEYS):
-						out.append(Vector3(item["x"], item["y"], item["z"]))
-					else:
-						return value
+					var parsed_item: Variant = McpJsonValues.parse_vector3(item)
+					if parsed_item == null:
+						return value  # leave for _check_coerced to flag
+					out.append(parsed_item)
 				return out
 		TYPE_PACKED_VECTOR4_ARRAY:
 			if value is Array:
 				var out := PackedVector4Array()
 				for item in value:
-					if item is Vector4:
-						out.append(item)
-					elif item is Dictionary and item.has_all(VECTOR4_KEYS):
-						out.append(Vector4(item["x"], item["y"], item["z"], item["w"]))
-					else:
+					var parsed_item: Variant = _coerce_value(item, TYPE_VECTOR4)
+					if not parsed_item is Vector4:
 						return value
+					out.append(parsed_item)
 				return out
 		TYPE_PACKED_COLOR_ARRAY:
 			if value is Array:
 				var out := PackedColorArray()
 				for item in value:
-					if item is Color:
-						out.append(item)
-					elif item is Dictionary and item.has_all(COLOR_KEYS):
-						out.append(Color(item["r"], item["g"], item["b"], item.get("a", 1.0)))
-					elif item is String:
-						out.append(Color(item))
-					else:
-						return value
+					var parsed_item: Variant = McpJsonValues.parse_color(item)
+					if parsed_item == null:
+						return value  # leave for _check_coerced to flag
+					out.append(parsed_item)
 				return out
 		TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY:
 			if value is Array:
@@ -867,27 +970,33 @@ static func _coerce_value(value: Variant, target_type: int) -> Variant:
 						return value
 				return out
 		TYPE_VECTOR2I:
-			if value is Dictionary and value.has_all(VECTOR2_KEYS):
-				return Vector2i(int(value["x"]), int(value["y"]))
+			var c2 := McpJsonValues.components(value, VECTOR2_KEYS)
+			if not c2.is_empty():
+				return Vector2i(int(c2[0]), int(c2[1]))
 		TYPE_VECTOR3I:
-			if value is Dictionary and value.has_all(VECTOR3_KEYS):
-				return Vector3i(int(value["x"]), int(value["y"]), int(value["z"]))
-		TYPE_VECTOR4:
-			if value is Dictionary and value.has_all(VECTOR4_KEYS):
-				return Vector4(value["x"], value["y"], value["z"], value["w"])
-		TYPE_VECTOR4I:
-			if value is Dictionary and value.has_all(VECTOR4_KEYS):
-				return Vector4i(int(value["x"]), int(value["y"]), int(value["z"]), int(value["w"]))
-		TYPE_QUATERNION:
-			if value is Dictionary and value.has_all(VECTOR4_KEYS):
-				return Quaternion(value["x"], value["y"], value["z"], value["w"])
+			var c3 := McpJsonValues.components(value, VECTOR3_KEYS)
+			if not c3.is_empty():
+				return Vector3i(int(c3[0]), int(c3[1]), int(c3[2]))
+		TYPE_VECTOR4, TYPE_VECTOR4I, TYPE_QUATERNION:
+			var c4 := McpJsonValues.components(value, VECTOR4_KEYS)
+			if not c4.is_empty():
+				var v4 := Vector4(c4[0], c4[1], c4[2], c4[3])
+				if target_type == TYPE_VECTOR4:
+					return v4
+				return Vector4i(v4) if target_type == TYPE_VECTOR4I else Quaternion(v4.x, v4.y, v4.z, v4.w)
 		TYPE_RECT2:
+			var r := McpJsonValues.components(value, RECT_KEYS)
+			if not r.is_empty():
+				return Rect2(r[0], r[1], r[2], r[3])
 			if value is Dictionary and value.has("position") and value.has("size"):
 				var p: Variant = _coerce_value(value["position"], TYPE_VECTOR2)
 				var s: Variant = _coerce_value(value["size"], TYPE_VECTOR2)
 				if p is Vector2 and s is Vector2:
 					return Rect2(p, s)
 		TYPE_RECT2I:
+			var r := McpJsonValues.components(value, RECT_KEYS)
+			if not r.is_empty():
+				return Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3]))
 			if value is Dictionary and value.has("position") and value.has("size"):
 				var p: Variant = _coerce_value(value["position"], TYPE_VECTOR2I)
 				var s: Variant = _coerce_value(value["size"], TYPE_VECTOR2I)
@@ -1302,6 +1411,7 @@ func get_node_properties(params: Dictionary) -> Dictionary:
 			)
 		field_filter[str(f)] = true
 	var use_field_filter := not field_filter.is_empty()
+	var changed_only := bool(params.get("changed_only", false))
 
 	var properties: Array[Dictionary] = []
 	var editor_property_count := 0
@@ -1315,6 +1425,8 @@ func get_node_properties(params: Dictionary) -> Dictionary:
 			if not field_filter.has(prop.name):
 				continue
 			matched_fields[prop.name] = true
+		if changed_only and not VariantSerializer.differs_from_default(node, prop.name):
+			continue
 		# Null reads are values, not omissions: `script` on an unscripted node
 		# and unset Resource slots (mesh, material, …) read back null and must
 		# appear as "value": null with their declared type, so callers can tell
@@ -1418,6 +1530,13 @@ static func _serialize_value(value: Variant) -> Variant:
 	return VariantSerializer.serialize(value)
 
 
+## A resource with no file would print as "<Class#id>": name its class instead.
+static func _reply_value(value: Variant) -> Variant:
+	if value is Resource and value.resource_path.is_empty():
+		return value.get_class()
+	return _serialize_value(value)
+
+
 ## Rotate a node (2D or 3D).
 ## params: {path, degrees, axis? ("x"|"y"|"z"), relative?}
 func rotate_node(params: Dictionary) -> Dictionary:
@@ -1472,6 +1591,10 @@ func scale_node(params: Dictionary) -> Dictionary:
 	var resolved := _resolve_node(params)
 	if resolved.has("error"): return resolved
 	var node: Node = resolved.node
+	if not McpJsonValues._is_number(params.get("scale", 1.0)):
+		var shape_err = McpJsonValues.vector_param_error(params, "scale", 3 if node is Node3D else 2)
+		if shape_err != null:
+			return shape_err
 	var raw_scale = params.get("scale", 1.0)
 	var relative: bool = bool(params.get("relative", false))
 
@@ -1521,6 +1644,9 @@ func translate_node(params: Dictionary) -> Dictionary:
 	var resolved := _resolve_node(params)
 	if resolved.has("error"): return resolved
 	var node: Node = resolved.node
+	var shape_err = McpJsonValues.vector_param_error(params, "offset", 3 if node is Node3D else 2)
+	if shape_err != null:
+		return shape_err
 	var raw_offset = params.get("offset", [0.0, 0.0])
 	var relative: bool = bool(params.get("relative", true))
 

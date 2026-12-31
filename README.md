@@ -2,413 +2,118 @@
 
 # Godot MCP
 
-### Free and Open-Source Model Context Protocol Automation Plugin for the Godot Engine
+Let your AI app work inside the Godot editor: build scenes, write scripts, run the game and look at the result.
 
-[![MCP Protocol](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-8A2BE2?style=flat&labelColor=333A41)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v5.0.39-blue.svg?style=flat&labelColor=333A41)](https://github.com/bebabinlarsson-blip/Godot-MCP/releases)
 [![Godot](https://img.shields.io/badge/Godot-4.7+-478CBF?style=flat&logo=godotengine&logoColor=white&labelColor=333A41)](https://godotengine.org)
-[![Python](https://img.shields.io/badge/Python-3.11%20|%203.12%20|%203.13%20|%203.14-3776AB?style=flat&logo=python&logoColor=white&labelColor=333A41)](https://www.python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat&labelColor=333A41)](LICENSE)
-[![Cost](https://img.shields.io/badge/Cost-100%25%20Free-brightgreen.svg?style=flat&labelColor=333A41)](LICENSE)
-[![Credits](https://img.shields.io/badge/Credits-ghostySRC%20%26%20Bebabin-2ea44f.svg?style=flat&labelColor=333A41)](https://github.com/bebabinlarsson-blip/Godot-MCP)
 
-<br>
-
-<img src="docs/hero.png" alt="Godot MCP Banner" width="100%">
-
-<br>
-
-**100% Free & Open Source | Local by Default | No npm Packages**
-
-<br>
-
-**Compatible AI Clients**
-
-[Claude Code](https://claude.ai) | [Cursor](https://www.cursor.com) | [Antigravity](https://antigravity.google) | [VS Code / Cline](https://code.visualstudio.com) | [Windsurf](https://codeium.com/windsurf) | [GitHub Copilot](https://github.com/features/copilot) | [OpenAI Codex](https://openai.com)
+<img src="docs/hero.png" alt="Godot MCP banner" width="100%">
 
 </div>
 
----
+Free, open source, and local: the server only listens on your own computer. No account and no Node.js.
 
-## Overview
+## Install
 
-Godot MCP is a free, open-source editor add-on and Python server that connect AI coding assistants to the Godot Editor through the Model Context Protocol (MCP). This README describes [v5.0.39](https://github.com/bebabinlarsson-blip/Godot-MCP/releases/tag/v5.0.39).
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). It downloads everything else the server needs, the first time it starts.
+2. Download **godot-mcp-v5.1.0.zip** from the [latest release](https://github.com/bebabinlarsson-blip/Godot-MCP/releases/latest) and extract it into your Godot project folder, next to `project.godot`. You now have `addons/godot_ai/`.
+3. Open the project in Godot. Go to **Project > Project Settings > Plugins** and enable **Godot MCP Core**.
+4. The **Godot MCP** tab appears beside the Inspector. Wait for **Ready for your AI app**. The first start downloads the server and can take a minute.
+5. The AI apps found on your computer are connected automatically. If yours shows no **Connected**, press **Connect** next to it.
+6. Restart your AI app once, keep Godot open, and ask: *"Which scene is open in Godot?"*
 
-Unlike other solutions that rely on external websites, cloud subscriptions, device logins, or custom npm CLI wrappers, Godot MCP is designed to be a straightforward in-engine Godot plugin:
+It can set up Claude Code, Claude Desktop, Codex, Cursor, VS Code, Cline, Windsurf, Antigravity, Zed and more. If Godot cannot write an app's settings file, the tab shows the text to paste in by hand.
 
-* 100% Free and Open Source: Released under the permissive MIT license. No subscriptions, no paid tiers, and no paywalls.
-* Local only: the MCP server listens on your own computer and requires a per-launch bearer capability.
-* Godot add-ons plus Python server: Copy the add-ons into your project, enable them in Godot, and install Python 3.11–3.14 and `uv` so the editor can start the server. No npm or Node.js installation is required.
-* Engine Support: Runs as native GDScript in Standard and .NET editions of Godot 4.7 and newer on Windows, macOS, and Linux.
-* Typed tools: comprehensive scene building, node transformations, procedural animation, tilemap editing, collision creation, and direct GDScript evaluation.
-* Single Native Dock: Seamlessly integrated tab directly beside your Inspector with live activity monitoring, connection diagnostics, and memory indicators.
+To stop it from connecting apps by itself, turn off **Settings > Connect AI apps automatically** in the tab.
 
----
+**Updating:** close Godot, delete `addons/godot_ai/`, extract the new ZIP, open the project again.
 
-## Tool Families and Capabilities Matrix
+## Which Godot versions
 
-The main tool families (see [docs/TOOLS.md](docs/TOOLS.md) for the full list):
+| Godot | State |
+|---|---|
+| 4.8 stable | Every published operation is run against it before a release. |
+| 4.9 | Only a development build exists (4.9-dev1). Every published operation is run against that build. Later 4.9 builds may change things. |
+| 4.7 | Oldest supported version. Covered by the automatic tests, not by the full tool run. |
 
-| Family | Key Operations | Description |
-| :--- | :--- | :--- |
-| **ping** | `ping`, `mcp_ping` | Diagnostic readiness probe echoing engine status, version, process frames, and memory metrics. |
-| **node** | `node_create`, `node_set_property`, `node_get_properties`, `node_find`, `node_manage` | Find, spawn, modify, reparent, reorder, duplicate, delete, rotate, scale, and translate nodes in 2D and 3D with undo/redo. |
-| **scene** | `scene_open`, `scene_save`, `scene_get_hierarchy`, `scene_manage` | Open, save, create, close, inspect root hierarchies, and instantiate PackedScene prefabs. |
-| **script** | `script_create`, `script_patch`, `script_attach`, `script_manage` | Create, anchor-patch, read, detach, inspect symbols, validate syntax/compilation, and delete GDScript files. |
-| **filesystem** | `filesystem_manage` | List files, read/write text, delete, move, reimport, trigger scans, download assets from URL, and search free CC0 assets. |
-| **resource** | `resource_manage` | Search, load, assign, introspect, create, delete, and move .tres/.res assets, curve profiles, and environment setups. |
-| **screenshot** | `editor_screenshot`, `camera_manage` | High-fidelity captures of the 3D viewport, 2D viewport, active cameras, running game frames, and isolated node framing. |
-| **editor** | `editor_state`, `editor_manage`, `editor_reload_plugin` | Read editor lifecycle, inspect/set node selections, query performance monitors, clear logs, and execute safe restarts. |
-| **console** | `logs_read`, `editor_manage(logs_clear)` | Real-time structured log streaming from plugin events, editor output, debugger errors, and game runtime stdout/stderr. |
-| **reflection** | `omni_eval`, `omni_manage(call, get, set, inspect)` | Universal object reflection, dynamic method invocation, property getters/setters, and ClassDB discovery. |
-| **tilemap** | `tilemap_manage` | Direct editor tile painting, D4 rotation (0, 90, 180, 270 deg), flips, layer queries, and smart multi-genre layout generation. |
-| **tileset** | `tileset_manage` | Inspect atlas source tiles, extract texture slices, and introspect physics and navigation layers. |
-| **animation** | `animation_create`, `animation_manage` | Create AnimationPlayers, add property/method tracks, insert keyframes, set autoplay, and apply procedural motion presets. |
-| **physics** | `collision_shape_create`, `physics_shape_autofit` | Generate 2D and 3D collision bodies, autofit shapes to visual mesh bounds, and configure collision layers. |
-| **mesh** | `mesh_create_primitive` | Procedural generation of BoxMesh, SphereMesh, CylinderMesh, PlaneMesh, CapsuleMesh, and PrismMesh objects with materials. |
-| **shader** | `shader_create`, `material_manage` | Author GDShader files, create ShaderMaterials, set uniforms, and assign materials to CanvasItem or MeshInstance3D nodes. |
-| **game** | `game_manage`, `project_run` | Launch, stop, restart, and command the running game instance with game helper diagnostics. |
-| **input** | `input_map_manage` | Configure InputMap actions, bind keyboard and gamepad events, and query registered input actions. |
-| **ui** | `ui_manage`, `ui_semantic_tree`, `ui_click`, `ui_type` | Inspect the semantic control hierarchy of the editor UI, click buttons/tabs, and simulate input keystrokes. |
+## What it can do
 
----
+48 tools: 19 single-purpose tools and 29 grouped tools with 437 operations. [docs/TOOLS.md](docs/TOOLS.md) lists them all.
 
-## Godot access: settings and visual feedback
+- **Scenes and nodes:** build a whole node tree in one call, edit any property, connect signals. Edits to the open scene go through Godot's own undo.
+- **Scripts:** write, patch, attach and check GDScript, and look up engine classes.
+- **2D:** sprites, tile maps and tile sets, parallax, cameras, collision.
+- **3D:** meshes, materials, lights, environments, GridMaps, collision, navigation.
+- **Everything around it:** animation, particles, shaders, audio, UI and themes, input map, translations, import settings, export.
+- **Play and look:** run the game, press keys for an exact number of physics ticks, read the running game's nodes, and take screenshots.
+- **Project assets:** download a file or ZIP from a link, or pick from a short list of free CC0 packs.
 
-The AI can read and change Godot Editor Settings through
-`editor_settings_manage` (`list_settings`, `get_setting`, and `set_setting`).
-Project Settings are available through `project_manage` (`settings_get` and
-`settings_set`). Settings that can execute code during startup are deliberately
-restricted; use the validated main-scene and autoload tools for those changes.
+Some AI apps only accept a limited number of tools. Switch off the groups you do not need in the **Tools** part of the tab.
 
-`editor_screenshot` returns an actual MCP image block for the editor viewport
-or running game when `include_image=true`. Image-capable clients can inspect it
-directly. For text-only models, the optional Vision Routing feature can return
-a text description instead; see [Vision Routing](docs/vision-routing.md).
+## Without a window (headless)
 
-Use `batch_execute` when an edit needs several scene operations. It sends the
-commands in one MCP call and reduces repeated network round trips; it does not
-reduce the physical network latency of a single call.
+The plugin stays off in a headless editor unless you allow it, so that builds and CI are not affected:
 
-## Quick Start: 3 Simple Steps
-
-You do not need to register on any website or install any npm packages.
-
-### Step 1: Download and Extract the Plugin
-
-1. Download **godot-mcp-v5.0.39.zip** from the [v5.0.39 release](https://github.com/bebabinlarsson-blip/Godot-MCP/releases/tag/v5.0.39).
-2. Extract it into your Godot project root. The ZIP contains `godot_ai` inside `addons/`:
-
-```text
-your-godot-project/
-└── addons/
-    └── godot_ai/
-        ├── plugin.cfg
-        ├── plugin.gd
-        ├── godot_mcp_dock.gd
-        ├── connection.gd
-        ├── dispatcher.gd
-        └── handlers/
+```bash
+# Linux and macOS
+GODOT_AI_ALLOW_HEADLESS=1 godot --headless --editor --path my-project
 ```
 
-### Step 2: Enable the Plugin in Godot
-
-1. Open your project in Godot.
-2. Open **Project -> Project Settings -> Plugins**.
-3. Enable **Godot MCP Core**.
-4. The **Godot MCP** tab will appear beside your Inspector on the right-hand side.
-
-### Step 3: Configure Your AI Client
-
-Install [Python 3.11–3.14](https://www.python.org/downloads/) and [uv (`uvx`)](https://docs.astral.sh/uv/getting-started/installation/) on the computer running Godot. The add-on can configure supported local clients from its dock; for manual setup, use the versioned prebuilt backend wheel below. The first `uvx` launch downloads the pinned Python dependencies. Source builds stay disabled.
-
-#### Cursor
-Add to `.cursor/mcp.json`:
-```json
-{
-  "mcpServers": {
-    "godot-mcp": {
-      "command": "uvx",
-      "args": [
-        "--isolated",
-        "--no-config",
-        "--no-env-file",
-        "--no-sources",
-        "--no-build",
-        "--index-strategy", "first-index",
-        "--keyring-provider", "disabled",
-        "--index", "https://pypi.org/simple",
-        "--default-index", "https://pypi.org/simple",
-        "--find-links", "https://pypi.org/simple/godot-ai/",
-        "--link-mode", "copy",
-        "--from",
-        "https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v5.0.39/godot_ai-5.0.39-py3-none-any.whl",
-        "godot-ai"
-      ]
-    }
-  }
-}
-```
-
-#### Claude Desktop
-Add to `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json` | macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`):
-```json
-{
-  "mcpServers": {
-    "godot-mcp": {
-      "command": "uvx",
-      "args": [
-        "--isolated",
-        "--no-config",
-        "--no-env-file",
-        "--no-sources",
-        "--no-build",
-        "--index-strategy", "first-index",
-        "--keyring-provider", "disabled",
-        "--index", "https://pypi.org/simple",
-        "--default-index", "https://pypi.org/simple",
-        "--find-links", "https://pypi.org/simple/godot-ai/",
-        "--link-mode", "copy",
-        "--from",
-        "https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v5.0.39/godot_ai-5.0.39-py3-none-any.whl",
-        "godot-ai"
-      ]
-    }
-  }
-}
-```
-
-#### Google Antigravity
-In Antigravity or Gemini CLI configuration:
-```json
-{
-  "mcpServers": {
-    "godot-mcp": {
-      "command": "uvx",
-      "args": [
-        "--isolated",
-        "--no-config",
-        "--no-env-file",
-        "--no-sources",
-        "--no-build",
-        "--index-strategy", "first-index",
-        "--keyring-provider", "disabled",
-        "--index", "https://pypi.org/simple",
-        "--default-index", "https://pypi.org/simple",
-        "--find-links", "https://pypi.org/simple/godot-ai/",
-        "--link-mode", "copy",
-        "--from",
-        "https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v5.0.39/godot_ai-5.0.39-py3-none-any.whl",
-        "godot-ai"
-      ]
-    }
-  }
-}
-```
-
-#### VS Code (Cline / Roo Code)
-Add to Cline MCP settings:
-```json
-{
-  "mcpServers": {
-    "godot-mcp": {
-      "command": "uvx",
-      "args": [
-        "--isolated",
-        "--no-config",
-        "--no-env-file",
-        "--no-sources",
-        "--no-build",
-        "--index-strategy", "first-index",
-        "--keyring-provider", "disabled",
-        "--index", "https://pypi.org/simple",
-        "--default-index", "https://pypi.org/simple",
-        "--find-links", "https://pypi.org/simple/godot-ai/",
-        "--link-mode", "copy",
-        "--from",
-        "https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v5.0.39/godot_ai-5.0.39-py3-none-any.whl",
-        "godot-ai"
-      ]
-    }
-  }
-}
-```
-
-#### Windsurf
-Add to `~/.codeium/windsurf/mcp_config.json`:
-```json
-{
-  "mcpServers": {
-    "godot-mcp": {
-      "command": "uvx",
-      "args": [
-        "--isolated",
-        "--no-config",
-        "--no-env-file",
-        "--no-sources",
-        "--no-build",
-        "--index-strategy", "first-index",
-        "--keyring-provider", "disabled",
-        "--index", "https://pypi.org/simple",
-        "--default-index", "https://pypi.org/simple",
-        "--find-links", "https://pypi.org/simple/godot-ai/",
-        "--link-mode", "copy",
-        "--from",
-        "https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v5.0.39/godot_ai-5.0.39-py3-none-any.whl",
-        "godot-ai"
-      ]
-    }
-  }
-}
-```
-
-Keep Godot open while using the tools. These JSON examples are for clients running on the same computer as the editor. A client running on another machine or in the cloud cannot reach your Godot editor. The 1,820+ operations are grouped into a smaller MCP tool surface; clients load or search tool schemas according to their own capabilities.
-
----
-
-## TileMap Authoring and Direct Editor Placement Directive
-
-### The Direct Editor Placement Contract
-AI agents connected via Godot MCP follow a strict architectural rule:
-* **Always place tiles directly into the open editor scene**: Use `tilemap_manage` (`place_tile`, `set_cell`, `set_cells_rect`, `generate_layout`) to place tiles directly down into the `TileMap` or `TileMapLayer` node.
-* **Never write runtime procedural generation scripts in `_ready()`** unless the user explicitly requested runtime procedural level generation.
-* **Why this matters**: Direct placement in the editor gives immediate visual feedback, enables manual tweaking in the editor viewport, configures native Godot 2D physics collisions, and saves clean `.tscn` scene files without runtime overhead.
-
-### Dihedral D4 Rotation and Symmetry
-Tiles can be rotated clockwise by 90, 180, or 270 degrees and flipped horizontally or vertically with complete mathematical precision using an 8-state transition table that prevents bit-drift:
-* 0 degrees: Default orientation (alt = 0)
-* 90 degrees: Clockwise rotation (`transpose | flip_h`)
-* 180 degrees: Half rotation (`flip_h | flip_v`)
-* 270 degrees: Counter-clockwise rotation (`transpose | flip_v`)
-
-### Smart Genre Layout Generation
-The `generate_layout` operation can build complete genre-specific level layouts directly in the active editor scene:
-* `platformer`: Ground blocks with jump gaps, vertical boundary walls, stepping platforms at reachable jump heights, and floating challenge accents.
-* `topdown` / `rpg`: Perimeter stone walls with open doorway transitions, walkable floor tiles, and corner architectural accents.
-* `dungeon`: Thick perimeter walls with corridor access, walkable stone paths, and central structural columns.
-* `arena`: Symmetrical battle arena boundaries with strategic cover pillars.
-
----
-
-## Asset Downloader and Free CC0 Search
-
-AI assistants and developers can search for free CC0 assets and download them directly into the Godot project with automatic editor reimport:
-
-### Search Free CC0 Game Assets
-Search the built-in catalog of curated CC0 public domain game packs (Kenney tilesets, retro sound effects, UI elements, textures, and 3D models):
-```json
-{
-  "op": "search_assets",
-  "params": {
-    "query": "platformer",
-    "category": "tileset",
-    "limit": 10
-  }
-}
-```
-
-### Download Assets into `res://`
-Download any asset from a direct URL (or archive package) straight into your project:
-```json
-{
-  "op": "download_asset",
-  "params": {
-    "url": "https://raw.githubusercontent.com/KenneyNL/Starter-Kits/master/2D%20Platformer/assets/tilemap-characters_packed.png",
-    "path": "res://assets/tilesets/platformer_packed.png",
-    "reimport": true
-  }
-}
-```
-* Single files are written directly and immediately queued for `reimport`.
-* ZIP archives (`extract: true`) are safely uncompressed into the destination folder, followed by a full `scan_filesystem` to index all unpacked assets.
-
----
-
-## The Godot MCP Dock
-
-The single native Godot MCP dock lives beside the Inspector in Godot:
-
-* Live Status: Visual badge displaying connection status ([OK], [IDLE], [WAIT], [ERROR]).
-* Tool Call Feed: Live stream of AI commands as they are executed in the engine with millisecond timing.
-* Probe Diagnostics: Built-in ping and self-test trigger buttons to verify connection without leaving Godot.
-* Memory Metrics: Process frame count, active scene root, and static memory usage metrics.
-* Free Port Button: In case port 8000 is held by an orphaned process, a single click clears it and resets the local server.
-
----
-
-## System Architecture
-
-```mermaid
-flowchart TD
-    subgraph AI_Clients [Local AI Clients]
-        Claude[Claude Code / Desktop]
-        Cursor[Cursor IDE]
-        Antigravity[Google Antigravity]
-        VSCode[VS Code / Cline / Roo]
-        Windsurf[Windsurf IDE]
-    end
-
-    subgraph MCP_Server [Local MCP Server]
-        Stdio[Standard I/O Pipe]
-        Router[MCP Tool Router]
-        DirectRuntime[Direct Runtime Bridge]
-    end
-
-    subgraph Godot_Editor [Godot Engine Editor]
-        WSBridge[Local WebSocket :9500]
-        Dispatcher[McpDispatcher]
-        OmniHandler[Omni & Reflection Handler]
-        DomainHandlers[59 Domain Handlers]
-        EditorDock[Godot MCP Inspector Dock]
-    end
-
-    AI_Clients -->|MCP JSON-RPC| Stdio
-    Stdio --> Router
-    Router --> DirectRuntime
-    DirectRuntime <-->|Local Loopback Only| WSBridge
-    WSBridge <--> Dispatcher
-    Dispatcher --> OmniHandler
-    Dispatcher --> DomainHandlers
-    Dispatcher --> EditorDock
-```
-
----
-
-## Troubleshooting
-
-### Port 8000 In Use
-Check which process owns the HTTP port before restarting it. In the Godot MCP dock, use **Free Port & Replace Server** only for a server you own. The editor WebSocket uses port 9500 by default; port 8000 is the local HTTP endpoint.
-
-### Headless Execution
-To allow the plugin to run during headless testing or CI:
 ```powershell
-$env:GODOT_AI_ALLOW_HEADLESS="1"
+# Windows
+$env:GODOT_AI_ALLOW_HEADLESS = "1"
+godot --headless --editor --path my-project
 ```
 
-### Inspect before editing
+Enable the plugin once in the editor first, or add this to `project.godot`:
 
-`project_manage(op="get_map")` provides a small, read-only index of the open
-project's scenes, scripts, assets, resources, autoloads, and input actions.
-`tileset_manage(op="tileset_diagnose", params={"tileset_path": "res://..."})`
-reports atlas and texture problems; pass `check_collision=true` to flag tiles
-without polygons on a selected physics layer. Rotated alternatives alone are
-not considered broken.
+```ini
+[editor_plugins]
 
-`batch_execute(commands=[...], preview=true)` previews up to 30 `create_node`
-or `delete_node` edits in an open scene, shows scene nodes before and after,
-and undoes its changes. Call the same batch with `preview=false` to keep it.
-Preview does not capture screenshots or support file-writing commands.
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
+```
 
-Published v5 releases attach an add-ons-only ZIP after the release workflow
-verifies its structure and loads it into a fresh Godot project. Extract the ZIP
-at the project root, then enable the plugin in Godot's Project Settings.
+Games started from a headless editor are headless too. Editing, scripts, running and playing the game, tests and exports work.
+Tools that need a picture or the graphics card return the error `RENDERER_REQUIRED` at once: screenshots, viewport capture, movie recording and compute shaders.
 
----
+To get pictures with nothing on your screen, start Godot off-screen instead of with `--headless`:
 
-## Author and License
+```powershell
+# Windows: a separate desktop that is never shown
+uvx --from https://github.com/bebabinlarsson-blip/Godot-MCP/releases/download/v5.1.0/godot_ai-5.1.0-py3-none-any.whl godot-ai offscreen C:\path\to\godot.exe --editor --path my-project
+```
 
-* Project credits: **[Ghosty (@ghostySRC)](https://github.com/ghostySRC)** and **[Bebabin (@bebabinlarsson-blip)](https://github.com/bebabinlarsson-blip)**
-* License: [MIT License](LICENSE) (100% Free and Open Source)
+```bash
+# Linux
+xvfb-run godot --editor --path my-project
+```
 
-For Godot Asset Library listings, use the direct icon file:
-[Godot MCP Core](https://raw.githubusercontent.com/bebabinlarsson-blip/Godot-MCP/main/addons/godot_ai/icon.png).
+More in [docs/headless.md](docs/headless.md).
+
+## If something does not work
+
+- **The status is not green:** the line under it says what is wrong. **Settings > Restart server** and **Reload plugin** are in the same tab.
+- **Another program uses port 8000 or 9500:** change the port under **Settings > Ports**. The plugin never closes another program. See [docs/port-conflicts.md](docs/port-conflicts.md).
+- **A call failed:** the **Log** part of the tab lists every call. The error text says what to change.
+- **The AI app does not see any tools:** restart it, and check that Godot is open with the project.
+
+## Security
+
+The server accepts connections from your own computer only, needs a secret that is new for every start, and refuses requests that come from web pages. Opening it to your own network is possible under **Settings > Allow other computers**, and is off by default. The AI can run code in your project, so use it with projects and AI apps you trust, and keep your project in version control.
+
+No usage data is sent anywhere. See [docs/TELEMETRY.md](docs/TELEMETRY.md).
+
+## Coming from version 5.0
+
+- Update as above. On the first start the plugin rewrites the AI app entry it created for 5.0, unless **Connect AI apps automatically** is off; then press **Connect**. Restart your AI app once.
+- The old tool names still work, but AI apps now see a shorter list. [The table of old and new names](docs/TOOLS.md#names-from-version-50-and-older) also lists the few operations that were removed.
+- The remote connection for ChatGPT on the web is gone. Codex and other apps on your computer are not affected.
+- [CHANGELOG.md](CHANGELOG.md) has the rest.
+
+## Development
+
+[AGENTS.md](AGENTS.md) describes the repository, and [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) how to contribute.
+
+## Credits and license
+
+Project credits: [Ghosty (@ghostySRC)](https://github.com/ghostySRC) and [Bebabin (@bebabinlarsson-blip)](https://github.com/bebabinlarsson-blip). [MIT License](LICENSE).

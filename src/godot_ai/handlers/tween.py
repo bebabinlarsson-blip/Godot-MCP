@@ -42,7 +42,16 @@ async def tween_preset_animation(
     node_path: str = "",
     preset: str = "punch_scale",
     duration: float = 0.3,
-    **kwargs: Any,
+    *,
+    punch_factor: float | None = None,
+    amplitude: float | None = None,
+    bob_distance: float | None = None,
+    loops: int | None = None,
+    target_alpha: float | None = None,
+    flash_color: Any = None,
+    target_value: float | None = None,
+    drop_offset: float | None = None,
+    revolutions: float | None = None,
 ) -> dict[str, Any]:
     """Execute a procedural game-feel animation recipe on a node."""
     await require_writable_async(runtime)
@@ -51,7 +60,18 @@ async def tween_preset_animation(
         "preset": preset,
         "duration": duration,
     }
-    payload.update(kwargs)
+    optional = {
+        "punch_factor": punch_factor,
+        "amplitude": amplitude,
+        "bob_distance": bob_distance,
+        "loops": loops,
+        "target_alpha": target_alpha,
+        "flash_color": flash_color,
+        "target_value": target_value,
+        "drop_offset": drop_offset,
+        "revolutions": revolutions,
+    }
+    payload.update({key: value for key, value in optional.items() if value is not None})
     return await runtime.send_command(
         "tween_preset_animation",
         payload,

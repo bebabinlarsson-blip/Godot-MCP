@@ -191,6 +191,8 @@ func wire_render_texture(params: Dictionary) -> Dictionary:
 			target_property = "material_override:albedo_texture"
 		else:
 			target_property = "texture"
+	if not target_property.get_slice(":", 0) in target_node:
+		return ErrorCodes.make(ErrorCodes.PROPERTY_NOT_ON_CLASS, "%s has no property '%s'" % [target_node.get_class(), target_property])
 
 	## The scene root pins the action to the scene's history even when the
 	## material is a .tres file.
@@ -289,6 +291,9 @@ func set_viewport_properties(params: Dictionary) -> Dictionary:
 	var updated_props: Dictionary = {}
 
 	var changes: Dictionary = {}
+	var shape_err = McpJsonValues.vector_param_error(params, "size", 2)
+	if shape_err != null:
+		return shape_err
 	if params.has("size") and params["size"] is Array:
 		var s: Array = params["size"]
 		if s.size() >= 2:

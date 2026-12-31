@@ -15,6 +15,10 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 
 
 func query_path_2d(params: Dictionary) -> Dictionary:
+	for key in ["start", "end"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 2)
+		if shape_err != null:
+			return shape_err
 	var start_arr = params.get("start", [0.0, 0.0])
 	var end_arr = params.get("end", [0.0, 0.0])
 	var start := Vector2(float(start_arr[0]), float(start_arr[1]))
@@ -48,6 +52,10 @@ func query_path_2d(params: Dictionary) -> Dictionary:
 
 
 func query_path_3d(params: Dictionary) -> Dictionary:
+	for key in ["start", "end"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 3)
+		if shape_err != null:
+			return shape_err
 	var start_arr = params.get("start", [0.0, 0.0, 0.0])
 	var end_arr = params.get("end", [0.0, 0.0, 0.0])
 	var start := Vector3(float(start_arr[0]), float(start_arr[1]), float(start_arr[2]))

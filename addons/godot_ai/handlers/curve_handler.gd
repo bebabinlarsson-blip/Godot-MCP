@@ -149,7 +149,7 @@ func create_gradient(params: Dictionary) -> Dictionary:
 func create_gradient_texture(params: Dictionary) -> Dictionary:
 	var gradient: Gradient = null
 	var gradient_path: String = params.get("gradient_path", "")
-	var gradient_path_err = McpPathValidator.read_error(gradient_path, "gradient_path")
+	var gradient_path_err = McpPathValidator.resource_error(gradient_path, "gradient_path", "Gradient")
 	if gradient_path_err != null:
 		return gradient_path_err
 	if not gradient_path.is_empty() and ResourceLoader.exists(gradient_path):
@@ -217,7 +217,7 @@ func sample_curve(params: Dictionary) -> Dictionary:
 
 func sample_gradient(params: Dictionary) -> Dictionary:
 	var gradient_path: String = params.get("gradient_path", "")
-	var gradient_path_err = McpPathValidator.read_error(gradient_path, "gradient_path")
+	var gradient_path_err = McpPathValidator.resource_error(gradient_path, "gradient_path", "Gradient")
 	if gradient_path_err != null:
 		return gradient_path_err
 	var offset: float = float(params.get("offset", 0.5))

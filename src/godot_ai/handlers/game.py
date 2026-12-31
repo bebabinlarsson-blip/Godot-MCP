@@ -24,6 +24,7 @@ INPUT_SEQUENCE_TIMEOUT_SEC = 30.0
 ## a runaway `at_frame` from holding the deferred response open indefinitely.
 MAX_SEQUENCE_STEPS = 256
 MAX_SEQUENCE_FRAMES = 600
+SIMULATE_INPUT_FPS = 60.0
 
 
 async def _game_command(runtime: DirectRuntime, op: str, params: dict[str, Any]) -> dict:
@@ -71,12 +72,15 @@ async def game_get_node_info(
     runtime: DirectRuntime,
     path: str,
     include_properties: bool = True,
+    names: list[str] | None = None,
+    changed_only: bool = False,
 ) -> dict:
-    return await _game_command(
-        runtime,
-        "get_node_info",
-        {"path": path, "include_properties": include_properties},
-    )
+    params: dict[str, Any] = {"path": path, "include_properties": include_properties}
+    if names:
+        params["names"] = names
+    if changed_only:
+        params["changed_only"] = True
+    return await _game_command(runtime, "get_node_info", params)
 
 
 async def game_get_ui_elements(
@@ -112,7 +116,7 @@ async def game_input_key(
 async def game_input_mouse(
     runtime: DirectRuntime,
     event: str,
-    position: dict[str, Any] | None = None,
+    position: dict[str, Any] | list[float] | None = None,
     button: str = "left",
     pressed: bool = True,
 ) -> dict:
@@ -239,20 +243,26 @@ async def game_input_sequence(
     runtime: DirectRuntime,
     steps: list[dict[str, Any]],
     settle_frames: int = 0,
+    frames_per_second: float = 0.0,
 ) -> dict:
     """Apply a frame-timed action timeline in the running game in one call.
 
     Each step is ``{at_frame, action, pressed=True, strength=1.0}``; the game
-    applies each step's action on its scheduled frame, awaits ``settle_frames``
+    applies each step's action on its scheduled physics tick, awaits ``settle_frames``
     more, then replies once. See ``game_input_action`` for the per-step
-    semantics — this is the frame-accurate, multi-step form.
+    semantics — this is the frame-accurate, multi-step form. A
+    ``frames_per_second`` above 0 makes the game rescale the timeline to its own
+    physics tick rate.
     """
     normalized = _validate_input_sequence(steps, settle_frames)
+    params: dict[str, Any] = {"steps": normalized, "settle_frames": settle_frames}
+    if frames_per_second > 0:
+        params["frames_per_second"] = frames_per_second
     return await runtime.send_command(
         "game_command",
         {
             "op": "input_sequence",
-            "params": {"steps": normalized, "settle_frames": settle_frames},
+            "params": params,
         },
         timeout=INPUT_SEQUENCE_TIMEOUT_SEC,
     )
@@ -270,7 +280,7 @@ async def game_simulate_input(
     """Simulate virtual hardware or action input with duration and clean release.
 
     For action inputs with duration > 0, constructs an input_sequence timeline that
-    holds the action for the duration (assuming 60 FPS) and automatically releases it.
+    holds the action for the duration of game time and automatically releases it.
     For key inputs with duration > 0, presses the key, sleeps, and cleanly releases it.
     """
     if not action and not key:
@@ -278,13 +288,17 @@ async def game_simulate_input(
 
     if action:
         if duration > 0.0 and press:
-            max_frames = MAX_SEQUENCE_FRAMES - settle_frames - 5
-            duration_frames = max(1, min(int(round(duration * 60.0)), max_frames))
+            duration_frames = max(1, round(duration * SIMULATE_INPUT_FPS))
             steps = [
                 {"at_frame": 0, "action": action, "pressed": True, "strength": strength},
                 {"at_frame": duration_frames, "action": action, "pressed": False, "strength": 0.0},
             ]
-            return await game_input_sequence(runtime, steps=steps, settle_frames=settle_frames)
+            return await game_input_sequence(
+                runtime,
+                steps=steps,
+                settle_frames=settle_frames,
+                frames_per_second=SIMULATE_INPUT_FPS,
+            )
         else:
             return await game_input_action(runtime, action=action, pressed=press, strength=strength)
 
@@ -307,7 +321,7 @@ async def game_run_playtest_suite(
     steps: list[dict[str, Any]],
     timeout: float = 10.0,
 ) -> dict:
-    """Execute an automated in-engine playtest suite at 60 FPS and return assertion results."""
+    """Run a playtest inside the game, timed in physics ticks, and return assertion results."""
     if not isinstance(steps, list) or not steps:
         raise _invalid_params("Parameter 'steps' must be a non-empty list")
     suite_timeout = max(1.0, float(timeout))

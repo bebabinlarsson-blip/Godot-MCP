@@ -217,6 +217,22 @@ static func read_error(path: String, param_name: String = "path") -> Variant:
 	return null if path.is_empty() else loadable_error(path, param_name)
 
 
+## For a resource a handler loads into a property: without this a missing file or
+## the wrong kind of resource was skipped and the call still answered ok.
+static func resource_error(path: String, param_name: String, type_name: String) -> Variant:
+	if path.is_empty():
+		return null
+	var err = loadable_error(path, param_name)
+	if err != null:
+		return err
+	if not ResourceLoader.exists(path):
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "%s: no resource at %s" % [param_name, path])
+	var res := load(path)
+	if res == null or not res.is_class(type_name):
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "%s: %s is not a %s" % [param_name, path, type_name])
+	return null
+
+
 ## Validate a write/read `res://` path and return a ready error dict, or null
 ## when the path is fine. The single wrapper every handler should use so the
 ## error code (VALUE_OUT_OF_RANGE — a bad path is a value-domain error) stays

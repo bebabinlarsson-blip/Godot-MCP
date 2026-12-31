@@ -20,11 +20,12 @@ Resource form: ``godot://scene/current`` and ``godot://scene/hierarchy``
 — prefer for active-session reads.
 
 Ops:
-  • create(path, root_type="Node3D", root_name="")
+  • create(path, root_type="Node3D", root_name="", overwrite=False)
         Create the initial .tscn with the given root and open it. root_name
         defaults to filename basename when empty. This initial root is written
         immediately, but later node_create/node_set_property mutations remain
-        in editor memory until scene_save or save_as is called.
+        in editor memory until scene_save or save_as is called. An existing
+        file is an error unless overwrite=True.
   • save_as(path)
         Save the currently edited scene to a new file path.
   • get_roots()
@@ -37,6 +38,11 @@ Ops:
         orphan collision shapes, unassigned shapes, non-uniform scaling, missing
         textures, camera configuration, and control hierarchy with actionable
         error/warning reports and fix suggestions.
+  • save_branch_as_scene(path, save_path, overwrite=False)
+        Save the node at path and its children as save_path (.tscn) and put an
+        instance of it in the same place. Undoable (the file stays). Refused when
+        a saved signal connection crosses the branch boundary. NodePath values
+        that point across it are not rewritten.
 """
 
 
@@ -131,6 +137,7 @@ def register_scene_tools(mcp: FastMCP, *, include_non_core: bool = True) -> None
             "get_roots": scene_handlers.scene_get_roots,
             "instantiate_batch": scene_handlers.scene_instantiate_batch,
             "diagnose": scene_handlers.scene_diagnose,
+            "save_branch_as_scene": scene_handlers.scene_save_branch_as_scene,
         },
         read_resource_forms={
             ## get_roots lists root nodes of every open scene; the

@@ -99,6 +99,10 @@ func get_display_info(_params: Dictionary) -> Dictionary:
 
 func set_window_rect(params: Dictionary) -> Dictionary:
 	var updated: Dictionary = {}
+	for key in ["size", "position"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 2)
+		if shape_err != null:
+			return shape_err
 	if params.has("size") and params["size"] is Array:
 		var s: Array = params["size"]
 		if s.size() >= 2:

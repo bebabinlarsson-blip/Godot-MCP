@@ -426,6 +426,16 @@ func _call_handler(command: String, params: Dictionary) -> Dictionary:
 				% [command, args_json, compact_backtrace]
 			)
 		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, msg)
+	return _name_value_param(result, params)
+
+
+## A type error about `value` must say so: the coercers only see the value, not its name.
+func _name_value_param(result: Dictionary, params: Dictionary) -> Dictionary:
+	var error: Dictionary = result.get("error", {})
+	var message := str(error.get("message", ""))
+	var about_type: bool = error.get("code") == ErrorCodes.WRONG_TYPE or message.begins_with("Expected ")
+	if about_type and params.has("value") and not "value" in message:
+		return ErrorCodes.prefix_message(result, "param 'value'")
 	return result
 
 

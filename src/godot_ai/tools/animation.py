@@ -39,7 +39,15 @@ Ops:
   • list(player_path)
         List animations with length, loop_mode, track_count.
   • get(player_path, animation_name)
-        Inspect a clip's tracks and keyframes in detail.
+        Inspect a clip's tracks and keyframes in detail (the key list).
+  • insert_key(player_path, animation_name, track_path="", time, value,
+                transition="linear", track_index=None)
+  • change_key(player_path, animation_name, track_path="", key_index=None,
+                time=None, value=None, new_time=None, transition=None, track_index=None)
+  • delete_key(player_path, animation_name, track_path="", key_index=None,
+                time=None, track_index=None)
+        Edit one key; all undoable. Name the track by track_path or track_index,
+        the key by key_index or time. Method key value: {"method", "args"}.
   • create_simple(player_path, name, tweens, length=None, loop_mode="none",
                    overwrite=False)
         High-level: build a multi-track clip from tween specs in one call.
@@ -135,6 +143,9 @@ def register_animation_tools(mcp: FastMCP) -> None:
             "create_animated_sprite": animation_handlers.animation_create_animated_sprite,
             "scaffold_state_machine": animation_handlers.animation_scaffold_state_machine,
             "scaffold_locomotion_tree": animation_handlers.animation_scaffold_locomotion_tree,
+            "insert_key": animation_handlers.animation_insert_key,
+            "change_key": animation_handlers.animation_change_key,
+            "delete_key": animation_handlers.animation_delete_key,
         },
         read_resource_forms={
             ## No `godot://animations` resource exists. Animation reads are

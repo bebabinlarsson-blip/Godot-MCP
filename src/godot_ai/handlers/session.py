@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from godot_ai.godot_client.client import GodotCommandError
+from godot_ai.protocol.errors import ErrorCode
 from godot_ai.runtime.direct import DirectRuntime
 
 
@@ -56,33 +58,27 @@ def session_activate(runtime: DirectRuntime, session_id: str) -> dict:
                 "matched_name": matches[0].name,
             }
         if len(matches) > 1:
-            return {
-                "status": "error",
-                "message": (
+            raise GodotCommandError(
+                code=ErrorCode.INVALID_PARAMS,
+                message=(
                     f"Hint '{session_id}' matched {len(matches)} sessions; "
                     "provide a more specific substring or an exact session_id"
                 ),
-                "candidates": [
-                    {
-                        "session_id": match.session_id,
-                        "name": match.name,
-                        "project_path": match.project_path,
-                    }
-                    for match in matches
-                ],
-            }
+                data={"candidates": [_brief(match) for match in matches]},
+            )
 
+    raise GodotCommandError(
+        code=ErrorCode.INVALID_PARAMS,
+        message=f"No session matches '{session_id}'",
+        data={"available": [_brief(session) for session in sessions]},
+    )
+
+
+def _brief(session) -> dict:
     return {
-        "status": "error",
-        "message": f"No session matches '{session_id}'",
-        "available": [
-            {
-                "session_id": session.session_id,
-                "name": session.name,
-                "project_path": session.project_path,
-            }
-            for session in sessions
-        ],
+        "session_id": session.session_id,
+        "name": session.name,
+        "project_path": session.project_path,
     }
 
 

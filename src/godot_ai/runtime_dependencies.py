@@ -9,7 +9,6 @@ RUNTIME_DEPENDENCIES = {
     "anyio": "4.17.0",
     "fastmcp": "4.2.12",
     "h11": "0.16.0",
-    "httpx": "0.29.0",
     "httpx2": "2.18.4",
     "mcp": "2.4.1",
     "pydantic": "2.14.4",

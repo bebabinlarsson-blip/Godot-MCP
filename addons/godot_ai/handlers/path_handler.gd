@@ -125,6 +125,9 @@ func scaffold_path(params: Dictionary) -> Dictionary:
 	var with_follow: bool = params.get("with_follow", true)
 	var loop: bool = params.get("loop", true)
 
+	if not type_str.to_lower() in ["path2d", "path3d"]:
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Unknown type '%s'. Valid: Path2D, Path3D" % type_str)
+
 	var path_node: Node = null
 	var follow_node: Node = null
 

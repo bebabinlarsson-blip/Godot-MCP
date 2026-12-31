@@ -6,7 +6,7 @@ import io
 import zipfile
 from pathlib import Path
 
-import httpx
+import httpx2
 
 from godot_ai.handlers._readiness import require_writable_async
 from godot_ai.runtime.direct import DirectRuntime
@@ -256,7 +256,7 @@ async def filesystem_download_asset(
     rel_subpath = effective_path[6:].lstrip("/\\")
     dest_path = project_root / rel_subpath
 
-    async with httpx.AsyncClient(follow_redirects=True, timeout=60.0) as client:
+    async with httpx2.AsyncClient(follow_redirects=True, timeout=60.0) as client:
         response = await client.get(url)
         response.raise_for_status()
         content = response.content
@@ -340,3 +340,14 @@ def filesystem_search_assets(
         "total_results": len(matches),
         "assets": matches,
     }
+
+
+async def filesystem_get_import_settings(runtime: DirectRuntime, path: str) -> dict:
+    return await runtime.send_command("import_settings_get", {"path": path})
+
+
+async def filesystem_set_import_settings(runtime: DirectRuntime, path: str, options: dict) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "import_settings_set", {"path": path, "options": options}, timeout=120.0
+    )

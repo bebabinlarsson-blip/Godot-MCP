@@ -461,7 +461,7 @@ async def animation_scaffold_state_machine(
 async def animation_scaffold_locomotion_tree(
     runtime: DirectRuntime,
     player_path: str,
-    states: dict[str, dict[str, str]] | None = None,
+    states: dict[str, dict[str, str]] | list[str] | None = None,
     name: str = "AnimationTree",
     blend_mode: str = "interpolated",
 ) -> dict:
@@ -477,3 +477,80 @@ async def animation_scaffold_locomotion_tree(
     if states is not None:
         params["states"] = states
     return await runtime.send_command("animation_scaffold_locomotion_tree", params)
+
+
+async def animation_insert_key(
+    runtime: DirectRuntime,
+    player_path: str,
+    animation_name: str,
+    track_path: str = "",
+    track_index: int | None = None,
+    time: float | None = None,
+    value: object | None = None,
+    transition: object | None = None,
+) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "animation_insert_key",
+        {
+            "player_path": player_path,
+            "animation_name": animation_name,
+            "track_path": track_path,
+            "track_index": track_index,
+            "time": time,
+            "value": value,
+            "transition": transition,
+        },
+    )
+
+
+async def animation_change_key(
+    runtime: DirectRuntime,
+    player_path: str,
+    animation_name: str,
+    track_path: str = "",
+    track_index: int | None = None,
+    key_index: int | None = None,
+    time: float | None = None,
+    value: object | None = None,
+    new_time: float | None = None,
+    transition: object | None = None,
+) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "animation_change_key",
+        {
+            "player_path": player_path,
+            "animation_name": animation_name,
+            "track_path": track_path,
+            "track_index": track_index,
+            "key_index": key_index,
+            "time": time,
+            "value": value,
+            "new_time": new_time,
+            "transition": transition,
+        },
+    )
+
+
+async def animation_delete_key(
+    runtime: DirectRuntime,
+    player_path: str,
+    animation_name: str,
+    track_path: str = "",
+    track_index: int | None = None,
+    key_index: int | None = None,
+    time: float | None = None,
+) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "animation_delete_key",
+        {
+            "player_path": player_path,
+            "animation_name": animation_name,
+            "track_path": track_path,
+            "track_index": track_index,
+            "key_index": key_index,
+            "time": time,
+        },
+    )

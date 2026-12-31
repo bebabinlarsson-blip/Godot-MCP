@@ -1,6 +1,7 @@
 @tool
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
 ## Handles 2D and 3D physics joints scaffolding, configuration, and inspection.
@@ -37,9 +38,17 @@ func scaffold_joint_2d(params: Dictionary) -> Dictionary:
 	var node_a: String = params.get("node_a_path", "")
 	var node_b: String = params.get("node_b_path", "")
 	if not node_a.is_empty():
-		joint.node_a = NodePath(node_a)
+		var path_a: Variant = _child_node_path(scene_root, parent, node_a, "node_a_path")
+		if path_a is Dictionary:
+			joint.free()
+			return path_a
+		joint.node_a = path_a
 	if not node_b.is_empty():
-		joint.node_b = NodePath(node_b)
+		var path_b: Variant = _child_node_path(scene_root, parent, node_b, "node_b_path")
+		if path_b is Dictionary:
+			joint.free()
+			return path_b
+		joint.node_b = path_b
 
 	_add_to_scene(parent, joint, scene_root)
 
@@ -78,9 +87,17 @@ func scaffold_joint_3d(params: Dictionary) -> Dictionary:
 	var node_a: String = params.get("node_a_path", "")
 	var node_b: String = params.get("node_b_path", "")
 	if not node_a.is_empty():
-		joint.node_a = NodePath(node_a)
+		var path_a: Variant = _child_node_path(scene_root, parent, node_a, "node_a_path")
+		if path_a is Dictionary:
+			joint.free()
+			return path_a
+		joint.node_a = path_a
 	if not node_b.is_empty():
-		joint.node_b = NodePath(node_b)
+		var path_b: Variant = _child_node_path(scene_root, parent, node_b, "node_b_path")
+		if path_b is Dictionary:
+			joint.free()
+			return path_b
+		joint.node_b = path_b
 
 	_add_to_scene(parent, joint, scene_root)
 
@@ -103,9 +120,11 @@ func configure_joint(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Joint node not found: %s" % joint_path)
 
 	var properties: Dictionary = params.get("properties", {})
-	var changes: Dictionary = {}
-	for prop_name in properties:
-		changes[str(prop_name)] = properties[prop_name]
+	## Unknown names and values of the wrong type are refused, not counted.
+	var coerced := NodeHandler.coerce_properties(joint, properties)
+	if coerced.has("error"):
+		return coerced
+	var changes: Dictionary = coerced.values
 
 	var reply := {
 		"success": true,

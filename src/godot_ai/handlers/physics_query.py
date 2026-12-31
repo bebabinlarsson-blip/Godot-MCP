@@ -80,12 +80,16 @@ async def physics_query_intersect_shape_3d(
     shape_type: str = "sphere",
     radius: float = 1.0,
     max_results: int = 32,
+    position: list[float] | dict[str, float] | None = None,
+    collision_mask: int = 0xFFFFFFFF,
 ) -> dict[str, Any]:
     """Query 3D colliders overlapping a shape in world space."""
     params: dict[str, Any] = {
         "shape_type": shape_type,
         "radius": radius,
         "max_results": max_results,
+        "position": position or [0.0, 0.0, 0.0],
+        "collision_mask": collision_mask,
     }
     return await runtime.send_command("physics_query_intersect_shape_3d", params, timeout=5.0)
 
@@ -95,11 +99,15 @@ async def physics_query_cast_motion_3d(
     shape_type: str = "sphere",
     radius: float = 1.0,
     motion: list[float] | None = None,
+    position: list[float] | dict[str, float] | None = None,
+    collision_mask: int = 0xFFFFFFFF,
 ) -> dict[str, Any]:
     """Simulate motion of a shape to test collision prediction fractions."""
     params: dict[str, Any] = {
         "shape_type": shape_type,
         "radius": radius,
         "motion": motion or [0.0, -1.0, 0.0],
+        "position": position or [0.0, 0.0, 0.0],
+        "collision_mask": collision_mask,
     }
     return await runtime.send_command("physics_query_cast_motion_3d", params, timeout=5.0)

@@ -4,7 +4,7 @@ Ported from CoplayDev/unity-mcp's ``core/telemetry.py`` + ``core/telemetry_decor
 and simplified:
 
 * Single combined sync/async decorator (`telemetry_tool` / `telemetry_resource`).
-* ``httpx`` only — no urllib fallback (httpx is a fastmcp transitive dep).
+* ``httpx2`` only (what fastmcp 4 uses) — no urllib fallback.
 * No pyproject.toml walk — ``godot_ai.__version__`` is canonical.
 * Single opt-out env (``GODOT_AI_DISABLE_TELEMETRY``) plus the shared
   ``DISABLE_TELEMETRY``.
@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any, get_type_hints
 from urllib.parse import urlparse
 
-import httpx
+import httpx2
 
 from godot_ai import __version__ as _PACKAGE_VERSION
 from godot_ai.protocol.errors import EditorNotReadySubCode, ErrorCode
@@ -368,7 +368,7 @@ class TelemetryCollector:
         ## and torn down in shutdown(). Reusing the client keeps the
         ## TLS handshake + connection pool warm across records — a real
         ## win on busy sessions that fire dozens of events.
-        self._client: httpx.Client | None = None
+        self._client: httpx2.Client | None = None
         if not self.config.enabled:
             return
 
@@ -497,7 +497,7 @@ class TelemetryCollector:
         ## ``self._client`` is safe against double-construct. The
         ## race we *do* have to avoid is closing ``self._client``
         ## while the worker is mid-``post(...)``: closing an
-        ## ``httpx.Client`` from another thread while a request is
+        ## ``httpx2.Client`` from another thread while a request is
         ## in flight is not an invariant httpx documents, and with
         ## ``GODOT_AI_TELEMETRY_TIMEOUT`` allowed to exceed
         ## ``SHUTDOWN_TIMEOUT`` the worker can still be inside
@@ -577,11 +577,11 @@ class TelemetryCollector:
                 ## carrying the persistent customer_uuid — routing around the
                 ## endpoint validation that exists precisely to keep those
                 ## records off cleartext transports (#532).
-                self._client = httpx.Client(timeout=self.config.timeout, trust_env=False)
+                self._client = httpx2.Client(timeout=self.config.timeout, trust_env=False)
             response = self._client.post(endpoint, json=payload)
             if not 200 <= response.status_code < 300:
                 logger.debug("Telemetry endpoint returned HTTP %s", response.status_code)
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             logger.debug("Telemetry POST failed: %s", exc)
 
 

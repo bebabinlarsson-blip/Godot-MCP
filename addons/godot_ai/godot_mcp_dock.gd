@@ -9,14 +9,13 @@ extends VBoxContainer
 ## the settings; the dock emits intents and paints the snapshots it is given, so
 ## detaching it never destroys running work.
 
-signal update_requested
 signal client_action_requested(client_id: String, action: String)
 signal client_status_refresh_requested(client_ids: Array[String], force: bool)
 signal lifecycle_action_requested(action: int)
 signal mcp_logging_changed(enabled: bool)
 signal plugin_reload_requested(reason: String)
 signal settings_apply_requested(changes: Dictionary, reload: bool)
-signal post_update_action_requested(action: String)
+signal endpoint_retry_requested
 
 enum LifecycleAction { RECOVER_INCOMPATIBLE = 0, RESTART_SERVER = 1 }
 
@@ -53,7 +52,8 @@ var _update_banner: PanelContainer
 var _update_label: Label
 var _update_status_label: Label
 var _update_btn: Button
-var _post_update_action := ""
+var _release_url := ""
+var _endpoint_retry_pending := false
 
 var _tabs: TabContainer
 var _client_hint: Label
@@ -184,7 +184,7 @@ func _build_update_banner() -> void:
 	box.add_child(_update_status_label)
 	_update_label = _label("", true)
 	box.add_child(_update_label)
-	_update_btn = _button("Update", _on_update_pressed)
+	_update_btn = _button("Open release page", _on_update_pressed)
 	box.add_child(_update_btn)
 	add_child(_update_banner)
 
@@ -567,16 +567,17 @@ func _apply_ports(http: int, ws: int) -> void:
 # ---------------------------------------------------------------------------
 
 func present_update_check(result: Dictionary) -> void:
+	_release_url = str(result.get("url", ""))
 	_update_label.text = str(result.get("label_text", ""))
 	_update_banner.visible = true
 
 
 ## Applies only the keys that are present: progress arrives as partial states.
 func present_update_state(state: Dictionary) -> void:
-	if state.has("post_update_action"):
-		_post_update_action = str(state.post_update_action)
-		if _post_update_action.is_empty():
-			_update_btn.text = "Update"
+	if state.has("endpoint_retry"):
+		_endpoint_retry_pending = bool(state.endpoint_retry)
+		if not _endpoint_retry_pending:
+			_update_btn.text = "Open release page"
 	if state.has("button_text"):
 		_update_btn.text = str(state.button_text)
 	if state.has("button_disabled"):
@@ -591,10 +592,10 @@ func present_update_state(state: Dictionary) -> void:
 
 
 func _on_update_pressed() -> void:
-	if _post_update_action.is_empty():
-		update_requested.emit()
-	else:
-		post_update_action_requested.emit(_post_update_action)
+	if _endpoint_retry_pending:
+		endpoint_retry_requested.emit()
+	elif not _release_url.is_empty():
+		OS.shell_open(_release_url)
 
 
 ## Godot can leave its shared progress dialog under one of our modal windows.

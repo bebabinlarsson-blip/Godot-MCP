@@ -40,6 +40,8 @@ Ops:
   • generate_procedural_sfx(preset="jump", dest_path="", duration=0.0, sample_rate=22050)
         Synthesize a chiptune PCM .wav sound effect directly into res://.
         Presets: jump | coin | laser | hit | explosion | powerup | step | click.
+        For live synthesis with AudioStreamGenerator instead: on web exports
+        set the player's playback_type to 1 (STREAM), or nothing is heard.
   • scaffold_buses(volumes=None)
         Configure standard Master, Music, SFX, and UI audio buses in AudioServer.
   • scaffold_music_player(parent_path="", name="MusicPlayer", stream_path="",

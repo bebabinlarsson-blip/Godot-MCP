@@ -86,6 +86,9 @@ func generate_surface_mesh(params: Dictionary) -> Dictionary:
 			saved = true
 
 	var attach_to: String = params.get("attach_to", "")
+	if not attach_to.is_empty() and (_get_scene_root() == null
+			or _find_scene_node(_get_scene_root(), attach_to) == null):
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "attach_to: node not found: %s" % attach_to)
 	var attached := false
 	var scene_root := _get_scene_root()
 	if not attach_to.is_empty() and scene_root != null:
@@ -180,6 +183,9 @@ func create_primitive(params: Dictionary) -> Dictionary:
 	if save_path_err != null:
 		return save_path_err
 	var attach_to: String = params.get("attach_to", "")
+	if not attach_to.is_empty() and (_get_scene_root() == null
+			or _find_scene_node(_get_scene_root(), attach_to) == null):
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "attach_to: node not found: %s" % attach_to)
 
 	var mesh: PrimitiveMesh = null
 	match prim_type.to_lower():

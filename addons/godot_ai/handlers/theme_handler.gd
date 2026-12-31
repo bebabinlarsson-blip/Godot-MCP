@@ -142,7 +142,7 @@ func _set_scalar(
 	if raw_value == null:
 		return ErrorCodes.make(
 			ErrorCodes.VALUE_OUT_OF_RANGE,
-			"Invalid %s value: null (pass a concrete value; use the appropriate clear command to remove a slot)" % kind
+			"Invalid %s in param 'value': null (pass a concrete value; use the appropriate clear command to remove a slot)" % kind
 		)
 	var parsed = parser.call(raw_value)
 	if parsed == null:

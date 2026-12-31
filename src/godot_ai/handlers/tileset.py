@@ -175,3 +175,58 @@ async def tileset_scaffold_terrain_bitmasks(
     if tiles is not None:
         params["tiles"] = tiles
     return await runtime.send_command("tileset_scaffold_terrain_bitmasks", params)
+
+
+async def tileset_add_custom_data_layer(
+    runtime: DirectRuntime, tileset_path: str, name: str, type: str
+) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "tileset_add_custom_data_layer",
+        {"tileset_path": tileset_path, "name": name, "type": type},
+    )
+
+
+async def tileset_set_tile_data(
+    runtime: DirectRuntime,
+    tileset_path: str,
+    source_id: int,
+    atlas_col: int = 0,
+    atlas_row: int = 0,
+    custom_data: dict | None = None,
+    terrain_set: int | None = None,
+    terrain: int | None = None,
+    peering_bits: dict | None = None,
+) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "tileset_set_tile_data",
+        {
+            "tileset_path": tileset_path,
+            "source_id": source_id,
+            "atlas_col": atlas_col,
+            "atlas_row": atlas_row,
+            "custom_data": custom_data or {},
+            "terrain_set": terrain_set,
+            "terrain": terrain,
+            "peering_bits": peering_bits or {},
+        },
+    )
+
+
+async def tileset_get_tile_data(
+    runtime: DirectRuntime,
+    tileset_path: str,
+    source_id: int,
+    atlas_col: int = 0,
+    atlas_row: int = 0,
+) -> dict:
+    return await runtime.send_command(
+        "tileset_get_tile_data",
+        {
+            "tileset_path": tileset_path,
+            "source_id": source_id,
+            "atlas_col": atlas_col,
+            "atlas_row": atlas_row,
+        },
+    )

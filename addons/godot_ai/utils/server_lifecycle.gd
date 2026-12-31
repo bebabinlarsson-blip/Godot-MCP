@@ -1553,7 +1553,7 @@ static func _blocked_probe_result(
 	if not detail.is_empty():
 		message = "Port %d is occupied by another process (%s)." % [port, detail]
 	if replaceable:
-		message = "Port %d is occupied by godot-ai v%s; choose Replace to continue." % [port, version]
+		message = "Port %d is occupied by godot-ai v%s; choose Replace to continue. If it comes back, quit the AI app that started it." % [port, version]
 	return {
 		"outcome": "blocked",
 		"reason": reason,

@@ -95,3 +95,27 @@ async def gridmap_list_library_items(
     count: int}`` so agents can discover item ids before placing cells.
     """
     return await runtime.send_command("gridmap_list_library_items", {"path": path})
+
+
+async def gridmap_create_library(
+    runtime: DirectRuntime,
+    save_path: str,
+    source_scene: str = "",
+    meshes: list | None = None,
+    collision: str = "trimesh",
+    gridmap_path: str = "",
+    overwrite: bool = False,
+) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "gridmap_create_library",
+        {
+            "save_path": save_path,
+            "source_scene": source_scene,
+            "meshes": meshes or [],
+            "collision": collision,
+            "gridmap_path": gridmap_path,
+            "overwrite": overwrite,
+        },
+        timeout=120.0,
+    )

@@ -46,12 +46,8 @@ dependencies = [
     "mcp==2.4.1",
     "websockets==17.4",
     "pydantic==2.14.4",
-    # The attach bridge uses AsyncClient, transport errors, and granular
-    # connect/read/write/pool timeouts directly. Do not rely on FastMCP's
-    # transitive installation for this public runtime dependency.
-    "httpx==0.29.0",
-    # FastMCP 4 and the MCP 2 SDK speak httpx2; the attach bridge hands them
-    # its own AsyncClient and classifies its exceptions.
+    # Declared directly: the server and attach bridge use it, as FastMCP 4
+    # and the MCP 2 SDK do (the bridge hands them its own AsyncClient).
     "httpx2==2.18.4",
     # asgi.py imports these directly; declare them instead of relying on
     # them arriving transitively through fastmcp (audit backlog).
@@ -85,12 +81,8 @@ dev = [
     # Used by script/ci-game-capture-smoke to decode PNG frames from the
     # running game and assert the expected colored quadrants are present.
     "pillow>=13.0.0",
-    # Reviewed harness only: identity-bound release resource measurements.
+    # Editor tests and the nightly storm measurements read process identity.
     "psutil==7.2.2",
-    # The closed-editor installer (script/v4-release) verifies release
-    # signatures with it. release_verify imports it lazily, so the server
-    # package never loads it at runtime.
-    "cryptography>=51.0.1",
 ]
 build = [
     "build==1.6.1",

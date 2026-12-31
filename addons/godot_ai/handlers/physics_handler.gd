@@ -13,6 +13,10 @@ func _init(undo_redo: EditorUndoRedoManager, connection: McpConnection = null) -
 
 
 func raycast_2d(params: Dictionary) -> Dictionary:
+	for key in ["from_pos", "to_pos"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 2)
+		if shape_err != null:
+			return shape_err
 	var scene_root := EditorInterface.get_edited_scene_root()
 	if scene_root == null:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene open")
@@ -62,6 +66,10 @@ func raycast_2d(params: Dictionary) -> Dictionary:
 
 
 func raycast_3d(params: Dictionary) -> Dictionary:
+	for key in ["from_pos", "to_pos"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 3)
+		if shape_err != null:
+			return shape_err
 	var scene_root := EditorInterface.get_edited_scene_root()
 	if scene_root == null:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene open")
@@ -111,6 +119,10 @@ func raycast_3d(params: Dictionary) -> Dictionary:
 
 
 func query_point_2d(params: Dictionary) -> Dictionary:
+	for key in ["point"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 2)
+		if shape_err != null:
+			return shape_err
 	var scene_root := EditorInterface.get_edited_scene_root()
 	if scene_root == null:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene open")
@@ -211,6 +223,10 @@ func scaffold_sensor(params: Dictionary) -> Dictionary:
 
 
 func query_point_3d(params: Dictionary) -> Dictionary:
+	for key in ["point"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 3)
+		if shape_err != null:
+			return shape_err
 	var scene_root := EditorInterface.get_edited_scene_root()
 	if scene_root == null:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene open")
@@ -348,6 +364,10 @@ func set_layer_names(params: Dictionary) -> Dictionary:
 
 	var layers: Dictionary = params.get("layers", {})
 	var applied: Dictionary = {}
+	for raw_idx in layers.keys():
+		if not str(raw_idx).is_valid_int() or int(str(raw_idx)) < 1 or int(str(raw_idx)) > 32:
+			return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE,
+				"layers keys must be layer numbers 1-32, got '%s'" % str(raw_idx))
 	for raw_idx in layers.keys():
 		var idx := int(raw_idx)
 		if idx >= 1 and idx <= 32:

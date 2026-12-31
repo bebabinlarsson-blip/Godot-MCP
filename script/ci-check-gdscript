@@ -12,8 +12,6 @@
 set -euo pipefail
 source "$(dirname "$0")/_ci_env.sh"
 
-PROJECT_DIR="${PROJECT_DIR:-test_project}"
-
 if [ "${1:-}" != "" ] && [ -f "$1" ]; then
   IMPORT_LOG="$1"
   # Same false-pass class as the self-run guard below: an empty provided
@@ -32,6 +30,7 @@ else
     echo "godot binary not found on PATH — cannot validate GDScript" >&2
     exit 1
   fi
+  : "${PROJECT_DIR:?set PROJECT_DIR to a Godot project that has addons/godot_ai}"
   echo "Running GDScript validation via --import..."
   IMPORT_LOG=$(mktemp)
   godot --headless --path "$PROJECT_DIR" --import \

@@ -1,6 +1,7 @@
 @tool
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
 ## Handles 2D and 3D physics body configuration, impulses, collision masks, and scaffolding.
@@ -25,9 +26,11 @@ func configure_body(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % node_path)
 
 	var properties: Dictionary = params.get("properties", {})
-	var changes: Dictionary = {}
-	for prop in properties:
-		changes[str(prop)] = properties[prop]
+	## Unknown names and values of the wrong type are refused, not counted.
+	var coerced := NodeHandler.coerce_properties(node, properties)
+	if coerced.has("error"):
+		return coerced
+	var changes: Dictionary = coerced.values
 
 	var reply := {
 		"success": true,
@@ -52,6 +55,11 @@ func apply_impulse(params: Dictionary) -> Dictionary:
 	if node == null:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % node_path)
 
+	if node is RigidBody2D or node is RigidBody3D:
+		for key in ["impulse", "position"]:
+			var shape_err = McpJsonValues.vector_param_error(params, key, 3 if node is RigidBody3D else 2)
+			if shape_err != null:
+				return shape_err
 	var impulse: Variant = params.get("impulse")
 	var position: Variant = params.get("position")
 

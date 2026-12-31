@@ -1,10 +1,23 @@
 @tool
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
 ## Handles Godot Tween creation, procedural motion presets (juice/game feel),
 ## and procedural tween code generation.
+
+## The parameters each preset reads; passing another preset's one is an error.
+const PRESET_PARAMS := {
+	"punch_scale": ["punch_factor"],
+	"shake_2d": ["amplitude"],
+	"float_bob": ["bob_distance", "loops"],
+	"fade": ["target_alpha"],
+	"flash_color": ["flash_color"],
+	"progress_fill": ["target_value"],
+	"bounce_in": ["drop_offset"],
+	"spin": ["revolutions"],
+}
 
 var _undo_redo: EditorUndoRedoManager
 var _connection: McpConnection
@@ -40,23 +53,6 @@ func _parse_ease_type(ease_str: String) -> Tween.EaseType:
 		_: return Tween.EASE_IN_OUT
 
 
-func _parse_variant(val: Variant, current_val: Variant) -> Variant:
-	if val is Array:
-		var arr := val as Array
-		if current_val is Vector2 or current_val is Vector2i:
-			if arr.size() >= 2:
-				return Vector2(float(arr[0]), float(arr[1]))
-		elif current_val is Vector3 or current_val is Vector3i:
-			if arr.size() >= 3:
-				return Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
-		elif current_val is Color:
-			if arr.size() >= 4:
-				return Color(float(arr[0]), float(arr[1]), float(arr[2]), float(arr[3]))
-			elif arr.size() >= 3:
-				return Color(float(arr[0]), float(arr[1]), float(arr[2]))
-	return val
-
-
 func create_tween(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
@@ -78,7 +74,10 @@ func create_tween(params: Dictionary) -> Dictionary:
 	if current_val == null:
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "%s has no property '%s'" % [target_node.get_class(), prop])
 	var raw_target = params.get("target_value")
-	var final_val = _parse_variant(raw_target, current_val)
+	var final_val = NodeHandler._coerce_value(raw_target, typeof(current_val))
+	if typeof(final_val) != typeof(current_val):
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE,
+			"target_value for '%s' must be %s; got %s" % [prop, type_string(typeof(current_val)), JSON.stringify(raw_target)])
 	var duration: float = float(params.get("duration", 0.5))
 	var trans_str: String = params.get("trans_type", "linear")
 	var ease_str: String = params.get("ease_type", "in_out")
@@ -142,6 +141,15 @@ func preset_animation(params: Dictionary) -> Dictionary:
 	var preset: String = params.get("preset", "punch_scale").to_lower()
 	var duration: float = float(params.get("duration", 0.3))
 
+	if PRESET_PARAMS.has(preset):
+		for names: Array in PRESET_PARAMS.values():
+			for name: String in names:
+				if params.has(name) and not name in PRESET_PARAMS[preset]:
+					return ErrorCodes.make(
+						ErrorCodes.INVALID_PARAMS,
+						"Preset '%s' does not use '%s'. It takes: %s" % [preset, name, ", ".join(PRESET_PARAMS[preset])]
+					)
+
 	## Read before the preset runs: some presets move the node first.
 	var before: Dictionary = {}
 	for prop in ["scale", "position", "rotation", "modulate", "value"]:
@@ -200,9 +208,12 @@ func preset_animation(params: Dictionary) -> Dictionary:
 		"flash_color":
 			var orig_mod: Color = target_node.get("modulate") if target_node.get("modulate") != null else Color.WHITE
 			var flash_col: Color = Color.WHITE
-			var raw_col = params.get("flash_color", [1.0, 1.0, 1.0, 1.0])
-			if raw_col is Array and raw_col.size() >= 3:
-				flash_col = Color(float(raw_col[0]), float(raw_col[1]), float(raw_col[2]), float(raw_col[3]) if raw_col.size() >= 4 else 1.0)
+			var parsed_col: Variant = McpJsonValues.parse_color(params.get("flash_color", flash_col))
+			if parsed_col == null:
+				tween.kill()
+				return ErrorCodes.make(ErrorCodes.WRONG_TYPE,
+					"flash_color must be a color name, '#rrggbb', [r, g, b, a] or {r, g, b, a}")
+			flash_col = parsed_col
 			tween.tween_property(target_node, "modulate", flash_col, duration * 0.2)
 			tween.tween_property(target_node, "modulate", orig_mod, duration * 0.8)
 			details = {"preset": "flash_color", "orig_modulate": [orig_mod.r, orig_mod.g, orig_mod.b, orig_mod.a]}

@@ -51,11 +51,6 @@ def _fixture(root: Path) -> None:
             "            return True\n"
         ),
         "src/godot_ai/protocol/envelope.py": "class HandshakeMessage:\n    pass\n",
-        "src/godot_ai/release_verify.py": (
-            'ASSET_NAME = "godot-ai-v4-plugin.zip"\nPLUGIN_PREFIX = "addons/godot_ai/"\n'
-        ),
-        "script/v4-release": "ASSET_NAME = verifier.ASSET_NAME\n",
-        ".github/workflows/release.yml": "name: release\n",
     }
     for relative, source in sources.items():
         path = root / relative
@@ -77,10 +72,9 @@ def test_collectors_recognize_entries_and_ignore_non_session_self_fields(tmp_pat
         "lifecycle_generic_host_dependencies": 2,
         "non_owner_client_thread_spawns": 2,
         "owner_dependency_cycles": 3,
-        "production_python_gdscript_loc": 42,
+        "production_python_gdscript_loc": 40,
         "python_session_peer_membership_maps": 2,
         "update_manager_plugin_dock_references": 2,
-        "v4_release_plugin_zip_shapes": 1,
     }
     membership = measured["python_session_peer_membership_maps"]["maps"]
     assert [item["field"] for item in membership] == ["_entries", "_connections"]

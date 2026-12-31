@@ -529,7 +529,7 @@ func import_matrix(params: Dictionary) -> Dictionary:
 		row_idx += 1
 
 	if placements.is_empty():
-		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "No matching legend entries found in map matrix")
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "No entry of 'map_array' matches a key in 'legend'")
 
 	var snapshot: Array[Dictionary] = []
 	for p in placements:

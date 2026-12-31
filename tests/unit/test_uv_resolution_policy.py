@@ -30,8 +30,11 @@ def test_one_policy_owns_public_index_and_explicit_qualification_escape() -> Non
         "--keyring-provider",
     ):
         assert option in policy
-    for option in ("--index", "--default-index", "--find-links"):
+    for option in ("--index", "--default-index"):
         assert option in args
+    # `godot-ai` on PyPI is upstream's package: never query its project page.
+    assert "--find-links" not in policy
+    assert "simple/godot-ai" not in policy
     assert "if not qualification_authorized():" in args
 
 
@@ -78,7 +81,7 @@ def test_production_uv_detection_covers_uvx_and_direct_uv_tool_run() -> None:
     assert 'executable == "uv.exe"' in production
     assert 'str(command[1]) == "tool"' in production
     assert 'str(command[2]) == "run"' in production
-    for option in ('"--index"', '"--default-index"', '"--find-links"'):
+    for option in ('"--index"', '"--default-index"'):
         assert option in production
 
 

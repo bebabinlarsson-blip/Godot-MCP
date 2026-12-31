@@ -44,6 +44,12 @@ Ops:
   * get_layer_names(layer_type="all")
         Get configured layer names (layer_type: 2d_physics | 3d_physics |
         2d_render | 3d_render | all).
+
+  * collision_from_mesh(path, shape="trimesh")
+        Add a StaticBody3D "<name>_col" with collision built from the
+        MeshInstance3D's triangles. shape: trimesh (static level geometry),
+        convex, or multiple_convex. Undoable. For primitive fitted shapes use
+        resource_manage physics_shape_generate.
 """
 
 
@@ -61,6 +67,7 @@ def register_physics_tools(mcp: FastMCP) -> None:
             "shapecast_scaffold": physics_handlers.physics_shapecast_scaffold,
             "set_layer_names": physics_handlers.physics_set_layer_names,
             "get_layer_names": physics_handlers.physics_get_layer_names,
+            "collision_from_mesh": physics_handlers.physics_collision_from_mesh,
         },
         read_resource_forms={
             "raycast_2d": None,

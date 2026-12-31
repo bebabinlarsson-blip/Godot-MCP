@@ -147,14 +147,12 @@ static func find_all_pids_on_port(port: int, trace: Callable = Callable()) -> Ar
 			var netstat_pids := parse_windows_netstat_pids(stdout, port)
 			if not netstat_pids.is_empty():
 				return netstat_pids
-			## An empty per-port parse from a healthy dump IS the answer
-			## ("no listener"). Confirming it through the PowerShell probe
-			## costs a powershell.exe spawn (~1.2s measured) against ~30ms
-			## for the netstat scrape — two such confirmations dominated a
-			## ~7s Windows startup walk. Only fall through when the dump
-			## itself is unusable (netstat absent, or so format-odd that
-			## zero TCP rows parse).
-			if windows_netstat_dump_parseable(stdout):
+			## An empty per-port parse from a healthy dump is the answer
+			## ("no listener") only when the port also binds: some Windows 11
+			## builds list only part of the live listeners. The PowerShell
+			## probe costs a powershell.exe spawn (~1.2s measured) against
+			## ~30ms for netstat, so keep it for a port that will not bind.
+			if windows_netstat_dump_parseable(stdout) and can_bind_local_port(port):
 				var no_listeners: Array[int] = []
 				return no_listeners
 		_trace(trace, "powershell")

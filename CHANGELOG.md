@@ -5,6 +5,54 @@ this file at the release's exact source commit, and its "What's Changed"
 section lists every merged pull request; this file keeps the part worth
 reading. Release engineering: [docs/releasing.md](docs/releasing.md).
 
+## 5.1.0 (@@DATE@@)
+
+### Changed
+
+- AI apps see 48 tools instead of 100, with one clear purpose each. Old tool names still work. The table of old and new names is in [docs/TOOLS.md](docs/TOOLS.md#names-from-version-50-and-older).
+- The dock is rewritten: one status line that says what to do next, one Connect button per AI app, a call log, tool groups and settings.
+- A tool call takes about 40 ms instead of about 200 ms.
+- A value that cannot be used is now an error. Before, many tools reported success and dropped it. Enum properties accept names, for example `"background_mode": "color"`.
+- `scene_manage` `create` refuses to replace an existing scene file unless you pass `overwrite: true`.
+- `scene_manage` `instantiate_batch` adds nothing when one entry is wrong, and says which one.
+- `game_manage` `input_sequence` counts physics ticks instead of drawn frames, so a key is held equally long on every computer. Pass `frames_per_second` for a sequence written for another rate.
+- The update notice only looks at this repository, and opens the release page instead of installing by itself.
+- Dependencies are updated, among them FastMCP 4.2.12 and MCP 2.4.1.
+
+### Added
+
+- Headless editors: set `GODOT_AI_ALLOW_HEADLESS=1`. Tools that need a renderer say so at once. See [docs/headless.md](docs/headless.md).
+- `godot-ai offscreen` runs Godot on Windows with pictures but without a window on the screen.
+- `node_manage` `build_tree` builds a whole node tree in one call.
+- Import settings, export presets, MeshLibrary creation, collision from a mesh, saving a branch as a scene, TileSet custom data and single keyframe editing.
+- Godot 4.9 development builds are tested (4.9-dev1).
+
+### Fixed
+
+- Undoing a delete and then saving lost the child nodes.
+- Reparenting or duplicating a node could copy the inside of instanced scenes into the open scene.
+- A 2D screenshot taken right after opening a scene was 2 x 2 pixels.
+- About a quarter of the tool calls in a full run failed in 5.0.45. The new run is described in [docs/verification.md](docs/verification.md).
+
+- On some Windows 11 computers the server never started, because Windows did not list every port in use.
+- After the server or the editor restarts, the AI app reconnects by itself. Before, it could stay on "Port is occupied".
+- A long session could run Windows out of network ports, because every call opened a new connection.
+- A script error in `game_manage` `game_eval` no longer freezes the running game.
+- Exports and PCK files that could not be made were reported as made.
+
+### Removed
+
+- The remote connection for ChatGPT on the web, with its tunnel. Apps on your computer, including Codex, are not affected.
+- Operations that did nothing real or repeated another one. The same table says what to use instead.
+
+### Security
+
+- "Restart server" could close any program that used the server's port. It now only stops its own server.
+- The server was started with remote access allowed. It now accepts this computer only, unless you allow other addresses in the settings.
+- Usage data went to the original author's server by default. Nothing is sent now.
+- The updater looked at the original author's repository and could install that plugin over this one.
+- Several file operations accepted paths outside the project.
+
 ## 5.0.44 (2026-09-26)
 
 ### Fixed

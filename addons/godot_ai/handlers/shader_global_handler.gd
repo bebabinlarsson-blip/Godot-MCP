@@ -1,6 +1,16 @@
 @tool
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
+const _TYPES := {
+	"bool": [RenderingServer.GLOBAL_VAR_TYPE_BOOL, TYPE_BOOL, false],
+	"int": [RenderingServer.GLOBAL_VAR_TYPE_INT, TYPE_INT, 0],
+	"float": [RenderingServer.GLOBAL_VAR_TYPE_FLOAT, TYPE_FLOAT, 0.0],
+	"color": [RenderingServer.GLOBAL_VAR_TYPE_COLOR, TYPE_COLOR, Color(1, 1, 1, 1)],
+	"vec2": [RenderingServer.GLOBAL_VAR_TYPE_VEC2, TYPE_VECTOR2, Vector2.ZERO],
+	"vec3": [RenderingServer.GLOBAL_VAR_TYPE_VEC3, TYPE_VECTOR3, Vector3.ZERO],
+	"vec4": [RenderingServer.GLOBAL_VAR_TYPE_VEC4, TYPE_VECTOR4, Vector4.ZERO],
+}
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
 ## Handles Global Shader Parameters via RenderingServer and ProjectSettings.
@@ -39,18 +49,17 @@ func set_global(params: Dictionary) -> Dictionary:
 	if g_name.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "name is required")
 
+	if not RenderingServer.global_shader_parameter_get_list().has(StringName(g_name)):
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Global shader parameter not found: %s" % g_name)
 	var val = params.get("value")
 	var g_type := RenderingServer.global_shader_parameter_get_type(g_name)
 	var final_val = val
-
-	# Convert arrays to appropriate Vector/Color types if needed
-	if val is Array:
-		if val.size() == 2:
-			final_val = Vector2(float(val[0]), float(val[1]))
-		elif val.size() == 3:
-			final_val = Vector3(float(val[0]), float(val[1]), float(val[2]))
-		elif val.size() == 4:
-			final_val = Color(float(val[0]), float(val[1]), float(val[2]), float(val[3]))
+	for spec: Array in _TYPES.values():
+		if spec[0] == g_type:
+			final_val = NodeHandler._coerce_value(val, spec[1])
+			if typeof(final_val) != spec[1]:
+				return ErrorCodes.make(ErrorCodes.WRONG_TYPE,
+					"'%s' is %s; got %s" % [g_name, type_string(spec[1]), JSON.stringify(val)])
 
 	RenderingServer.global_shader_parameter_set(g_name, final_val)
 	return {
@@ -68,40 +77,16 @@ func add_global(params: Dictionary) -> Dictionary:
 	var type_str: String = params.get("type", "float").to_lower()
 	var val = params.get("value")
 
-	var param_type := RenderingServer.GLOBAL_VAR_TYPE_FLOAT
-	var default_val: Variant = 0.0
-
-	match type_str:
-		"bool":
-			param_type = RenderingServer.GLOBAL_VAR_TYPE_BOOL
-			default_val = bool(val) if val != null else false
-		"int":
-			param_type = RenderingServer.GLOBAL_VAR_TYPE_INT
-			default_val = int(val) if val != null else 0
-		"color":
-			param_type = RenderingServer.GLOBAL_VAR_TYPE_COLOR
-			default_val = Color(1, 1, 1, 1)
-			if val is Array and val.size() >= 3:
-				default_val = Color(float(val[0]), float(val[1]), float(val[2]), float(val[3]) if val.size() >= 4 else 1.0)
-		"vec2":
-			param_type = RenderingServer.GLOBAL_VAR_TYPE_VEC2
-			default_val = Vector2.ZERO
-			if val is Array and val.size() >= 2:
-				default_val = Vector2(float(val[0]), float(val[1]))
-		"vec3":
-			param_type = RenderingServer.GLOBAL_VAR_TYPE_VEC3
-			default_val = Vector3.ZERO
-			if val is Array and val.size() >= 3:
-				default_val = Vector3(float(val[0]), float(val[1]), float(val[2]))
-		"vec4":
-			param_type = RenderingServer.GLOBAL_VAR_TYPE_VEC4
-			default_val = Vector4.ZERO
-			if val is Array and val.size() >= 4:
-				default_val = Vector4(float(val[0]), float(val[1]), float(val[2]), float(val[3]))
-		_:
-			param_type = RenderingServer.GLOBAL_VAR_TYPE_FLOAT
-			default_val = float(val) if val != null else 0.0
-
+	if not _TYPES.has(type_str):
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE,
+			"Unknown type '%s'. Use one of: %s" % [type_str, ", ".join(_TYPES.keys())])
+	var param_type: RenderingServer.GlobalShaderParameterType = _TYPES[type_str][0]
+	var default_val: Variant = _TYPES[type_str][2]
+	if val != null:
+		default_val = NodeHandler._coerce_value(val, _TYPES[type_str][1])
+		if typeof(default_val) != _TYPES[type_str][1]:
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE,
+				"value does not fit type '%s': %s" % [type_str, JSON.stringify(val)])
 	RenderingServer.global_shader_parameter_add(g_name, param_type, default_val)
 
 	# Store in ProjectSettings for persistence

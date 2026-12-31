@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-import httpx
+import httpx2
 import psutil
 import pytest
 
@@ -82,7 +82,7 @@ def test_real_lifecycle_proof_revalidates_pid_hints_and_final_identity(tmp_path:
             parent = psutil.Process(backend.pid)
             identity = (parent.create_time(), parent.cmdline())
             owned[backend.pid] = identity
-            with httpx.Client(trust_env=False, timeout=3) as client:
+            with httpx2.Client(trust_env=False, timeout=3) as client:
                 deadline = time.monotonic() + 30
                 while time.monotonic() < deadline:
                     capture_owned()
@@ -99,7 +99,7 @@ def test_real_lifecycle_proof_revalidates_pid_hints_and_final_identity(tmp_path:
                                 and status.json()["instance_id"] == record.instance_nonce
                             ):
                                 break
-                        except httpx.TransportError:
+                        except httpx2.TransportError:
                             pass  # Binding/publication can precede HTTP readiness.
                     time.sleep(0.05)
                 else:

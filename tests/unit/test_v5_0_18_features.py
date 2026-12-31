@@ -94,13 +94,11 @@ async def test_omni_ui_and_prefab_dispatch():
     assert cmd == "ui_type_text"
     assert params["text"] == "Player1"
 
-    await omni_handlers.scene_instantiate_prefab(
-        runtime, scene_path="res://player.tscn", parent_path="World", node_name="Hero"
-    )
+    await omni_handlers.collision_shape_create(runtime, parent_path="/World/Hero")
     cmd, params = runtime.last_command
-    assert cmd == "scene_instantiate_prefab"
-    assert params["scene_path"] == "res://player.tscn"
-    assert params["node_name"] == "Hero"
+    assert cmd == "collision_shape_create"
+    # Left out means "the editor decides": 2D or 3D from the parent, Godot's sizes.
+    assert params["is_2d"] is params["size"] is params["radius"] is params["height"] is None
 
 
 @pytest.mark.asyncio

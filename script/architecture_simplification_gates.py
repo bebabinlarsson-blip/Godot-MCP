@@ -20,8 +20,6 @@ SESSION_REGISTRY_PATH = Path("src/godot_ai/sessions/registry.py")
 WEBSOCKET_PATH = Path("src/godot_ai/transport/websocket.py")
 ENVELOPE_PATH = Path("src/godot_ai/protocol/envelope.py")
 CONNECTION_PATH = Path("addons/godot_ai/connection.gd")
-RELEASE_VERIFY_PATH = Path("src/godot_ai/release_verify.py")
-_CANONICAL_RELEASE_SHAPE = ("godot-ai-v4-plugin.zip", "addons/godot_ai/")
 _LIFECYCLE_VARIANT_FIELDS = {
     "_episode",
     "_server_state",
@@ -373,47 +371,6 @@ def _owner_dependency_cycles(root: Path) -> dict[str, Any]:
     )
 
 
-def _release_zip_shapes(root: Path) -> dict[str, Any]:
-    """Count canonical v4 tree contracts, excluding the temporary v3 capsule."""
-
-    literals: list[dict[str, Any]] = []
-    archive_names: set[str] = set()
-    for path in (RELEASE_VERIFY_PATH, UPDATE_MANAGER_PATH):
-        source = _read(root, path)
-        pattern = (
-            r'^ASSET_NAME\s*=\s*["\']([^"\']+\.zip)["\']'
-            if path == RELEASE_VERIFY_PATH
-            else r'^const\s+ASSET_NAME\s*:=\s*["\']([^"\']+\.zip)["\']'
-        )
-        for match in re.finditer(pattern, source, re.MULTILINE):
-            value = match.group(1)
-            archive_names.add(value)
-            literals.append(
-                {
-                    "path": path.as_posix(),
-                    "line": _line_number(source, match.start(1)),
-                    "value": value,
-                }
-            )
-    verifier = _read(root, RELEASE_VERIFY_PATH)
-    prefix_match = re.search(r'^PLUGIN_PREFIX\s*=\s*["\']([^"\']+)["\']', verifier, re.MULTILINE)
-    prefix = prefix_match.group(1) if prefix_match is not None else "<missing>"
-    shapes = {(name, prefix) for name in archive_names}
-    if not shapes:
-        shapes = {("<missing>", prefix)}
-    valid = shapes == {_CANONICAL_RELEASE_SHAPE}
-    return _gate(
-        "distinct canonical v4 tree ZIP name/root contracts (migration capsule excluded)",
-        "release_zip_shapes",
-        1 if valid else max(2, len(shapes)),
-        1,
-        comparison="exact",
-        shapes=[{"asset": asset, "prefix": shape_prefix} for asset, shape_prefix in sorted(shapes)],
-        expected={"asset": _CANONICAL_RELEASE_SHAPE[0], "prefix": _CANONICAL_RELEASE_SHAPE[1]},
-        literals=literals,
-    )
-
-
 def _active_lifecycle_episode_variants(root: Path) -> dict[str, Any]:
     fields = [
         field
@@ -480,7 +437,6 @@ def collect_report(
             "owner_dependency_cycles": _owner_dependency_cycles(root),
             "production_python_gdscript_loc": _production_loc(root),
             "python_session_peer_membership_maps": _python_membership_maps(root),
-            "v4_release_plugin_zip_shapes": _release_zip_shapes(root),
             "update_manager_plugin_dock_references": _owner_fields(
                 root,
                 UPDATE_MANAGER_PATH,

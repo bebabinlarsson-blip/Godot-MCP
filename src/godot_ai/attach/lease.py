@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
-import httpx
+import httpx2
 
 from godot_ai.attach.ensure import LOOPBACK_TLS
 from godot_ai.transport.capability import validate_capability
@@ -187,7 +187,7 @@ class LeaseRegistry:
 
 EnsureBackend = Callable[[], Awaitable[Any]]
 CapabilityProvider = Callable[[], str]
-HttpTransport = httpx.AsyncBaseTransport | httpx.AsyncHTTPTransport | None
+HttpTransport = httpx2.AsyncBaseTransport | httpx2.AsyncHTTPTransport | None
 
 
 class LeaseClient:
@@ -220,7 +220,7 @@ class LeaseClient:
     async def start(self, status: Any) -> None:
         try:
             await self.sync(status)
-        except (httpx.HTTPError, KeyError, ValueError):
+        except (httpx2.HTTPError, KeyError, ValueError):
             # The backend can restart between ensure() and lease registration.
             # Resolve the current instance once and register against that nonce.
             await self._invalidate()
@@ -253,7 +253,7 @@ class LeaseClient:
                         f"{self._base_url}/godot-ai/lease/release",
                         json={"instance_id": self._instance_id, "lease_id": self._lease_id},
                     )
-            except httpx.HTTPError:
+            except httpx2.HTTPError:
                 pass
             self._instance_id = None
             self._lease_id = None
@@ -281,7 +281,7 @@ class LeaseClient:
             await asyncio.sleep(self._heartbeat_after)
             try:
                 await self._heartbeat_once()
-            except (httpx.HTTPError, KeyError, ValueError):
+            except (httpx2.HTTPError, KeyError, ValueError):
                 await self._invalidate()
                 try:
                     status = await self._ensure_backend()
@@ -312,8 +312,8 @@ class LeaseClient:
             self._instance_id = None
             self._lease_id = None
 
-    def _client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(
+    def _client(self) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
             headers={"Authorization": f"Bearer {validate_capability(self._capability_provider())}"},
             timeout=self._request_timeout,
             transport=self._transport,

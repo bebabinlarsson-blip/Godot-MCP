@@ -388,6 +388,11 @@ func _ensure_action_state(action: String, deadzone: float) -> Dictionary:
 ## Returns an InputEvent on success, or a Dictionary error on failure.
 ## Caller must check ``result is Dictionary`` before treating it as an event.
 func _create_event(event_type: String, params: Dictionary):
+	if not params.get("keycode", "") is String:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "keycode must be a key name string like 'Space'")
+	for key in ["button", "axis_value"]:
+		if params.has(key) and McpJsonValues.parse_float(params[key]) == null:
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "%s must be a number" % key)
 	match event_type:
 		"key":
 			var ev := InputEventKey.new()

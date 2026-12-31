@@ -514,10 +514,15 @@ func generate_procedural_sfx(params: Dictionary) -> Dictionary:
 	f.store_buffer(wav_bytes)
 	f.close()
 
-	if EditorInterface.get_resource_filesystem():
-		EditorInterface.get_resource_filesystem().update_file(dest_path)
+	var efs := EditorInterface.get_resource_filesystem()
+	if efs and efs.get_filesystem_path(dir_path) == null and dir_path != "res://":
+		# Godot 4.7 ignores update_file() in a folder it has not scanned yet.
+		if not efs.is_scanning():
+			efs.scan()
+	elif efs:
+		efs.update_file(dest_path)
 		# update_file() only registers the file; without an import it cannot be loaded.
-		EditorInterface.get_resource_filesystem().reimport_files(PackedStringArray([dest_path]))
+		efs.reimport_files(PackedStringArray([dest_path]))
 
 	return {
 		"path": dest_path,
@@ -595,6 +600,9 @@ func scaffold_music_player(params: Dictionary) -> Dictionary:
 	var volume_db: float = float(params.get("volume_db", 0.0))
 	var bus: String = params.get("bus", "Music")
 	var loop: bool = bool(params.get("loop", true))
+	var stream_err = McpPathValidator.resource_error(stream_path, "stream_path", "AudioStream")
+	if stream_err != null:
+		return stream_err
 
 	# Ensure bus exists
 	if AudioServer.get_bus_index(bus) == -1:

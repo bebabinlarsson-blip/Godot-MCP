@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import contextvars
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any
@@ -119,6 +119,66 @@ class RecordingAsyncHTTPTransport(httpx2.AsyncHTTPTransport):
             raise
 
 
+class _DrainedStream(httpx2.AsyncByteStream):
+    """Read a finished response to its end so the connection goes back to the pool.
+
+    The MCP client closes an SSE reply as soon as it has the result, a few bytes
+    before the end, which would throw the connection away.
+    """
+
+    def __init__(self, stream: httpx2.AsyncByteStream) -> None:
+        self._stream = stream
+        self._chunks = stream.__aiter__()
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while True:
+            try:
+                chunk = await anext(self._chunks)
+            except StopAsyncIteration:
+                return
+            yield chunk
+
+    async def aclose(self) -> None:
+        try:
+            with contextlib.suppress(Exception), anyio.move_on_after(0.2):
+                async for _ in self:
+                    pass
+        finally:  # a cancelled call must still give its connection back
+            await self._stream.aclose()
+
+
+class _PooledTransport(RecordingAsyncHTTPTransport):
+    """One connection pool for every per-call client; closing a client keeps it open.
+
+    A pool per call left sockets in TIME_WAIT until Windows ran out of ports.
+    Idle connections expire before the server's 5 s keep-alive would close them.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(verify=LOOPBACK_TLS, limits=httpx2.Limits(keepalive_expiry=2.0))
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        # The notification stream: per-call clients have no handler for it, and
+        # abandoning it costs a socket every call, so it ends here, empty.
+        if request.method == "GET":
+            return httpx2.Response(
+                200, headers={"content-type": "text/event-stream"}, content=b"", request=request
+            )
+        response = await super().handle_async_request(request)
+        if request.method == "POST":  # a POST reply ends by itself
+            response.stream = _DrainedStream(response.stream)
+        return response
+
+    async def __aenter__(self) -> _PooledTransport:
+        return self
+
+    async def __aexit__(self, *_exc: Any) -> None:
+        return None
+
+    async def aclose(self) -> None:
+        return None
+
+
 async def _record_http_error_response(response: httpx2.Response) -> None:
     """Record received HTTP errors without changing when the SDK raises them."""
 
@@ -139,6 +199,7 @@ def _http_client_factory(
     headers: dict[str, str] | None = None,
     auth: httpx2.Auth | None = None,
     follow_redirects: bool = True,
+    transport: httpx2.AsyncBaseTransport | None = None,
     **_kwargs: Any,
 ) -> httpx2.AsyncClient:
     """Build the downstream client with no post-dispatch read deadline.
@@ -164,7 +225,7 @@ def _http_client_factory(
         auth=auth,
         follow_redirects=follow_redirects,
         timeout=timeout,
-        transport=RecordingAsyncHTTPTransport(verify=LOOPBACK_TLS),
+        transport=transport or RecordingAsyncHTTPTransport(verify=LOOPBACK_TLS),
         event_hooks={"response": [_record_http_error_response]},
         trust_env=False,
     )
@@ -511,10 +572,12 @@ def create_attach_proxy(
 ) -> FastMCP[Any]:
     """Create a stdio-facing proxy using fresh downstream sessions per request."""
 
+    pool = _PooledTransport()
+
     def backend_client() -> Client[Any]:
         transport = RelayTransport(
             mcp_url,
-            httpx_client_factory=partial(_http_client_factory, capability_provider),
+            httpx_client_factory=partial(_http_client_factory, capability_provider, transport=pool),
             # The backend is our own loopback server; the 1 MiB default would
             # drop full-size screenshots.
             max_sse_event_size=None,

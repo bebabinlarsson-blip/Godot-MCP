@@ -248,11 +248,11 @@ func add_property_track(params: Dictionary) -> Dictionary:
 	var coerced_keyframes: Array = []
 	for kf in keyframes:
 		if typeof(kf) != TYPE_DICTIONARY:
-			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Each keyframe must be a dictionary")
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Each entry in 'keyframes' must be a dictionary")
 		if not "time" in kf:
-			return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Each keyframe must have a 'time' field")
+			return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Each entry in 'keyframes' must have a 'time' field")
 		if not "value" in kf:
-			return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Each keyframe must have a 'value' field")
+			return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Each entry in 'keyframes' must have a 'value' field")
 		var coerce_result := AnimationValues.coerce_with_context(kf.get("value"), ctx)
 		if coerce_result.has("error"):
 			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, coerce_result.error)
@@ -302,6 +302,160 @@ func _do_add_property_track(
 
 
 # ============================================================================
+# single keys: insert / change / delete
+# ============================================================================
+
+func insert_key(params: Dictionary) -> Dictionary:
+	var target := _key_target(params)
+	if target.has("error"):
+		return target
+	if params.get("time") == null or params.get("value") == null:
+		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "insert_key needs 'time' and 'value'")
+	var anim: Animation = target.animation
+	var time := float(params.time)
+	if time < 0.0:
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "time must be >= 0")
+	if anim.track_find_key(target.track, time, Animation.FIND_MODE_APPROX) >= 0:
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "A key already exists at %s; use change_key" % time)
+	var coerced := _coerce_key(params.value, target)
+	if coerced.has("error"):
+		return coerced
+	var keys := _read_keys(anim, target.track)
+	keys.append({"time": time, "value": coerced.ok,
+		"transition": AnimationValues.parse_transition(params.get("transition", "linear"))})
+	return _commit_keys("insert", target, keys)
+
+
+func change_key(params: Dictionary) -> Dictionary:
+	var target := _key_target(params)
+	if target.has("error"):
+		return target
+	var index := _key_index(params, target)
+	if index < 0:
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "No key matches; pass key_index or time (see animation get)")
+	if params.get("value") == null and params.get("new_time") == null and params.get("transition") == null:
+		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Pass value, new_time or transition")
+	var anim: Animation = target.animation
+	var keys := _read_keys(anim, target.track)
+	if params.get("value") != null:
+		var coerced := _coerce_key(params.value, target)
+		if coerced.has("error"):
+			return coerced
+		keys[index].value = coerced.ok
+	if params.get("transition") != null:
+		keys[index].transition = AnimationValues.parse_transition(params.transition)
+	if params.get("new_time") != null:
+		var new_time := float(params.new_time)
+		var clash := anim.track_find_key(target.track, new_time, Animation.FIND_MODE_APPROX)
+		if new_time < 0.0 or (clash >= 0 and clash != index):
+			return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "new_time must be >= 0 and free of other keys")
+		keys[index].time = new_time
+	return _commit_keys("change", target, keys)
+
+
+func delete_key(params: Dictionary) -> Dictionary:
+	var target := _key_target(params)
+	if target.has("error"):
+		return target
+	var index := _key_index(params, target)
+	if index < 0:
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "No key matches; pass key_index or time (see animation get)")
+	var keys := _read_keys(target.animation, target.track)
+	keys.remove_at(index)
+	return _commit_keys("delete", target, keys)
+
+
+func _key_target(params: Dictionary) -> Dictionary:
+	var player_path := str(params.get("player_path", ""))
+	var anim_name := str(params.get("animation_name", ""))
+	if player_path.is_empty() or anim_name.is_empty():
+		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "player_path and animation_name are required")
+	var resolved := _resolve_player(player_path)
+	if resolved.has("error"):
+		return resolved
+	var found := _resolve_animation(resolved.player, anim_name)
+	if found.has("error"):
+		return found
+	var anim: Animation = found.animation
+	var matches: Array = []
+	var paths: Array = []
+	for i in anim.get_track_count():
+		var path := str(anim.track_get_path(i))
+		paths.append("%d=%s" % [i, path])
+		if path == str(params.get("track_path", "")):
+			matches.append(i)
+	if params.get("track_index") != null:
+		var wanted := int(params.track_index)
+		matches = [wanted] if wanted >= 0 and wanted < anim.get_track_count() else []
+	if matches.size() != 1:
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+			"track_path/track_index must match exactly one track. Tracks: %s" % ", ".join(paths))
+	return {"player": resolved.player, "animation": anim, "track": matches[0], "player_path": player_path,
+		"animation_name": anim_name}
+
+
+func _key_index(params: Dictionary, target: Dictionary) -> int:
+	var anim: Animation = target.animation
+	if params.get("key_index") != null:
+		var index := int(params.key_index)
+		return index if index >= 0 and index < anim.track_get_key_count(target.track) else -1
+	if params.get("time") != null:
+		return anim.track_find_key(target.track, float(params.time), Animation.FIND_MODE_APPROX)
+	return -1
+
+
+func _coerce_key(value: Variant, target: Dictionary) -> Dictionary:
+	var anim: Animation = target.animation
+	var wrong := ErrorCodes.make(ErrorCodes.WRONG_TYPE, "value does not fit this track's type")
+	match anim.track_get_type(target.track):
+		Animation.TYPE_VALUE:
+			var result := AnimationValues.coerce_value_for_track(value, str(anim.track_get_path(target.track)), target.player)
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, result.error) if result.has("error") else result
+		Animation.TYPE_POSITION_3D, Animation.TYPE_SCALE_3D:
+			var vector: Variant = McpJsonValues.parse_vector3(value)
+			return wrong if vector == null else {"ok": vector}
+		Animation.TYPE_ROTATION_3D:
+			if value is Array and value.size() == 4:
+				return {"ok": Quaternion(value[0], value[1], value[2], value[3])}
+			if value is Dictionary and value.has_all(["x", "y", "z", "w"]):
+				return {"ok": Quaternion(value.x, value.y, value.z, value.w)}
+			return wrong
+		Animation.TYPE_BLEND_SHAPE:
+			return {"ok": float(value)} if value is float or value is int else wrong
+		Animation.TYPE_METHOD:
+			if value is Dictionary and value.get("method") is String and value.get("args", []) is Array:
+				return {"ok": {"method": StringName(value.method), "args": value.get("args", [])}}
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "A method key is {\"method\": name, \"args\": [...]}")
+	return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+		"Keys can be written on value, method, 3D transform and blend shape tracks; this one can only be deleted")
+
+
+static func _read_keys(anim: Animation, track: int) -> Array:
+	var keys: Array = []
+	for i in anim.track_get_key_count(track):
+		keys.append({"time": anim.track_get_key_time(track, i), "value": anim.track_get_key_value(track, i),
+			"transition": anim.track_get_key_transition(track, i)})
+	return keys
+
+
+func _commit_keys(verb: String, target: Dictionary, keys: Array) -> Dictionary:
+	var anim: Animation = target.animation
+	_create_scene_pinned_action("MCP: %s key in %s" % [verb.capitalize(), target.animation_name])
+	_undo_redo.add_do_method(self, "_set_keys", anim, target.track, keys)
+	_undo_redo.add_undo_method(self, "_set_keys", anim, target.track, _read_keys(anim, target.track))
+	_undo_redo.commit_action()
+	return {"data": {"player_path": target.player_path, "animation_name": target.animation_name,
+		"track_index": target.track, "keyframe_count": anim.track_get_key_count(target.track), "undoable": true}}
+
+
+func _set_keys(anim: Animation, track: int, keys: Array) -> void:
+	while anim.track_get_key_count(track) > 0:
+		anim.track_remove_key(track, 0)
+	for key: Dictionary in keys:
+		anim.track_insert_key(track, key.time, key.value, key.transition)
+
+
+# ============================================================================
 # animation_add_method_track
 # ============================================================================
 
@@ -326,11 +480,11 @@ func add_method_track(params: Dictionary) -> Dictionary:
 
 	for kf in keyframes:
 		if typeof(kf) != TYPE_DICTIONARY:
-			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Each keyframe must be a dictionary")
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Each entry in 'keyframes' must be a dictionary")
 		if not "time" in kf:
-			return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Each keyframe must have a 'time' field")
+			return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Each entry in 'keyframes' must have a 'time' field")
 		if not "method" in kf:
-			return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Each keyframe must have a 'method' field")
+			return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Each entry in 'keyframes' must have a 'method' field")
 		var method_field = kf.get("method")
 		if typeof(method_field) != TYPE_STRING or (method_field as String).is_empty():
 			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "'method' must be a non-empty string")
@@ -506,11 +660,11 @@ func create_simple(params: Dictionary) -> Dictionary:
 	var seen_paths := {}
 	for spec in tweens:
 		if typeof(spec) != TYPE_DICTIONARY:
-			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Each tween spec must be a dictionary")
+			return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Each entry in 'tweens' must be a dictionary")
 		for field in ["target", "property", "from", "to", "duration"]:
 			if not field in spec:
 				return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM,
-					"Each tween spec must have '%s'" % field)
+					"Each entry in 'tweens' must have '%s'" % field)
 		if float(spec.get("duration", 0.0)) <= 0.0:
 			return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE,
 				"tween 'duration' must be > 0")
@@ -837,7 +991,7 @@ func create_spritesheet_animation(params: Dictionary) -> Dictionary:
 			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, McpScenePath.format_node_error(target_spec, scene_root))
 
 	var texture_path: String = params.get("texture", params.get("texture_path", ""))
-	var texture_path_err = McpPathValidator.read_error(texture_path, "texture_path")
+	var texture_path_err = McpPathValidator.resource_error(texture_path, "texture_path", "Texture2D")
 	if texture_path_err != null:
 		return texture_path_err
 	var hframes: int = int(params.get("hframes", 1))
@@ -981,7 +1135,7 @@ func create_animated_sprite(params: Dictionary) -> Dictionary:
 
 	var node_name: String = params.get("node_name", params.get("name", "AnimatedSprite2D"))
 	var texture_path: String = params.get("texture_path", "")
-	var texture_path_err = McpPathValidator.read_error(texture_path, "texture_path")
+	var texture_path_err = McpPathValidator.resource_error(texture_path, "texture_path", "Texture2D")
 	if texture_path_err != null:
 		return texture_path_err
 	var anim_name: String = params.get("animation_name", "default")
@@ -1103,6 +1257,9 @@ func scaffold_state_machine(params: Dictionary) -> Dictionary:
 	tree.tree_root = state_machine
 	if not player_path.is_empty():
 		var player_node := McpScenePath.resolve(player_path, scene_root)
+		if not player_node is AnimationPlayer:
+			tree.free()
+			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "player_path: AnimationPlayer not found at %s" % player_path)
 		if player_node != null:
 			tree.anim_player = tree.get_path_to(player_node)
 	tree.active = true

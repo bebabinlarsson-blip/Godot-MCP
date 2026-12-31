@@ -175,3 +175,12 @@ async def physics_get_layer_names(
         {"layer_type": layer_type},
         timeout=10.0,
     )
+
+
+async def physics_collision_from_mesh(
+    runtime: DirectRuntime, path: str, shape: str = "trimesh"
+) -> dict:
+    await require_writable_async(runtime)
+    return await runtime.send_command(
+        "physics_collision_from_mesh", {"path": path, "shape": shape}, timeout=60.0
+    )

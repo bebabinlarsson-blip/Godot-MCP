@@ -18,8 +18,7 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 func _find_world_environment(scene_root: Node, path_hint: String = "") -> WorldEnvironment:
 	if not path_hint.is_empty():
 		var target := _find_scene_node(scene_root, path_hint)
-		if target is WorldEnvironment:
-			return target
+		return target as WorldEnvironment
 
 	# Find recursively in scene
 	var stack: Array[Node] = [scene_root]
@@ -176,6 +175,8 @@ func apply_lighting_preset(params: Dictionary) -> Dictionary:
 	var node_path: String = params.get("node_path", "")
 	var env_node := _find_world_environment(scene_root, node_path)
 	if env_node == null:
+		if not node_path.is_empty():
+			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % node_path)
 		var res := scaffold_world_environment({"parent_path": "", "sky_mode": "procedural"})
 		if not res.get("success", false):
 			return res

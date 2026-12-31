@@ -68,13 +68,13 @@ product roots. The parts the layout does *not* tell you:
 - **Scene paths are clean**: `/Main/Camera3D` format, not raw Godot internal paths. Use `McpScenePath.from_node(node, scene_root)` in GDScript.
 - **Class naming**: classes that need a project-wide `class_name` (i.e. used as a type annotation across multiple files or exposed to third-party addons) carry the `Mcp*` prefix to avoid colliding with user-project classes. Internals only used inside the plugin (handlers, presets/values, test stubs) skip `class_name` and load by path. Handlers are registered lazily so `plugin.gd` does not preload their compile closure. V4 is a clean break from pre-v4 updater and wire compatibility, not a silent revocation of published addon APIs: any previously shipped `class_name` needs an explicit API decision before removal and may remain as a tiny path/UID-stable shim.
 - **MCP logging**: Plugin prints `MCP | [recv] command(params)` / `MCP | [send] command -> ok` to Godot console. Controlled by the dock's "Log" toggle, persisted via EditorSetting `godot_ai/mcp_logging` (routes to the dispatcher `mcp_logging` var and `McpLogBuffer.enabled` console echo). High-frequency `[event] readiness -> ...` lines record to the ring buffer only (`log(msg, echo=false)`) and never echo to the console (#626).
-- **Tool surface — 46 tools: 19 named tools + 27 `<domain>_manage` rollups**: each domain exposes one rolled-up tool taking `op="<verb>"` + a `params` dict, alongside high-traffic verbs as named tools, so clients that ignore `defer_loading` stay under their tool-count caps. Four of the named tools (`editor_state`, `scene_get_hierarchy`, `node_get_properties`, `session_activate`) stay non-deferred; the other 15 and all 27 rollups are tagged `meta={"defer_loading": True}`. When adding a verb, prefer an op on the existing `register_manage_tool(...)` call over a new top-level tool. Rationale and the full checklist: [docs/tool-surface.md](docs/tool-surface.md); op map: `docs/TOOLS.md`.
+- **Tool surface — named tools + `<domain>_manage` rollups**: each domain exposes one rolled-up tool taking `op="<verb>"` + a `params` dict, alongside high-traffic verbs as named tools, so clients that ignore `defer_loading` stay under their tool-count caps. Four of the named tools (`editor_state`, `scene_get_hierarchy`, `node_get_properties`, `session_activate`) stay non-deferred; the others and all rollups are tagged `meta={"defer_loading": True}`. When adding a verb, prefer an op on the existing `register_manage_tool(...)` call over a new top-level tool. Rationale and the full checklist: [docs/tool-surface.md](docs/tool-surface.md); small domains are published inside a larger tool by `tools/consolidation.py`, which also keeps the old names working. After a change run `python script/generate-tool-catalog.py` and `python script/generate-tools-doc.py`; op map: `docs/TOOLS.md`.
 - **Tool resources alongside tools**: Read-only `godot://...` URIs mirror the most-used reads (`godot://node/{path}/properties`, `godot://script/{path}`, `godot://materials`, …). Resources don't count against tool caps; tool forms are the fallback for clients that don't surface resources, and the only path that supports per-call `session_id` pinning. When a tool has a resource counterpart, its description appends `Resource form: godot://...` so aware clients can route the cheap reads through the URI.
 - **`batch_execute` uses plugin command names, not MCP tool names**: the MCP tool `node_create` dispatches the plugin command `create_node`. Inside `batch_execute`'s `commands[].command` field — and inside a `<domain>_manage` op — use the plugin name. The Python handlers in `src/godot_ai/handlers/` are the authoritative map: each calls `runtime.send_command("<plugin_cmd>", ...)`. [docs/tool-surface.md](docs/tool-surface.md)
 - **Session IDs**: format is `<project-slug>@<16hex>` (for example, `godot-ai@7f9c3a10d8e426b1`). The slug is recognizable; the 64-bit cryptographic suffix safely disambiguates same-project editors. Server treats the ID as an opaque key.
 - **Per-call session routing**: every Godot-talking tool accepts an optional `session_id` parameter. Empty (the default) resolves to the global active session. When supplied, that single call targets that session — `require_writable` and every handler inside the call see the pinned session, not the active one. Use this when multiple AI clients share one MCP server. For `<domain>_manage` rollups, `session_id` is a sibling of `op` and `params` (top-level), *not* nested inside `params`. Resources (`godot://...`) still resolve via the active session.
 - **FastMCP middleware order is load-bearing**: `src/godot_ai/server.py` registers `PreserveGodotCommandErrorData → StripClientWrapperKwargs → ParseStringifiedParams → FoldFlatManageParams → HintOpTypoOnManage → TrackMcpSessions`. FastMCP composes the chain via `reversed(self.middleware)`, so first-added is **outermost** (sees response last) and last-added is **innermost** (sees response first). The first five transforms have load-bearing positions; `TrackMcpSessions` is observational and its position is conventional. The rationale is in the docstring above registration and the complete inventory is locked by `tests/unit/test_server_middleware_order.py`.
-- **Telemetry is wrap-once at server build time**: `src/godot_ai/server.py` calls `install_fastmcp_wraps(mcp)` right after constructing the FastMCP instance and before any `register_<domain>_tools(mcp)`. That call replaces `mcp.tool` / `mcp.resource` with auto-instrumenting versions, so every tool and resource (including the `<domain>_manage` rollups, whose `op` arg is captured as `sub_action`) gets one `tool_execution` / `resource_retrieval` record per call automatically. Adding a new tool, resource, or rollup op needs **no telemetry call**. Opt-out is `GODOT_AI_DISABLE_TELEMETRY=true` (also accepts `DISABLE_TELEMETRY=true`). The endpoint is configured via `GODOT_AI_TELEMETRY_ENDPOINT`; if unset, a baked-in production default endpoint is used, so telemetry sends by default. Sends stop via the opt-out env var, or via the `telemetry_opt_out` WebSocket event a connected editor latches on a server the plugin adopted rather than spawned (#913) — that latch is one-way for the process's life. Session-id slugs are sha256-hashed before leaving the process so project directory names don't leak. Plugin-side events (dock startup, self-update outcome) ride the existing `send_event("plugin_event", …)` channel; the names allowlist lives in both `addons/godot_ai/telemetry.gd` and `src/godot_ai/transport/websocket.py::_PLUGIN_EVENT_NAMES` — keep them in sync, along with the `OPT_OUT_EVENT` / `TELEMETRY_OPT_OUT_EVENT` twins. `tests/unit/test_telemetry_event_name_parity.py` locks both. Full reference: `docs/TELEMETRY.md`.
+- **Telemetry is wrap-once at server build time**: `src/godot_ai/server.py` calls `install_fastmcp_wraps(mcp)` right after constructing the FastMCP instance and before any `register_<domain>_tools(mcp)`. That call replaces `mcp.tool` / `mcp.resource` with auto-instrumenting versions, so every tool and resource (including the `<domain>_manage` rollups, whose `op` arg is captured as `sub_action`) gets one `tool_execution` / `resource_retrieval` record per call automatically. Adding a new tool, resource, or rollup op needs **no telemetry call**. Opt-out is `GODOT_AI_DISABLE_TELEMETRY=true` (also accepts `DISABLE_TELEMETRY=true`). The endpoint is configured via `GODOT_AI_TELEMETRY_ENDPOINT`; there is no built-in endpoint, so nothing is sent unless someone sets one. Sends stop via the opt-out env var, or via the `telemetry_opt_out` WebSocket event a connected editor latches on a server the plugin adopted rather than spawned (#913) — that latch is one-way for the process's life. Session-id slugs are sha256-hashed before leaving the process so project directory names don't leak. Plugin-side events (dock startup) ride the existing `send_event("plugin_event", …)` channel; the names allowlist lives in both `addons/godot_ai/telemetry.gd` and `src/godot_ai/transport/websocket.py::_PLUGIN_EVENT_NAMES` — keep them in sync, along with the `OPT_OUT_EVENT` / `TELEMETRY_OPT_OUT_EVENT` twins. `tests/unit/test_telemetry_event_name_parity.py` locks both. Full reference: `docs/TELEMETRY.md`.
 - **Client auto-configuration**: the plugin configures MCP clients from a registry of
   data-only descriptors — `_registry.gd::_CLIENT_SCRIPT_PATHS` is the authoritative
   list; adding one is a new `clients/<name>.gd` plus one script path there, with no
@@ -88,8 +88,6 @@ product roots. The parts the layout does *not* tell you:
 
 ### Published `class_name` surface
 
-Do not reintroduce private pre-v4 machinery merely to make old in-place updates
-work: the major migration swaps the entire tree while editors are closed.
 Published `Mcp*` classes used by third-party addons are a separate API contract.
 Prefer keeping their implementation at the original path; if an implementation
 is retired, a minimal path/UID-stable declaration is cheaper than an accidental
@@ -157,16 +155,15 @@ On Windows, replace the `ln -s` line with `cmd /c mklink /J addons\godot_ai C:\p
 **When troubleshooting any dev-environment / setup / dependency / symlink issue, scan `script/` first** for an existing fixer before doing it by hand. The project ships scripts for a reason — bypassing them re-introduces the bugs they were written to handle.
 
 - Server start/adopt/teardown, discovery tiers, `editor_reload_plugin`: [docs/server-lifecycle.md](docs/server-lifecycle.md)
-- Cutting a release: [docs/releasing.md](docs/releasing.md). The release
-  candidate's source commit carries the release's `CHANGELOG.md` entry; the
-  published notes link to that file at that commit.
-- Self-update, migration capsule, or release verification changes:
-  [docs/self-update.md](docs/self-update.md). **Any change touching update
-  discovery, `update_manager.gd`, `release_verifier.gd`, `update_installer.gd`,
-  `release_verify.py`, the migration bridge, plugin disable/enable, or the
-  signed release layout must pass the three real-editor scenarios in
-  `tests/integration/test_self_update_upgrade_paths.py` (run with `GODOT_BIN`
-  set).**
+- Cutting a release: [docs/releasing.md](docs/releasing.md). A fork release is a
+  published GitHub Release with an add-on ZIP and a server wheel; nothing is
+  signed and nothing goes to PyPI (the `godot-ai` name there is upstream's).
+  Run `script/rehearse_fresh_install.py` before and after publishing.
+- Update check changes: [docs/self-update.md](docs/self-update.md). The plugin
+  only announces a newer release of this fork; **do not add a path that
+  downloads or installs one.** Any change touching `update_manager.gd` or plugin
+  disable/enable must pass `tests/unit/test_update_check.py` (run with
+  `GODOT_BIN` set).
 
 ## Testing
 
@@ -229,12 +226,10 @@ breakage. Steps: [docs/verification.md](docs/verification.md).
 engine) and take about fifteen minutes. Run the full `pytest -v` with them:
 
 - before a commit that touches the server lifecycle, `update_manager.gd`,
-  `update_installer.gd`, `release_verifier.gd`, `release_verify.py`, the
-  migration bridge, plugin disable/enable, the attach bridge, or client
-  configuration;
+  plugin disable/enable, the attach bridge, or client configuration;
 - before cutting a release, on each desktop OS the release claims.
 
-CI runs them nightly and in release qualification on Linux, macOS and
+CI runs them nightly on Linux, macOS and
 Windows, so a skipped local run is never the last line of defence; a wrong
 `GODOT_BIN` (an engine below 4.7) is worse than an unset one, because the
 rows then run, fail slowly, and prove nothing.

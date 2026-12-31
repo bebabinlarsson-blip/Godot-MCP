@@ -27,11 +27,13 @@ Ops:
   * intersect_point_2d(position=[0.0, 0.0], max_results=32, collision_mask=0xFFFFFFFF)
         Query 2D colliders overlapping a point in world space.
 
-  * intersect_shape_3d(shape_type="sphere", radius=1.0, max_results=32)
-        Query 3D colliders overlapping a shape in world space.
+  * intersect_shape_3d(shape_type="sphere", radius=1.0, max_results=32,
+                       position=[0.0, 0.0, 0.0], collision_mask=0xFFFFFFFF)
+        Query 3D colliders overlapping a shape centred at position.
 
-  * cast_motion_3d(shape_type="sphere", radius=1.0, motion=[0.0, -1.0, 0.0])
-        Simulate shape motion to determine safe and unsafe collision fractions.
+  * cast_motion_3d(shape_type="sphere", radius=1.0, motion=[0.0, -1.0, 0.0],
+                   position=[0.0, 0.0, 0.0], collision_mask=0xFFFFFFFF)
+        Sweep a shape from position; returns safe and unsafe fractions.
 """
 
 

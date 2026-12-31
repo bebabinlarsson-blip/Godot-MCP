@@ -110,6 +110,14 @@ jobs:
           version: "4.7.0"
           use-dotnet: false
 
+      # setup-godot keeps one `godot` alias, so keep 4.7 before installing 4.8.
+      - run: cp "$GODOT4" "$RUNNER_TEMP/godot47"
+
+      - uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
+        with:
+          version: "4.8.0"
+          use-dotnet: false
+
       - name: Smoke test installation from the exact release ZIP
         env:
           RELEASE_TAG: ${{ steps.tag.outputs.tag }}
@@ -117,11 +125,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python - <<'PY'
+          for godot in "$RUNNER_TEMP/godot47" "$GODOT4"; do
+            export SMOKE="$("$godot" --version | cut -d. -f1,2)"
+            python - <<'PY'
           import os
           import zipfile
           from pathlib import Path
-          project = Path("dist/install-smoke")
+          project = Path("dist/install-smoke") / os.environ["SMOKE"]
           project.mkdir(parents=True)
           with zipfile.ZipFile(f'dist/godot-mcp-{os.environ["RELEASE_TAG"]}.zip') as bundle:
               bundle.extractall(project)
@@ -129,10 +139,12 @@ jobs:
               'config_version=5\n[application]\nconfig/name="Add-on install smoke"\n'
               '[editor_plugins]\nenabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")\n', encoding="utf-8")
           PY
-          timeout 75 godot --headless --path dist/install-smoke --editor --quit-after 90 > dist/install-smoke.log 2>&1 || result=$?
-          cat dist/install-smoke.log
-          if [[ "${result:-0}" -ne 0 && "${result:-0}" -ne 124 ]]; then exit "${result}"; fi
-          if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' dist/install-smoke.log; then exit 1; fi
+            result=0
+            timeout 75 "$godot" --headless --path "dist/install-smoke/$SMOKE" --editor --quit-after 90 > "dist/install-smoke-$SMOKE.log" 2>&1 || result=$?
+            cat "dist/install-smoke-$SMOKE.log"
+            if [[ "$result" -ne 0 && "$result" -ne 124 ]]; then exit "${result}"; fi
+            if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "dist/install-smoke-$SMOKE.log"; then exit 1; fi
+          done
 
       - name: Attach archive without replacing existing assets
         env:

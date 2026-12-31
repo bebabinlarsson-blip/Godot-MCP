@@ -2,6 +2,7 @@
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 
 ## Handles AudioServer DSP effect additions, removals, configurations, and queries on buses.
 
@@ -40,15 +41,15 @@ func add_effect_to_bus(params: Dictionary) -> Dictionary:
 	if not (effect_obj is AudioEffect):
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Instantiated class is not an AudioEffect: %s" % effect_class)
 
+	var set_error: Variant = NodeHandler.set_properties(effect_obj, params.get("properties", {}))
+	if set_error != null:
+		return set_error
+
 	var at_pos: int = int(params.get("at_position", -1))
 	AudioServer.add_bus_effect(bus_idx, effect_obj, at_pos)
 	var effect_idx := AudioServer.get_bus_effect_count(bus_idx) - 1
 	if at_pos >= 0 and at_pos < AudioServer.get_bus_effect_count(bus_idx):
 		effect_idx = at_pos
-
-	var properties: Dictionary = params.get("properties", {})
-	for prop in properties:
-		effect_obj.set(str(prop), properties[prop])
 
 	return {
 		"success": true,
@@ -76,8 +77,9 @@ func configure_effect(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Effect at index %d is null" % effect_idx)
 
 	var properties: Dictionary = params.get("properties", {})
-	for prop in properties:
-		effect.set(str(prop), properties[prop])
+	var set_error: Variant = NodeHandler.set_properties(effect, properties)
+	if set_error != null:
+		return set_error
 
 	if params.has("enabled"):
 		AudioServer.set_bus_effect_enabled(bus_idx, effect_idx, bool(params["enabled"]))

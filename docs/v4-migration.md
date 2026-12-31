@@ -114,11 +114,6 @@ dock. After the swap, the outcome is one of the three marker states:
 If v4 is installed but one client is stale, reopen only that client. The
 server does not wait for a global client-restart confirmation.
 
-Release engineering retains a closed-editor `script/v4-release install`
-interface that performs the same verify, stage, swap sequence from outside a
-running editor, for qualification and for recovery. It is not the normal user
-migration path and should not be copied into end-user instructions.
-
 ## Security boundary
 
 The bridge preserves the existing RSA trust anchor across the major update.

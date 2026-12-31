@@ -1,9 +1,8 @@
-"""Real EditorSettings and sockets exercise the optional major-upgrade endpoint pair."""
+"""Real EditorSettings and sockets exercise the optional v4 endpoint pair."""
 
 import json
 import shutil
 import socket
-import sys
 from pathlib import Path
 
 import pytest
@@ -19,8 +18,6 @@ pytestmark = pytest.mark.editor
 DRIVER = """@tool
 extends Node
 const Config := preload("res://addons/godot_ai/client_configurator.gd")
-const Reservation := preload("res://addons/godot_ai/utils/windows_port_reservation.gd")
-const Ports := preload("res://addons/godot_ai/utils/port_resolver.gd")
 var failures: Array[String] = []
 var checks := 0
 
@@ -45,14 +42,6 @@ func run() -> void:
         "registration must not seed an override")
     check(Config.http_port() == old_http and Config.ws_port() == old_ws,
         "historical custom pair retained")
-    var queries := Reservation.netsh_query_count()
-    for versions in [["4.0.4", "4.0.5"], ["", "4.0.4"], ["invalid", "4.0.4"], ["3.2.5", "3.2.6"]]:
-        var unchanged := Config.prepare_major_upgrade_endpoints(versions[0], versions[1])
-        check(unchanged.ok and not unchanged.changed, "non-major migration is inert")
-    check(Reservation.netsh_query_count() == queries,
-        "non-major migration does not query reservations")
-    check(not es.has_setting(Config.SETTING_V4_ENDPOINT_PORTS),
-        "non-major migration does not write override")
     var legacy_edit := Config.apply_endpoint_settings({"http_port": old_http})
     check(legacy_edit.ok and not es.has_setting(Config.SETTING_V4_ENDPOINT_PORTS),
         "ordinary legacy edits stay legacy")
@@ -73,39 +62,23 @@ func run() -> void:
         check(not status.ok and status.present and not str(status.error).is_empty(),
             "invalid present pair has explicit error")
         check(Config.http_port() == 0 and Config.ws_port() == 0, "invalid pair must not fall back")
-        var refused := Config.prepare_major_upgrade_endpoints("3.2.5", "4.0.4")
-        check(not refused.ok, "major upgrade refuses invalid stored override")
-    check(Reservation.netsh_query_count() == queries, "invalid stored pair must not query OS")
-    es.erase(Config.SETTING_V4_ENDPOINT_PORTS)
-    var selected := Config.prepare_major_upgrade_endpoints("3.2.5", "4.0.4")
-    check(selected.ok and selected.get("changed", false),
-        "major migration selects a pair despite occupied legacy ports")
-    if selected.ok:
-        var pair: Dictionary = es.get_setting(Config.SETTING_V4_ENDPOINT_PORTS)
-        check(pair.size() == 2 and pair.http_port != pair.ws_port,
-            "one complete distinct pair is stored")
-        for port in [pair.http_port, pair.ws_port]:
-            check(port not in [old_http, old_ws], "both new ports exclude both legacy ports")
-            check(Ports.can_bind_local_port(port), "selected new port is bindable")
-        check(Config.http_port() == pair.http_port and Config.ws_port() == pair.ws_port,
-            "effective reads use selected pair")
-        queries = Reservation.netsh_query_count()
-        var repeated := Config.prepare_major_upgrade_endpoints("3.2.5", "4.0.4")
-        check(repeated.ok and not repeated.changed, "repeated migration reuses persisted choice")
-        check(Reservation.netsh_query_count() == queries, "reuse does not probe or reallocate")
-        var changed := Config.apply_endpoint_settings({"http_port": old_http})
-        check(changed.ok and Config.http_port() == old_http and Config.ws_port() == pair.ws_port,
-            "port delta merges effective pair")
-        var before: Dictionary = es.get_setting(Config.SETTING_V4_ENDPOINT_PORTS).duplicate()
-        var refused := Config.apply_endpoint_settings({"ws_port": old_http})
-        check(not refused.ok and es.get_setting(Config.SETTING_V4_ENDPOINT_PORTS) == before,
-            "equal-port edit is atomic refusal")
-        var other := Config.apply_endpoint_settings({"telemetry_enabled": false})
-        check(other.ok and es.get_setting(Config.SETTING_V4_ENDPOINT_PORTS) == before,
-            "non-port edit does not change pair")
+    var pair := {"http_port": old_http + 1, "ws_port": old_ws + 1}
+    es.set_setting(Config.SETTING_V4_ENDPOINT_PORTS, pair.duplicate())
+    check(Config.http_port() == pair.http_port and Config.ws_port() == pair.ws_port,
+        "effective reads use the stored pair")
+    var changed := Config.apply_endpoint_settings({"http_port": old_http})
+    check(changed.ok and Config.http_port() == old_http and Config.ws_port() == pair.ws_port,
+        "port delta merges effective pair")
+    var before: Dictionary = es.get_setting(Config.SETTING_V4_ENDPOINT_PORTS).duplicate()
+    var refused := Config.apply_endpoint_settings({"ws_port": old_http})
+    check(not refused.ok and es.get_setting(Config.SETTING_V4_ENDPOINT_PORTS) == before,
+        "equal-port edit is atomic refusal")
+    var other := Config.apply_endpoint_settings({"telemetry_enabled": false})
+    check(other.ok and es.get_setting(Config.SETTING_V4_ENDPOINT_PORTS) == before,
+        "non-port edit does not change pair")
     check(int(es.get_setting("godot_ai/http_port")) == old_http
         and int(es.get_setting("godot_ai/ws_port")) == old_ws,
-        "major migration and override edits leave legacy settings intact")
+        "override edits leave legacy settings intact")
     var file := FileAccess.open("res://result.json", FileAccess.WRITE)
     file.store_string(JSON.stringify({"checks": checks, "failures": failures}))
     get_tree().quit()
@@ -146,107 +119,7 @@ def test_optional_v4_endpoint_pair_preserves_legacy_and_refuses_malformed(tmp_pa
     assert "SCRIPT ERROR:" not in log
     result = json.loads((project / "result.json").read_text(encoding="utf-8"))
     assert result["failures"] == [], result
-    assert result["checks"] >= 45, result
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows reservation query")
-@pytest.mark.parametrize(
-    "query_fails,bindable",
-    [
-        pytest.param(False, True, id="reserved-range"),
-        pytest.param(True, False, id="failed-query-occupied"),
-        pytest.param(True, True, id="failed-query-two-free"),
-    ],
-)
-def test_major_upgrade_skips_reserved_ranges_without_repeated_failed_queries(
-    tmp_path: Path,
-    query_fails: bool,
-    bindable: bool,
-) -> None:
-    godot = godot_bin_or_skip()
-    project = tmp_path / "reserved-range"
-    addon = project / "addons/godot_ai"
-    shutil.copytree(PLUGIN_ROOT, addon)
-    reservation = addon / "utils/windows_port_reservation.gd"
-    source = reservation.read_text(encoding="utf-8")
-    source = source.replace(
-        'return OS.execute("netsh", NETSH_ARGS, output, true)',
-        "return 1"
-        if query_fails
-        else 'output.append(OS.get_environment("EXCLUDED_TABLE"))\n\treturn 0',
-    )
-    reservation.write_text(source, encoding="utf-8")
-    driver = """@tool
-extends Node
-const Config := preload("res://addons/godot_ai/client_configurator.gd")
-const Reservation := preload("res://addons/godot_ai/utils/windows_port_reservation.gd")
-func _ready() -> void:
-    if Engine.is_editor_hint(): run.call_deferred()
-func run() -> void:
-    var base := int(OS.get_environment("PORT_BASE"))
-    var settings := EditorInterface.get_editor_settings()
-    settings.set_setting("godot_ai/http_port", base)
-    settings.set_setting("godot_ai/ws_port", base + 103)
-    settings.erase(Config.SETTING_V4_ENDPOINT_PORTS)
-    Reservation._clear_cache_for_tests()
-    var before := Reservation.netsh_query_count()
-    var result := Config.prepare_major_upgrade_endpoints("3.2.5", "4.0.4")
-    result["queries"] = Reservation.netsh_query_count() - before
-    result["present"] = settings.has_setting(Config.SETTING_V4_ENDPOINT_PORTS)
-    var file := FileAccess.open("res://result.json", FileAccess.WRITE)
-    file.store_string(JSON.stringify(result))
-    get_tree().quit()
-"""
-    (project / "driver.gd").write_text(driver, encoding="utf-8")
-    (project / "project.godot").write_text(
-        'config_version=5\n[autoload]\nDriver="*res://driver.gd"\n',
-        encoding="utf-8",
-    )
-    environment = {"GODOT_AI_DISABLE_TELEMETRY": "true"}
-    for key in ("APPDATA", "LOCALAPPDATA", "HOME", "XDG_CONFIG_HOME"):
-        directory = tmp_path / key.lower()
-        directory.mkdir()
-        environment[key] = str(directory)
-    held: list[socket.socket] = []
-    try:
-        for base in range(23000, 50000, 107):
-            try:
-                for port in range(base, base + 104):
-                    probe = socket.socket()
-                    held.append(probe)
-                    probe.bind(("127.0.0.1", port))
-                    probe.listen()
-                break
-            except OSError:
-                for probe in held:
-                    probe.close()
-                held.clear()
-        else:
-            pytest.fail("No free test port range available")
-        if bindable:
-            # The failed query still reaches the final recheck of both ports.
-            held[1].close()
-            held[2 if query_fails else 102].close()
-        environment.update(PORT_BASE=str(base), EXCLUDED_TABLE=f"{base + 2} {base + 101}")
-        log = run_godot_editor(
-            project,
-            godot,
-            allow_headless=True,
-            timeout=90,
-            environment=environment,
-        )
-    finally:
-        for probe in held:
-            probe.close()
-    assert "SCRIPT ERROR" not in log, log
-    result = json.loads((project / "result.json").read_bytes())
-    if not bindable:
-        assert not result["ok"] and not result["present"], result
-    else:
-        assert result["ok"] and result["present"], result
-        expected_pair = (base + 1, base + (2 if query_fails else 102))
-        assert (result["http_port"], result["ws_port"]) == expected_pair, result
-    assert result["queries"] == 1, result
+    assert result["checks"] >= 28, result
 
 
 def test_client_port_getters_resolve_absent_valid_and_malformed_v4_settings(tmp_path: Path) -> None:

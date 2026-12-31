@@ -2,6 +2,7 @@
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 
 ## Handles WorldEnvironment, Sky materials, Volumetric Fog, and CameraAttributes.
 
@@ -20,6 +21,8 @@ func _apply_world(scene_root: Node, world_env_path: String, env_changes: Diction
 	var world_node: Node = null
 	if not world_env_path.is_empty():
 		world_node = _find_scene_node(scene_root, world_env_path)
+		if not world_node is WorldEnvironment:
+			return null
 	else:
 		# Search for existing WorldEnvironment
 		for child in scene_root.find_children("*", "WorldEnvironment", true, false):
@@ -67,13 +70,12 @@ func configure_world_environment(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var properties: Dictionary = params.get("properties", {})
-	var changes: Dictionary = {}
-	for prop in properties:
-		var val = properties[prop]
-		if str(prop).ends_with("_color") and val is String:
-			val = Color.from_string(val, Color.WHITE)
-		changes[str(prop)] = val
-	var node := _apply_world(scene_root, params.get("node_path", ""), changes)
+	var coerced := NodeHandler.coerce_properties(Environment.new(), properties)
+	if coerced.has("error"):
+		return coerced
+	var node := _apply_world(scene_root, params.get("node_path", ""), coerced.values)
+	if node == null:
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % params.get("node_path", ""))
 
 	return {
 		"success": true,
@@ -94,7 +96,7 @@ func create_sky_material(params: Dictionary) -> Dictionary:
 	if sky_type == "panorama":
 		var pano_mat := PanoramaSkyMaterial.new()
 		var texture_path: String = params.get("texture_path", "")
-		var texture_path_err = McpPathValidator.read_error(texture_path, "texture_path")
+		var texture_path_err = McpPathValidator.resource_error(texture_path, "texture_path", "Texture2D")
 		if texture_path_err != null:
 			return texture_path_err
 		if not texture_path.is_empty() and ResourceLoader.exists(texture_path):
@@ -115,6 +117,10 @@ func create_sky_material(params: Dictionary) -> Dictionary:
 	var node := _apply_world(
 		scene_root, params.get("node_path", ""), {"background_mode": Environment.BG_SKY, "sky": sky}
 	)
+	if node == null:
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % params.get("node_path", ""))
+	if node == null:
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % params.get("node_path", ""))
 
 	return {
 		"success": true,
@@ -138,6 +144,8 @@ func set_volumetric_fog(params: Dictionary) -> Dictionary:
 	if params.has("emission"):
 		changes["volumetric_fog_emission"] = Color.from_string(str(params["emission"]), Color.BLACK)
 	var node := _apply_world(scene_root, params.get("node_path", ""), changes)
+	if node == null:
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % params.get("node_path", ""))
 	var env: Environment = node.get("environment")
 
 	return {
@@ -156,6 +164,8 @@ func configure_camera_attributes(params: Dictionary) -> Dictionary:
 
 	var node_path: String = params.get("node_path", "")
 	var target_node: Node = _find_scene_node(scene_root, node_path)
+	if target_node == null and not node_path.is_empty():
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Node not found: %s" % node_path)
 	var attr_type: String = params.get("attribute_type", "practical").to_lower()
 	var attrs: CameraAttributes
 	if attr_type == "physical":
@@ -164,8 +174,9 @@ func configure_camera_attributes(params: Dictionary) -> Dictionary:
 		attrs = CameraAttributesPractical.new()
 
 	var properties: Dictionary = params.get("properties", {})
-	for prop in properties:
-		attrs.set(str(prop), properties[prop])
+	var set_error: Variant = NodeHandler.set_properties(attrs, properties)
+	if set_error != null:
+		return set_error
 
 	## Camera3D calls the slot `attributes`; WorldEnvironment `camera_attributes`.
 	## An empty path means the scene's WorldEnvironment unless the root has a slot.
@@ -194,6 +205,8 @@ func get_world_info(params: Dictionary) -> Dictionary:
 	var world_node: Node = null
 	if not world_env_path.is_empty():
 		world_node = _find_scene_node(scene_root, world_env_path)
+		if not world_node is WorldEnvironment:
+			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "WorldEnvironment not found at: %s" % world_env_path)
 	else:
 		for child in scene_root.find_children("*", "WorldEnvironment", true, false):
 			world_node = child

@@ -481,6 +481,8 @@ func note_debug_break(can_debug: bool, reason: String) -> void:
 	_break_can_debug = can_debug
 	if not reason.is_empty():
 		_break_reason = reason
+	## Deferred so the reason from the second notice is in by then.
+	_settle_eval_compile_break.call_deferred()
 	if not first_notice:
 		return
 	_break_run_token = _game_run_token
@@ -490,6 +492,29 @@ func note_debug_break(can_debug: bool, reason: String) -> void:
 		_log_buffer.log("[debug] debugger break (pre_live=%s can_debug=%s)" % [str(_break_pre_live), str(can_debug)])
 	if _break_pre_live:
 		_schedule_break_record_synthesis()
+
+
+## A break between an eval's ack and its "compiled" beacon can only be its own
+## parse error: reload() runs right there. Answer now instead of waiting out the
+## grace timer, and continue the game so the next call finds it running.
+func _settle_eval_compile_break() -> void:
+	if not _break_active:
+		return
+	for request_id in _pending.keys():
+		var pending: Dictionary = _pending.get(request_id, {})
+		if str(pending.get("kind", "")) != "eval" or not bool(pending.get("acked", false)) \
+				or bool(pending.get("compiled", false)):
+			continue
+		var connection: McpConnection = pending.get("connection")
+		var reason := _break_reason
+		_clear_pending(str(request_id))
+		var session: EditorDebuggerSession = _first_active_session()
+		if session != null:
+			session.send_message("continue", [])
+		if connection != null and is_instance_valid(connection):
+			_send_error(connection, str(request_id), ErrorCodes.EVAL_COMPILE_ERROR,
+				"Game eval failed to compile%s. Fix the code and call again; the game keeps running."
+				% ("" if reason.is_empty() else ": " + reason.trim_suffix(".")))
 
 
 func clear_debug_break() -> void:
@@ -1057,9 +1082,9 @@ func _on_screenshot_response(data: Array) -> void:
 		payload["frames_drawn"] = int(data[6])
 		payload["stale_frame"] = bool(data[7])
 		if bool(data[7]):
-			payload["note"] = ("The game window appears backgrounded or its main loop is "
-				+ "stalled; returning the last rendered frame. Focus the game window and "
-				+ "retry for a current frame.")
+			payload["note"] = ("The game drew no new frame in time, so this is the last one. "
+				+ "It may still be loading: retry in a moment. If it stays, the game is "
+				+ "paused by a minimized window or stuck.")
 	## Vision Routing: when enabled, describe the frame through the configured
 	## vision provider on a
 	## worker thread and reply with the text description instead of the raw
@@ -1323,6 +1348,11 @@ func _on_eval_liveness_response(data: Array) -> void:
 		_send_error(connection, request_id, ErrorCodes.EVAL_GAME_NOT_READY,
 			"The game run changed while game_eval liveness was being checked — the game stopped or restarted. Retry against the current run.")
 		return
+	if not loop_live and _break_active:
+		_send_error(connection, request_id, ErrorCodes.EVAL_GAME_NOT_READY,
+			"The game is paused at a debugger break%s. Call project_manage(op='stop'), fix the error and run again."
+			% ("" if _break_reason.is_empty() else " (%s)" % _break_reason.trim_suffix(".")))
+		return
 	if not loop_live:
 		_send_error(connection, request_id, ErrorCodes.EVAL_GAME_NOT_READY,
 			"The game helper is registered but its main loop is not advancing — the game window may be backgrounded or the game may be frozen. Focus the game window (or relaunch it) and retry.")
@@ -1574,6 +1604,12 @@ func _on_eval_runtime_error(data: Array) -> void:
 	if connection == null or not is_instance_valid(connection):
 		return
 	var msg := "Game eval raised a runtime error: %s" % message if not message.is_empty() else "Game eval raised a runtime error (no message captured). Check logs_read(source='game')."
+	## The error parked the game in the debugger. It is the eval's own error, so
+	## continue: otherwise every later call meets a frozen game.
+	if _break_active:
+		var session: EditorDebuggerSession = _first_active_session()
+		if session != null:
+			session.send_message("continue", [])
 	_send_error(connection, request_id, ErrorCodes.EVAL_RUNTIME_ERROR, msg)
 	if _log_buffer:
 		_log_buffer.log("[debug] <- mcp:eval_runtime_error (%s): %s" % [request_id, message])
@@ -1788,6 +1824,14 @@ func _handle_game_debug_before(
 					"focus_handoff": focus_handoff,
 				}})
 			return
+	elif action == "next_frame" and bool(state.get("headless", false)):
+		## The native step re-suspends after a drawn frame, which headless never has.
+		_clear_pending(request_id)
+		if connection != null and is_instance_valid(connection):
+			_send_error(connection, request_id, ErrorCodes.INVALID_PARAMS,
+				"next_frame needs a rendered frame, which a headless game never draws. "
+				+ "Run the game with a window, or use suspend/resume.")
+		return
 	elif action == "next_frame" and not suspended:
 		_clear_pending(request_id)
 		if connection != null and is_instance_valid(connection):
@@ -2088,6 +2132,7 @@ func _on_game_command_error(data: Array) -> void:
 	var connection: McpConnection = pending_entry.connection
 	if connection == null or not is_instance_valid(connection):
 		return
-	_send_error(connection, request_id, ErrorCodes.INTERNAL_ERROR, message)
+	var code := str(data[2]) if data.size() > 2 else ErrorCodes.INTERNAL_ERROR
+	_send_error(connection, request_id, code, message)
 	if _log_buffer:
 		_log_buffer.log("[debug] <- mcp:game_command_error (%s): %s" % [request_id, message])

@@ -27,6 +27,8 @@ func start_load(params: Dictionary) -> Dictionary:
 	var use_sub_threads: bool = bool(params.get("use_sub_threads", false))
 	var cache_mode: int = int(params.get("cache_mode", ResourceLoader.CACHE_MODE_REUSE))
 
+	if not ResourceLoader.exists(path):
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Resource not found: %s" % path)
 	var err := ResourceLoader.load_threaded_request(path, type_hint, use_sub_threads, cache_mode)
 	if err != OK:
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Failed to start threaded load for %s: %d" % [path, err])

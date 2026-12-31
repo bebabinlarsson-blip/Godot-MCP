@@ -24,6 +24,19 @@ func _find_scene_node(scene_root: Node, node_path: String) -> Node:
 	return scene_root if node_path.is_empty() else McpScenePath.resolve(node_path, scene_root)
 
 
+## NodePath from a node that will be added under `parent` to the node `path`
+## names (a scene path, or a path relative to the new node). Error dict if none.
+func _child_node_path(scene_root: Node, parent: Node, path: String, param: String) -> Variant:
+	var target: Node = null
+	if path.begins_with("../"):
+		target = parent.get_node_or_null(path.trim_prefix("../"))
+	if target == null:
+		target = _find_scene_node(scene_root, path)
+	if target == null:
+		return ErrorCodesBase.make(ErrorCodesBase.NODE_NOT_FOUND, "%s: node not found: %s" % [param, path])
+	return NodePath("..") if target == parent else NodePath("../%s" % parent.get_path_to(target))
+
+
 ## The "/Main/Child" form that callers can pass straight back to any tool.
 func _scene_path(node: Node) -> String:
 	var clean := McpScenePath.from_node(node, _get_scene_root())
@@ -109,7 +122,18 @@ static func _finish_godot_run(
 			"Godot did not finish within %d s and was stopped. Output so far:\n%s" % [int(timeout_sec), text.right(2000)]
 		))
 		return
+	## Drop colour codes and progress lines: they hide the actual message.
+	var noise := RegEx.create_from_string("\\x1b\\[[0-9;]*m|(?m)^\\[ *\\d+% \\].*\\n")
+	text = noise.sub(text, "", true)
 	var data := result.duplicate()
+	var fail_on_exit: bool = data.get("_fail_on_exit", false)
+	data.erase("_fail_on_exit")
+	if fail_on_exit and OS.get_process_exit_code(pid) != 0:
+		connection.send_deferred_response(request_id, ErrorCodesBase.make(
+			ErrorCodesBase.INTERNAL_ERROR,
+			"Godot exited with code %d. Output:\n%s" % [OS.get_process_exit_code(pid), text.right(2000)]
+		))
+		return
 	data["exit_code"] = OS.get_process_exit_code(pid)
 	data["success"] = data["exit_code"] == 0
 	data["duration_ms"] = Time.get_ticks_msec() - started

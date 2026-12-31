@@ -1060,3 +1060,32 @@ async def test_backend_monitor_counts_observer_exceptions() -> None:
         monitor_failure_threshold=1,
     )
     await middleware._wait_for_backend_change("instance-a")
+
+
+async def test_pooled_transport_answers_the_notification_stream_itself() -> None:
+    """Per-call clients have no notification handler, so no GET reaches the server."""
+    pool = proxy_module._PooledTransport()
+    request = httpx2.Request("GET", "http://127.0.0.1:1/mcp")  # nothing listens there
+    async with pool:
+        response = await pool.handle_async_request(request)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/event-stream"
+
+
+async def test_cancelled_call_still_gives_its_connection_back() -> None:
+    closed = asyncio.Event()
+
+    class NeverEnds(httpx2.AsyncByteStream):
+        async def __aiter__(self) -> Any:
+            await asyncio.Event().wait()
+            yield b""
+
+        async def aclose(self) -> None:
+            closed.set()
+
+    closing = asyncio.create_task(proxy_module._DrainedStream(NeverEnds()).aclose())
+    await asyncio.sleep(0.01)
+    closing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await closing
+    assert closed.is_set()

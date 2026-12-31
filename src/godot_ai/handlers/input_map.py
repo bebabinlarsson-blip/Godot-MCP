@@ -44,15 +44,38 @@ async def input_map_remove_action(runtime: DirectRuntime, action: str) -> dict:
     return await runtime.send_command("remove_action", {"action": action})
 
 
+def _given(**values: Any) -> dict[str, Any]:
+    return {key: value for key, value in values.items() if value is not None}
+
+
 async def input_map_bind_event(
     runtime: DirectRuntime,
     action: str,
     event_type: str,
-    **kwargs: Any,
+    *,
+    keycode: str | None = None,
+    ctrl: bool | None = None,
+    alt: bool | None = None,
+    shift: bool | None = None,
+    meta: bool | None = None,
+    button: int | None = None,
+    axis: int | float | str | None = None,
+    axis_value: float | None = None,
 ) -> dict:
     await require_writable_async(runtime)
     params: dict[str, Any] = {"action": action, "event_type": event_type}
-    params.update(kwargs)
+    params.update(
+        _given(
+            keycode=keycode,
+            ctrl=ctrl,
+            alt=alt,
+            shift=shift,
+            meta=meta,
+            button=button,
+            axis=axis,
+            axis_value=axis_value,
+        )
+    )
     return await runtime.send_command("bind_event", params)
 
 
@@ -61,7 +84,15 @@ async def input_map_ensure_binding(
     action: str,
     event_type: str,
     deadzone: float = 0.5,
-    **kwargs: Any,
+    *,
+    keycode: str | None = None,
+    ctrl: bool | None = None,
+    alt: bool | None = None,
+    shift: bool | None = None,
+    meta: bool | None = None,
+    button: int | None = None,
+    axis: int | float | str | None = None,
+    axis_value: float | None = None,
 ) -> dict:
     await require_writable_async(runtime)
     params: dict[str, Any] = {
@@ -69,7 +100,18 @@ async def input_map_ensure_binding(
         "event_type": event_type,
         "deadzone": deadzone,
     }
-    params.update(kwargs)
+    params.update(
+        _given(
+            keycode=keycode,
+            ctrl=ctrl,
+            alt=alt,
+            shift=shift,
+            meta=meta,
+            button=button,
+            axis=axis,
+            axis_value=axis_value,
+        )
+    )
     return await runtime.send_command("ensure_binding", params)
 
 

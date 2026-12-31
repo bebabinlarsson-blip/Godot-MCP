@@ -2,13 +2,13 @@
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
+const FuzzySuggestions := preload("res://addons/godot_ai/utils/fuzzy_suggestions.gd")
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
+const ResourceHandler := preload("res://addons/godot_ai/handlers/resource_handler.gd")
 
-## Godot Omni Master Handler:
-## Gives AI agents unconstrained, omnipotent control over the Godot engine:
-## - Arbitrary GDScript evaluation in Editor process context
-## - Universal Object Reflection on any Node, Resource, Singleton, or RefCounted
-## - Semantic UI Control tree inspection, clicking, typing, and shortcuts
-## - Direct ClassDB instantiation and manipulation
+## Commands that reach any object in the editor: running code, reading and
+## calling objects by reference, inspecting and driving the editor's own UI, and
+## a few quick node builders.
 
 var _undo_redo
 var _connection
@@ -129,7 +129,7 @@ func reflection_call(params: Dictionary) -> Dictionary:
 
 	var obj := _resolve_object(target_ref)
 	if obj == null or not is_instance_valid(obj):
-		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "OBJECT_FREED: Target object %s is null or freed." % str(target_ref))
+		return _no_target(target_ref)
 
 	if not obj.has_method(method):
 		return ErrorCodes.make(
@@ -157,7 +157,15 @@ func reflection_get(params: Dictionary) -> Dictionary:
 
 	var obj := _resolve_object(target_ref)
 	if obj == null or not is_instance_valid(obj):
-		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "OBJECT_FREED: Target object is null or freed.")
+		return _no_target(target_ref)
+
+	if not str(prop) in obj:
+		var names := obj.get_property_list().filter(func(p): return not p.usage & (PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP | PROPERTY_USAGE_SUBGROUP)).map(func(p): return p.name)
+		var close := FuzzySuggestions.rank(str(prop), names)
+		return ErrorCodes.make(
+			ErrorCodes.PROPERTY_NOT_ON_CLASS,
+			"Property '%s' not found on class '%s'.%s" % [prop, obj.get_class(), "" if close.is_empty() else " Close matches: %s" % ", ".join(close)]
+		)
 
 	var val: Variant = obj.get(prop)
 	return {
@@ -180,9 +188,11 @@ func reflection_set(params: Dictionary) -> Dictionary:
 
 	var obj := _resolve_object(target_ref)
 	if obj == null or not is_instance_valid(obj):
-		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "OBJECT_FREED: Target object is null or freed.")
+		return _no_target(target_ref)
 
-	obj.set(prop, val)
+	var set_error: Variant = NodeHandler.set_properties(obj, {prop: val})
+	if set_error != null:
+		return set_error
 	return {
 		"data": {
 			"property": str(prop),
@@ -196,7 +206,7 @@ func reflection_inspect(params: Dictionary) -> Dictionary:
 	var target_ref: Variant = params.get("target")
 	var obj := _resolve_object(target_ref)
 	if obj == null or not is_instance_valid(obj):
-		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "OBJECT_FREED: Target object is null or freed.")
+		return _no_target(target_ref)
 
 	var methods: Array = []
 	for m in obj.get_method_list():
@@ -344,6 +354,14 @@ func ui_type_text(params: Dictionary) -> Dictionary:
 	return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "No focused or matching editable text control found.")
 
 
+func _no_target(target_ref: Variant) -> Dictionary:
+	var wrong_type := not (target_ref == null or target_ref is String or target_ref is int or target_ref is float)
+	return ErrorCodes.make(
+		ErrorCodes.WRONG_TYPE if wrong_type else ErrorCodes.INVALID_PARAMS,
+		"OBJECT_FREED: param 'target' names no live object: %s. Pass a node path, res:// path, singleton name or instance id." % JSON.stringify(target_ref)
+	)
+
+
 func _resolve_object(target_ref: Variant) -> Object:
 	if target_ref is Object:
 		return target_ref if is_instance_valid(target_ref) else null
@@ -432,68 +450,6 @@ func _find_ctrl_by_text(root: Node, query: String) -> Control:
 	return null
 
 
-func scene_instantiate_prefab(params: Dictionary) -> Dictionary:
-	var scene_path: String = params.get("scene_path", "")
-	var scene_path_err = McpPathValidator.read_error(scene_path, "scene_path")
-	if scene_path_err != null:
-		return scene_path_err
-	if scene_path.is_empty():
-		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "scene_path is required")
-
-	if not ResourceLoader.exists(scene_path):
-		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Scene file not found: %s" % scene_path)
-
-	var packed := ResourceLoader.load(scene_path) as PackedScene
-	if packed == null:
-		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Resource at %s is not a PackedScene" % scene_path)
-
-	var scene_root: Node = EditorInterface.get_edited_scene_root()
-	if scene_root == null:
-		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No scene is currently open in the editor")
-
-	var parent: Node = scene_root
-	var parent_path: String = params.get("parent_path", "")
-	if not parent_path.is_empty():
-		parent = _find_scene_node(scene_root, parent_path)
-		if parent == null:
-			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at: %s" % parent_path)
-
-	var inst := packed.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
-	if inst == null:
-		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to instantiate %s" % scene_path)
-
-	var custom_name: String = params.get("node_name", "")
-	if not custom_name.is_empty():
-		inst.name = custom_name
-
-	var pos_val = params.get("position", null)
-	if pos_val != null and pos_val is Array:
-		if inst is Node2D and pos_val.size() >= 2:
-			(inst as Node2D).position = Vector2(float(pos_val[0]), float(pos_val[1]))
-		elif inst is Node3D and pos_val.size() >= 3:
-			(inst as Node3D).position = Vector3(float(pos_val[0]), float(pos_val[1]), float(pos_val[2]))
-
-	if _undo_redo != null:
-		_undo_redo.create_action("Instantiate Prefab: %s" % inst.name)
-		_undo_redo.add_do_method(parent, "add_child", inst)
-		_undo_redo.add_do_property(inst, "owner", scene_root)
-		_undo_redo.add_do_reference(inst)
-		_undo_redo.add_undo_method(parent, "remove_child", inst)
-		_undo_redo.commit_action()
-	else:
-		parent.add_child(inst)
-		inst.owner = scene_root
-
-	return {
-		"data": {
-			"ok": true,
-			"node_name": str(inst.name),
-			"node_path": str(scene_root.get_path_to(inst)),
-			"scene_path": scene_path
-		}
-	}
-
-
 func shader_create(params: Dictionary) -> Dictionary:
 	var shader_path: String = params.get("shader_path", "")
 	var shader_path_err = McpPathValidator.write_error(shader_path, "shader_path")
@@ -539,185 +495,120 @@ func shader_create(params: Dictionary) -> Dictionary:
 
 
 func mesh_create_primitive(params: Dictionary) -> Dictionary:
-	var scene_root: Node = EditorInterface.get_edited_scene_root()
-	if scene_root == null:
-		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No scene is currently open in editor")
-
 	var ptype: String = str(params.get("primitive_type", "box")).to_lower()
-	var mesh_inst := MeshInstance3D.new()
-	var prim_mesh: PrimitiveMesh = null
-
-	match ptype:
-		"box", "cube":
-			var bm := BoxMesh.new()
-			var sz = params.get("size", [1.0, 1.0, 1.0])
-			if sz is Array and sz.size() >= 3:
-				bm.size = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
-			prim_mesh = bm
-		"sphere":
-			var sm := SphereMesh.new()
-			var radius = float(params.get("radius", 0.5))
-			sm.radius = radius
-			sm.height = radius * 2.0
-			prim_mesh = sm
-		"cylinder":
-			var cm := CylinderMesh.new()
-			cm.top_radius = float(params.get("top_radius", 0.5))
-			cm.bottom_radius = float(params.get("bottom_radius", 0.5))
-			cm.height = float(params.get("height", 2.0))
-			prim_mesh = cm
-		"plane":
-			var pm := PlaneMesh.new()
-			var sz = params.get("size", [2.0, 2.0])
-			if sz is Array and sz.size() >= 2:
-				pm.size = Vector2(float(sz[0]), float(sz[1]))
-			prim_mesh = pm
-		"capsule":
-			var cap := CapsuleMesh.new()
-			cap.radius = float(params.get("radius", 0.5))
-			cap.height = float(params.get("height", 2.0))
-			prim_mesh = cap
-		"prism":
-			var prm := PrismMesh.new()
-			var sz = params.get("size", [1.0, 1.0, 1.0])
-			if sz is Array and sz.size() >= 3:
-				prm.size = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
-			prim_mesh = prm
-		_:
-			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Unsupported primitive_type: %s" % ptype)
-
-	mesh_inst.mesh = prim_mesh
-
-	var color_arr = params.get("albedo_color", null)
-	if color_arr != null and color_arr is Array and color_arr.size() >= 3:
-		var mat := StandardMaterial3D.new()
-		var a := 1.0
-		if color_arr.size() >= 4:
-			a = float(color_arr[3])
-		mat.albedo_color = Color(float(color_arr[0]), float(color_arr[1]), float(color_arr[2]), a)
-		mesh_inst.material_override = mat
-
-	var node_name: String = params.get("node_name", ptype.capitalize() + "Mesh")
-	mesh_inst.name = node_name
-
-	var pos = params.get("position", [0.0, 0.0, 0.0])
-	if pos is Array and pos.size() >= 3:
-		mesh_inst.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
-
-	var parent: Node = scene_root
-	var parent_path: String = params.get("parent_path", "")
-	if not parent_path.is_empty():
-		parent = _find_scene_node(scene_root, parent_path)
-		if parent == null:
-			parent = scene_root
-
-	if _undo_redo != null:
-		_undo_redo.create_action("Create Primitive Mesh: %s" % mesh_inst.name)
-		_undo_redo.add_do_method(parent, "add_child", mesh_inst)
-		_undo_redo.add_do_property(mesh_inst, "owner", scene_root)
-		_undo_redo.add_do_reference(mesh_inst)
-		_undo_redo.add_undo_method(parent, "remove_child", mesh_inst)
-		_undo_redo.commit_action()
-	else:
-		parent.add_child(mesh_inst)
-		mesh_inst.owner = scene_root
-
-	return {
-		"data": {
-			"ok": true,
-			"node_name": str(mesh_inst.name),
-			"node_path": str(scene_root.get_path_to(mesh_inst)),
-			"primitive": ptype
-		}
+	var specs := {
+		"box": ["BoxMesh", ["size"]],
+		"cube": ["BoxMesh", ["size"]],
+		"sphere": ["SphereMesh", ["radius", "height"]],
+		"cylinder": ["CylinderMesh", ["top_radius", "bottom_radius", "height"]],
+		"plane": ["PlaneMesh", ["size"]],
+		"capsule": ["CapsuleMesh", ["radius", "height"]],
+		"prism": ["PrismMesh", ["size"]],
 	}
+	if not specs.has(ptype):
+		return _unsupported("primitive_type", ptype, specs)
+	var given := params.duplicate()
+	if ptype == "sphere" and given.get("radius") != null and given.get("height") == null:
+		given["height"] = float(given["radius"]) * 2.0
+	var made := _make_sized(specs[ptype], given)
+	if made.has("error"):
+		return made
+	var node := MeshInstance3D.new()
+	node.mesh = made.resource
+	for key in ["position", "albedo_color"]:
+		if params.get(key) == null:
+			continue
+		var wanted := TYPE_VECTOR3 if key == "position" else TYPE_COLOR
+		var value: Variant = NodeHandler._coerce_value(params[key], wanted)
+		var err: Variant = NodeHandler._check_coerced(value, wanted, key)
+		if err != null:
+			node.free()
+			return err
+		if key == "position":
+			node.position = value
+		else:
+			var material := StandardMaterial3D.new()
+			material.albedo_color = value
+			node.material_override = material
+	var node_name := str(params.get("node_name", ""))
+	node.name = node_name if not node_name.is_empty() else ptype.capitalize() + "Mesh"
+	return _add_made_node(node, params, {"primitive": ptype})
 
 
 func collision_shape_create(params: Dictionary) -> Dictionary:
 	var scene_root: Node = EditorInterface.get_edited_scene_root()
 	if scene_root == null:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No scene is currently open in editor")
-
-	var parent: Node = scene_root
-	var parent_path: String = params.get("parent_path", "")
-	if not parent_path.is_empty():
-		parent = _find_scene_node(scene_root, parent_path)
-		if parent == null:
-			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at: %s" % parent_path)
-
-	var shape_type: String = str(params.get("shape_type", "box")).to_lower()
-	var is_2d: bool = params.get("is_2d", parent is Node2D)
-
-	var col_node: Node
-	var shape_res: Resource
-
-	if is_2d:
-		var c2d := CollisionShape2D.new()
-		match shape_type:
-			"box", "rectangle":
-				var rect := RectangleShape2D.new()
-				var sz = params.get("size", [32.0, 32.0])
-				if sz is Array and sz.size() >= 2:
-					rect.size = Vector2(float(sz[0]), float(sz[1]))
-				shape_res = rect
-			"circle", "sphere":
-				var circ := CircleShape2D.new()
-				circ.radius = float(params.get("radius", 16.0))
-				shape_res = circ
-			"capsule":
-				var cap := CapsuleShape2D.new()
-				cap.radius = float(params.get("radius", 12.0))
-				cap.height = float(params.get("height", 32.0))
-				shape_res = cap
-			_:
-				return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Unsupported 2D shape: %s" % shape_type)
-		c2d.shape = shape_res
-		col_node = c2d
-	else:
-		var c3d := CollisionShape3D.new()
-		match shape_type:
-			"box", "cube":
-				var b3 := BoxShape3D.new()
-				var sz = params.get("size", [1.0, 1.0, 1.0])
-				if sz is Array and sz.size() >= 3:
-					b3.size = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
-				shape_res = b3
-			"sphere", "circle":
-				var s3 := SphereShape3D.new()
-				s3.radius = float(params.get("radius", 0.5))
-				shape_res = s3
-			"capsule":
-				var cap3 := CapsuleShape3D.new()
-				cap3.radius = float(params.get("radius", 0.5))
-				cap3.height = float(params.get("height", 2.0))
-				shape_res = cap3
-			_:
-				return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Unsupported 3D shape: %s" % shape_type)
-		c3d.shape = shape_res
-		col_node = c3d
-
-	var node_name: String = params.get("node_name", "CollisionShape")
-	col_node.name = node_name
-
-	if _undo_redo != null:
-		_undo_redo.create_action("Create Collision Shape: %s" % col_node.name)
-		_undo_redo.add_do_method(parent, "add_child", col_node)
-		_undo_redo.add_do_property(col_node, "owner", scene_root)
-		_undo_redo.add_do_reference(col_node)
-		_undo_redo.add_undo_method(parent, "remove_child", col_node)
-		_undo_redo.commit_action()
-	else:
-		parent.add_child(col_node)
-		col_node.owner = scene_root
-
-	return {
-		"data": {
-			"ok": true,
-			"node_name": str(col_node.name),
-			"node_path": str(scene_root.get_path_to(col_node)),
-			"is_2d": is_2d,
-			"shape": shape_type
-		}
+	var parent := _find_scene_node(scene_root, params.get("parent_path", ""))
+	if parent == null:
+		return ErrorCodes.make(
+			ErrorCodes.NODE_NOT_FOUND, McpScenePath.format_parent_error(params.get("parent_path", ""), scene_root)
+		)
+	## The parent decides 2D or 3D unless the caller says so.
+	var is_2d: bool = params.is_2d if params.get("is_2d") != null else not parent is Node3D
+	if (is_2d and parent is Node3D) or (not is_2d and parent is Node2D):
+		return ErrorCodes.make(
+			ErrorCodes.INVALID_PARAMS,
+			"is_2d=%s does not fit the parent, which is a %s. Leave is_2d out." % [is_2d, parent.get_class()]
+		)
+	var specs := {
+		"rectangle": ["RectangleShape2D", ["size"]],
+		"box": ["RectangleShape2D", ["size"]],
+		"circle": ["CircleShape2D", ["radius"]],
+		"sphere": ["CircleShape2D", ["radius"]],
+		"capsule": ["CapsuleShape2D", ["radius", "height"]],
+	} if is_2d else {
+		"box": ["BoxShape3D", ["size"]],
+		"cube": ["BoxShape3D", ["size"]],
+		"sphere": ["SphereShape3D", ["radius"]],
+		"circle": ["SphereShape3D", ["radius"]],
+		"capsule": ["CapsuleShape3D", ["radius", "height"]],
+		"cylinder": ["CylinderShape3D", ["radius", "height"]],
 	}
+	var shape_type: String = str(params.get("shape_type", "box")).to_lower()
+	if not specs.has(shape_type):
+		return _unsupported("shape_type", shape_type, specs)
+	var made := _make_sized(specs[shape_type], params)
+	if made.has("error"):
+		return made
+	var node: Node = CollisionShape2D.new() if is_2d else CollisionShape3D.new()
+	node.set("shape", made.resource)
+	var node_name := str(params.get("node_name", ""))
+	node.name = node_name if not node_name.is_empty() else "CollisionShape"
+	return _add_made_node(node, params, {"is_2d": is_2d, "shape": shape_type})
+
+
+func _unsupported(field: String, value: String, specs: Dictionary) -> Dictionary:
+	return ErrorCodes.make(
+		ErrorCodes.INVALID_PARAMS, "Unsupported %s: %s. Use one of: %s" % [field, value, ", ".join(specs.keys())]
+	)
+
+
+## `spec` is [resource class, sizes the caller may set]. A size left out keeps
+## Godot's own default; a size that does not fit is an error.
+func _make_sized(spec: Array, params: Dictionary) -> Dictionary:
+	var sizes := {}
+	for key in spec[1]:
+		if params.get(key) != null:
+			sizes[key] = params[key]
+	var resource: Resource = ClassDB.instantiate(spec[0])
+	var err: Variant = ResourceHandler._apply_resource_properties(resource, sizes)
+	return err if err != null else {"resource": resource}
+
+
+func _add_made_node(node: Node, params: Dictionary, extra: Dictionary) -> Dictionary:
+	var scene_root: Node = EditorInterface.get_edited_scene_root()
+	var parent_path := str(params.get("parent_path", ""))
+	var parent: Node = _find_scene_node(scene_root, parent_path) if scene_root != null else null
+	if parent == null:
+		node.free()
+		if scene_root == null:
+			return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No scene is currently open in editor")
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, McpScenePath.format_parent_error(parent_path, scene_root))
+	_add_to_scene(parent, node, scene_root)
+	var data := {"node_name": str(node.name), "node_path": _scene_path(node), "undoable": true}
+	data.merge(extra)
+	return {"data": data}
 
 
 func animation_preset_motion(params: Dictionary) -> Dictionary:

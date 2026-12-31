@@ -104,7 +104,7 @@ class TestTelemetryConfig:
         def no_network(*args, **kwargs):
             raise AssertionError("telemetry opened an HTTP client")
 
-        monkeypatch.setattr(tel.httpx, "Client", no_network)
+        monkeypatch.setattr(tel.httpx2, "Client", no_network)
         collector = tel.TelemetryCollector()
         collector.record(tel.RecordType.STARTUP, {})
         assert collector.record_milestone(tel.MilestoneType.FIRST_STARTUP) is False

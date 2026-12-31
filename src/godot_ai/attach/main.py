@@ -8,7 +8,7 @@ import os
 import sys
 from collections.abc import Sequence
 
-import httpx
+import httpx2
 
 from godot_ai import __version__
 from godot_ai.attach.ensure import AttachStartupError, BackendEnsurer, probe_backend
@@ -94,7 +94,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     except AttachStartupError as exc:
         print(exc.stderr_text(), file=sys.stderr)
         raise SystemExit(exc.exit_code) from exc
-    except httpx.HTTPError as exc:
+    except httpx2.HTTPError as exc:
         print(
             f"godot-ai attach [ATTACH_START_FAILED]: failed to establish the backend lease. {exc}",
             file=sys.stderr,

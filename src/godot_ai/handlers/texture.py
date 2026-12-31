@@ -89,10 +89,11 @@ async def texture_create_atlas(
     await require_writable_async(runtime)
     params: dict[str, Any] = {
         "atlas_path": atlas_path,
-        "region_rect": region_rect or [0, 0, 32, 32],
         "filter_clip": filter_clip,
         "save_path": save_path,
     }
+    if region_rect is not None:
+        params["region_rect"] = region_rect
     return await runtime.send_command("texture_create_atlas", params, timeout=10.0)
 
 

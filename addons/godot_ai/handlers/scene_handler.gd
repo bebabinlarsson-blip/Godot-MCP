@@ -2,6 +2,7 @@
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 
 ## Handles scene tree reading and node search.
 
@@ -131,6 +132,13 @@ func create_scene(params: Dictionary) -> Dictionary:
 	if not path.ends_with(".tscn") and not path.ends_with(".scn"):
 		path += ".tscn"
 
+	var replacing := FileAccess.file_exists(path)
+	if replacing and not params.get("overwrite", false):
+		return ErrorCodes.make(
+			ErrorCodes.INVALID_PARAMS,
+			"%s already exists. Open it with scene_open, or pass overwrite=true to replace it." % path
+		)
+
 	if not ClassDB.class_exists(root_type):
 		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Unknown node type: %s" % root_type)
 	if not ClassDB.is_parent_class(root_type, "Node"):
@@ -151,11 +159,17 @@ func create_scene(params: Dictionary) -> Dictionary:
 	if root_name.is_empty():
 		root_name = path.get_file().get_basename()
 	root.name = root_name
+	## Like the editor's "User Interface" root: a 0x0 root puts anchored children off screen.
+	if root is Control:
+		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	if _connection:
 		_connection.pause_processing = true
 	var err := _pack_and_save_with_uid(root, path)
 	if err == OK:
+		## An already open tab keeps showing the replaced scene until reloaded.
+		if path in EditorInterface.get_open_scenes():
+			EditorInterface.reload_scene_from_path(path)
 		EditorInterface.open_scene_from_path(path)
 	if _connection:
 		_connection.pause_processing = false
@@ -168,6 +182,7 @@ func create_scene(params: Dictionary) -> Dictionary:
 			"path": path,
 			"root_type": root_type,
 			"root_name": root_name,
+			"replaced": replacing,
 			"undoable": false,
 			"reason": "Scene creation involves file system operations",
 		}
@@ -437,74 +452,21 @@ func _walk_tree(node: Node, out: Array[Dictionary], depth: int, max_depth: int, 
 		_walk_tree(child, out, depth + 1, max_depth, scene_root, offset, limit, index_ref, child_path)
 
 
-func _apply_transform_properties(node: Node, inst_data: Dictionary) -> void:
-	# Position
-	if inst_data.has("position"):
-		var p_val = inst_data.get("position")
-		if p_val is Dictionary:
-			if node is Node2D:
-				node.position = Vector2(float(p_val.get("x", 0.0)), float(p_val.get("y", 0.0)))
-			elif node is Node3D:
-				node.position = Vector3(float(p_val.get("x", 0.0)), float(p_val.get("y", 0.0)), float(p_val.get("z", 0.0)))
-		elif p_val is Array:
-			if node is Node2D and p_val.size() >= 2:
-				node.position = Vector2(float(p_val[0]), float(p_val[1]))
-			elif node is Node3D and p_val.size() >= 3:
-				node.position = Vector3(float(p_val[0]), float(p_val[1]), float(p_val[2]))
-		elif p_val is Vector2 or p_val is Vector3:
-			node.set("position", p_val)
-
-	# Rotation
-	if inst_data.has("rotation_degrees"):
-		var rd = inst_data.get("rotation_degrees")
-		if node is Node2D:
-			node.rotation_degrees = float(rd)
-		elif node is Node3D:
-			if rd is Dictionary:
-				node.rotation_degrees = Vector3(float(rd.get("x", 0.0)), float(rd.get("y", 0.0)), float(rd.get("z", 0.0)))
-			elif rd is Vector3:
-				node.rotation_degrees = rd
-			elif rd is float or rd is int:
-				node.rotation_degrees = Vector3(0.0, float(rd), 0.0)
-	elif inst_data.has("rotation"):
-		var rot = inst_data.get("rotation")
-		if node is Node2D:
-			node.rotation = float(rot)
-		elif node is Node3D:
-			if rot is Dictionary:
-				node.rotation = Vector3(float(rot.get("x", 0.0)), float(rot.get("y", 0.0)), float(rot.get("z", 0.0)))
-			elif rot is Vector3:
-				node.rotation = rot
-			elif rot is float or rot is int:
-				node.rotation = Vector3(0.0, float(rot), 0.0)
-
-	# Scale
-	if inst_data.has("scale"):
-		var s_val = inst_data.get("scale")
-		if s_val is Dictionary:
-			if node is Node2D:
-				node.scale = Vector2(float(s_val.get("x", 1.0)), float(s_val.get("y", 1.0)))
-			elif node is Node3D:
-				node.scale = Vector3(float(s_val.get("x", 1.0)), float(s_val.get("y", 1.0)), float(s_val.get("z", 1.0)))
-		elif s_val is Array:
-			if node is Node2D and s_val.size() >= 2:
-				node.scale = Vector2(float(s_val[0]), float(s_val[1]))
-			elif node is Node3D and s_val.size() >= 3:
-				node.scale = Vector3(float(s_val[0]), float(s_val[1]), float(s_val[2]))
-		elif s_val is float or s_val is int:
-			var s_num := float(s_val)
-			if node is Node2D:
-				node.scale = Vector2(s_num, s_num)
-			elif node is Node3D:
-				node.scale = Vector3(s_num, s_num, s_num)
-		elif s_val is Vector2 or s_val is Vector3:
-			node.set("scale", s_val)
-
-	# Extra properties
-	if inst_data.has("properties") and inst_data.get("properties") is Dictionary:
-		var props: Dictionary = inst_data.get("properties")
-		for k in props.keys():
-			node.set(str(k), props[k])
+## Returns null or an error dictionary. One number for a 3D rotation turns
+## around Y; one number for a scale is the same on every axis.
+func _apply_transform_properties(node: Node, inst_data: Dictionary) -> Variant:
+	var properties: Dictionary = inst_data.get("properties", {}).duplicate()
+	for key: String in ["position", "rotation_degrees", "rotation", "scale"]:
+		if not inst_data.has(key):
+			continue
+		var value: Variant = inst_data[key]
+		if value is float or value is int:
+			if key == "scale":
+				value = Vector3.ONE * value if node is Node3D else Vector2.ONE * value
+			elif key.begins_with("rotation") and node is Node3D:
+				value = Vector3(0.0, value, 0.0)
+		properties[key] = value
+	return NodeHandler.set_properties(node, properties)
 
 
 ## Batch-instantiate multiple PackedScenes into the active scene under parent_path in a single UndoRedo action.
@@ -534,42 +496,20 @@ func instantiate_batch(params: Dictionary) -> Dictionary:
 			if parent == null:
 				return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, McpScenePath.format_parent_error(parent_path, scene_root))
 
+	## Build every instance first: one bad entry fails the call and adds nothing.
+	var made: Array[Node] = []
+	for i in raw_instances.size():
+		var error: Variant = _make_batch_instance(raw_instances[i], scene_root, made)
+		if error != null:
+			for node in made:
+				node.free()
+			error["error"]["message"] = "instances[%d]: %s" % [i, error["error"]["message"]]
+			return error
+
 	var undo_mgr := _get_undo_redo()
 	if undo_mgr != null:
-		undo_mgr.create_action("MCP: Instantiate batch (%d instances)" % raw_instances.size())
-
-	var scene_cache: Dictionary = {}
-	var created_nodes: Array = []
-
-	for item in raw_instances:
-		if not item is Dictionary:
-			continue
-		var scene_path: String = item.get("scene_path", "")
-		if not McpPathValidator.validate_loadable_path(scene_path).is_empty() or not ResourceLoader.exists(scene_path):
-			continue
-
-		var packed: PackedScene = null
-		if scene_cache.has(scene_path):
-			packed = scene_cache[scene_path]
-		else:
-			var res = load(scene_path)
-			if res is PackedScene:
-				packed = res
-				scene_cache[scene_path] = packed
-
-		if packed == null:
-			continue
-
-		var inst := packed.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
-		if inst == null:
-			continue
-
-		var inst_name: String = item.get("name", "")
-		if not inst_name.is_empty():
-			inst.name = inst_name
-
-		_apply_transform_properties(inst, item)
-
+		undo_mgr.create_action("MCP: Instantiate batch (%d instances)" % made.size())
+	for inst in made:
 		if undo_mgr != null:
 			undo_mgr.add_do_method(parent, "add_child", inst, true)
 			undo_mgr.add_do_method(inst, "set_owner", scene_root)
@@ -578,22 +518,43 @@ func instantiate_batch(params: Dictionary) -> Dictionary:
 		else:
 			parent.add_child(inst, true)
 			inst.owner = scene_root
-
-		created_nodes.append({
-			"name": String(inst.name),
-			"path": McpScenePath.from_node(inst, scene_root),
-			"scene_path": scene_path
-		})
-
 	if undo_mgr != null:
 		undo_mgr.commit_action()
 
+	var created_nodes := made.map(func(inst: Node) -> Dictionary: return {
+		"name": String(inst.name),
+		"path": McpScenePath.from_node(inst, scene_root),
+		"scene_path": inst.scene_file_path,
+	})
 	return {"data": {
 		"count": created_nodes.size(),
 		"parent_path": McpScenePath.from_node(parent, scene_root),
 		"instances": created_nodes,
 		"undoable": undo_mgr != null
 	}}
+
+
+## Append one instance to `made`. Returns null or an error dictionary.
+func _make_batch_instance(item: Variant, scene_root: Node, made: Array[Node]) -> Variant:
+	if not item is Dictionary:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "expected a dictionary with scene_path")
+	var scene_path: String = item.get("scene_path", "")
+	var path_error: Variant = McpPathValidator.loadable_error(scene_path, "scene_path")
+	if path_error != null:
+		return path_error
+	var packed: PackedScene = load(scene_path) as PackedScene if ResourceLoader.exists(scene_path) else null
+	if packed == null:
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "no scene at %s" % scene_path)
+	if scene_path == scene_root.scene_file_path:
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "a scene cannot contain itself")
+	var inst := packed.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	if inst == null:
+		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "could not instantiate %s" % scene_path)
+	made.append(inst)
+	var inst_name: String = item.get("name", "")
+	if not inst_name.is_empty():
+		inst.name = inst_name
+	return _apply_transform_properties(inst, item)
 
 
 func diagnose_scene(params: Dictionary) -> Dictionary:

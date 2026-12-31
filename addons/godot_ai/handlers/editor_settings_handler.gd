@@ -1,6 +1,7 @@
 @tool
 extends "res://addons/godot_ai/handlers/command_handler.gd"
 
+const NodeHandler := preload("res://addons/godot_ai/handlers/node_handler.gd")
 const ErrorCodes := preload("res://addons/godot_ai/utils/error_codes.gd")
 
 ## Handles editor persistent configuration via EditorSettings and EditorPaths.
@@ -42,7 +43,11 @@ func set_setting(params: Dictionary) -> Dictionary:
 	if settings == null:
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "EditorSettings not available")
 
-	settings.set_setting(setting_name, params["value"])
+	var current = settings.get_setting(setting_name) if settings.has_setting(setting_name) else null
+	var typed := NodeHandler.coerce_setting(setting_name, params["value"], current)
+	if typed.has("error"):
+		return typed.error
+	settings.set_setting(setting_name, typed.value)
 	return {
 		"success": true,
 		"setting_name": setting_name,

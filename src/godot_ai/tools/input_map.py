@@ -52,7 +52,9 @@ Ops:
             (e.g. 0=A/Cross, 1=B/Circle).
           - ``joy_axis``: ``axis`` is the ``JoyAxis`` index and
             ``axis_value`` is the direction/value, usually -1.0 or 1.0.
-  • ensure_binding(action, event_type, deadzone=0.5, ...)
+  • ensure_binding(action, event_type, deadzone=0.5, keycode="", ctrl=False,
+                   alt=False, shift=False, meta=False, button=None, axis=None,
+                   axis_value=1.0)
         Idempotently ensure the action exists and has the requested binding.
         Takes the same event parameters as ``bind_event``.
   • scaffold_preset(preset="wasd_platformer")

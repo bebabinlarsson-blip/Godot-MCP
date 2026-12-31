@@ -192,12 +192,8 @@ def test_all_automatic_mutations_hold_one_global_claim_through_verification() ->
 
     owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     ordinary = get_func_block(owner_source, "func _run_action(")
-    migration = get_func_block(owner_source, "func _run_post_update_repin(")
     assert "ClientConfigurator.configure(" in ordinary
     assert "ClientConfigurator.remove(" in ordinary
-    assert "ClientConfigurator.configure(" in migration, (
-        "post-update/M6 must enter the same cross-install authority path as ordinary actions"
-    )
 
 
 def test_client_owner_persists_unproven_mutation_and_blocks_update_quiescence() -> None:
@@ -206,8 +202,6 @@ def test_client_owner_persists_unproven_mutation_and_blocks_update_quiescence() 
     finalize = get_func_block(owner_source, "func _finalize_action(")
     poll_refresh = get_func_block(owner_source, "func _poll_refresh() -> void:")
     quiesce = get_func_block(owner_source, "func quiesce(")
-    post_update = get_func_block(owner_source, "func _run_post_update_repin(")
-    begin_post_update = get_func_block(owner_source, "func begin_post_update_repin(")
     init = get_func_block(owner_source, "func _init() -> void:")
     mark = get_func_block(owner_source, "func _mark_mutation_termination_unproven(")
 
@@ -224,14 +218,6 @@ def test_client_owner_persists_unproven_mutation_and_blocks_update_quiescence() 
     assert poll_refresh.count("var data := payload as Dictionary") == 1
     assert "or MutationLock.is_locked()" in quiesce
     assert '"ok": not termination_unproven' in quiesce
-    assert "MutationLock.is_locked()" in begin_post_update
-    assert begin_post_update.index("MutationLock.is_locked()") < begin_post_update.index(
-        "_post_update_thread != null"
-    )
-    assert 'prewarm.get("termination_failed", false)' in post_update
-    assert post_update.index('prewarm.get("termination_failed", false)') < post_update.index(
-        "for probe in probes:"
-    )
 
 
 def test_dock_dispatches_configure_and_remove_to_worker_thread() -> None:
@@ -296,10 +282,7 @@ def test_root_owned_workers_quiesce_during_update_and_plugin_exit() -> None:
     assert "func quiesce(" in owner_source
     quiesce = get_func_block(owner_source, "func quiesce(")
     assert "_refresh_thread.wait_to_finish()" in quiesce
-    assert "_post_update_thread.wait_to_finish()" in quiesce
     assert "_action_threads.values()" in quiesce
-    install_block = get_func_block(plugin_source, "func install_downloaded_update(")
-    assert "_client_jobs.quiesce(" in install_block
     prepare = get_func_block(plugin_source, "func prepare_for_update_reload()")
     assert "_vision_routing.shutdown()" in prepare
     assert "_dispatcher.quiesce_for_script_swap()" in prepare
@@ -309,43 +292,25 @@ def test_root_owned_workers_quiesce_during_update_and_plugin_exit() -> None:
     assert prepare.index("_dispatcher.quiesce_for_script_swap()") < prepare.index(
         "_dispatcher.clear()"
     )
-    assert "var script_quiesced := prepare_for_update_reload()" in install_block
-    ## Each main-thread phase names itself in the dock and yields a frame first,
-    ## so the label repaints instead of the dock freezing on "Downloading…".
-    for label, work in (
-        ("Verifying signed update…", "ReleaseVerifier.verify_manifest("),
-        ("Staging the verified tree…", "UpdateInstaller.stage("),
-        ("Waiting for client workers…", "_client_jobs.quiesce("),
-    ):
-        phase = f'await _present_install_phase("{label}")'
-        assert phase in install_block, label
-        assert install_block.index(phase) < install_block.index(work), label
-    present = get_func_block(
-        plugin_source, "func _present_install_phase(status_text: String) -> void:"
-    )
-    assert '"install_in_flight": true' in present
-    assert "await tree.process_frame" in present
     exit_block = get_func_block(plugin_source, "func _exit_tree() -> void:")
     assert "_client_jobs.quiesce()" in exit_block
 
 
-def test_composition_and_post_update_barriers_precede_every_normal_start_effect() -> None:
+def test_composition_barriers_precede_every_normal_start_effect() -> None:
     """Endpoint probes, client work, update discovery, and server start have one release seam."""
 
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
     enter = get_func_block(plugin_source, "func _enter_tree() -> void:")
     compose = get_func_block(
         plugin_source,
-        "func _continue_enter_tree_after_update_barrier() -> void:",
+        "func _compose_and_start() -> void:",
     )
     activation = get_func_block(plugin_source, "func _activate_startup_endpoints() -> void:")
-    begin = get_func_block(plugin_source, "func _begin_startup_release() -> void:")
     release = get_func_block(plugin_source, "func _release_normal_startup() -> void:")
 
-    assert "_continue_enter_tree_after_update_barrier()" in enter
+    assert "_compose_and_start()" in enter
     assert compose.index("add_control_to_dock(") < compose.index("_activate_startup_endpoints()")
     ordered_activation = (
-        "prepare_major_upgrade_endpoints(",
         "v4_endpoint_ports_status()",
         'if not bool(override.get("ok", false)):',
         "ClientConfigurator.capture_endpoint_policy()",
@@ -353,7 +318,7 @@ def test_composition_and_post_update_barriers_precede_every_normal_start_effect(
         "_set_endpoint_policy(resolved_policy)",
         "ClientConfigurator.warm_env_snapshot(_endpoint_policy)",
         "_lifecycle.configure(_capture_lifecycle_plan())",
-        "_begin_startup_release()",
+        "_release_normal_startup()",
     )
     positions = [activation.index(step) for step in ordered_activation]
     assert positions == sorted(positions)
@@ -361,16 +326,7 @@ def test_composition_and_post_update_barriers_precede_every_normal_start_effect(
         assert effect not in compose
         assert effect not in activation
     assert "_resolve_ws_port(" not in compose
-    assert "_begin_startup_release()" not in compose
-    expected_call = """_client_jobs.begin_post_update_repin(
-        str(_post_update_outcome.get("from_version", "")),
-        str(_post_update_outcome.get("to_version", "")),
-        bool(_post_update_outcome.get(
-            "replace_owned_mismatches",
-            _post_update_outcome.get("manual_migration", false),
-        )),
-    )"""
-    assert "".join(expected_call.split()) in "".join(begin.split())
+    assert "_release_normal_startup()" not in compose
     for effect in (
         "_client_jobs.activate()",
         "_update_manager.check_for_updates.call_deferred()",
@@ -468,16 +424,3 @@ def test_dock_emits_endpoint_setting_values_and_root_owns_persistence() -> None:
     )
     assert "ClientConfigurator.apply_endpoint_settings(changes.duplicate(true))" in routed
     assert "func apply_endpoint_settings(changes: Dictionary) -> Dictionary:" in configurator_source
-
-
-def test_post_update_drift_is_deferred_to_configure_not_a_startup_barrier() -> None:
-    """#999: an entry that is not provably ours is left alone and named, never a block."""
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
-    post_update = get_func_block(owner_source, "func _run_post_update_repin(")
-    result = get_func_block(owner_source, "func _post_update_result(")
-
-    assert "automatic migration refused" not in post_update
-    assert post_update.count("deferred.append(") == 2
-    assert "entry_drift_is_version_pin_only(" in post_update
-    assert "ClientConfigurator.configure(" in post_update, "#890 write restriction stays"
-    assert '"deferred": deferred.duplicate(true)' in result

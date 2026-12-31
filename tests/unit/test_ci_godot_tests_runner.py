@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socketserver
 import subprocess
 import sys
 import threading
@@ -20,13 +21,18 @@ from godot_ai.transport.capability import (
     WS_CAPABILITY_ENV,
     write_capabilities,
 )
-from script import release_support
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class _LoopbackServer(release_support.LoopbackBind, ThreadingHTTPServer):
+class _LoopbackServer(ThreadingHTTPServer):
     """No FQDN lookup of 127.0.0.1: that stalls ~35 s per process on macOS."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
 
 
 RUNNER = ROOT / "script" / "ci-godot-tests"

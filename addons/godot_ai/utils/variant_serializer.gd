@@ -14,6 +14,25 @@ static func _safe_float(f: float) -> Variant:
 	return f if is_finite(f) else null
 
 
+## True when `property` holds something else than a fresh object of the same
+## script and class would.
+static func differs_from_default(object: Object, property: String) -> bool:
+	var value: Variant = object.get(property)
+	var default_value: Variant = null
+	var script := object.get_script() as Script
+	if object.property_can_revert(property):
+		default_value = object.property_get_revert(property)
+	elif script != null and script.get_script_property_list().any(
+			func(p: Dictionary) -> bool: return p.name == property):
+		default_value = script.get_property_default_value(property)
+	else:
+		default_value = ClassDB.class_get_property_default_value(object.get_class(), property)
+	## An unset object slot reads as a null Object, its default as plain null.
+	if value == null or default_value == null:
+		return (value == null) != (default_value == null)
+	return typeof(value) != typeof(default_value) or value != default_value
+
+
 static func serialize(value: Variant) -> Variant:
 	if value == null:
 		return null

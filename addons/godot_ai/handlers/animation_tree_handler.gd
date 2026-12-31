@@ -31,7 +31,11 @@ func scaffold_state_machine(params: Dictionary) -> Dictionary:
 
 	var anim_player: String = params.get("anim_player_path", "")
 	if not anim_player.is_empty():
-		at.anim_player = NodePath(anim_player)
+		var player_ref: Variant = _child_node_path(scene_root, parent, anim_player, "anim_player_path")
+		if player_ref is Dictionary:
+			at.free()
+			return player_ref
+		at.anim_player = player_ref
 
 	_add_to_scene(parent, at, scene_root)
 
@@ -104,6 +108,10 @@ func add_transition(params: Dictionary) -> Dictionary:
 	if from_state.is_empty() or to_state.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "from_state and to_state are required")
 
+	for state in [from_state, to_state]:
+		if not (state in ["Start", "End"] or sm.has_node(state)):
+			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No state '%s' in the state machine: add_state it first" % state)
+
 	var tr := AnimationNodeStateMachineTransition.new()
 	tr.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO if auto_advance else AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED
 
@@ -134,7 +142,11 @@ func scaffold_blend_tree(params: Dictionary) -> Dictionary:
 
 	var anim_player: String = params.get("anim_player_path", "")
 	if not anim_player.is_empty():
-		at.anim_player = NodePath(anim_player)
+		var player_ref: Variant = _child_node_path(scene_root, parent, anim_player, "anim_player_path")
+		if player_ref is Dictionary:
+			at.free()
+			return player_ref
+		at.anim_player = player_ref
 
 	_add_to_scene(parent, at, scene_root)
 

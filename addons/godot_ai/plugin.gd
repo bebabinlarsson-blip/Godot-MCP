@@ -10,8 +10,6 @@ const GAME_HELPER_AUTOLOAD_PATH := "res://addons/godot_ai/runtime/game_helper.gd
 const EditorLogger := preload("res://addons/godot_ai/runtime/editor_logger.gd")
 
 const PluginReload := preload("res://addons/godot_ai/utils/plugin_reload.gd")
-const ReleaseVerifier := preload("res://addons/godot_ai/utils/release_verifier.gd")
-const UpdateInstaller := preload("res://addons/godot_ai/utils/update_installer.gd")
 const LIVE_ADDON_ROOT := "res://addons/godot_ai"
 const PLUGIN_CFG := "res://addons/godot_ai/plugin.cfg"
 const MIN_GODOT_MAJOR := 4
@@ -49,7 +47,6 @@ const ClientJobOwner := preload("res://addons/godot_ai/utils/client_job_owner.gd
 const UpdateManager := preload("res://addons/godot_ai/utils/update_manager.gd")
 const WindowsPortReservation := preload("res://addons/godot_ai/utils/windows_port_reservation.gd")
 const McpSettings := preload("res://addons/godot_ai/utils/settings.gd")
-const McpServerVersionCheck := preload("res://addons/godot_ai/utils/server_version_check.gd")
 const McpClientRegistry := preload("res://addons/godot_ai/clients/_registry.gd")
 const McpToolRegistry := preload("res://addons/godot_ai/custom_tools/mcp_tool_registry.gd")
 const McpServiceLocator := preload("res://addons/godot_ai/custom_tools/mcp_service_locator.gd")
@@ -117,8 +114,7 @@ var _export_plugin
 var _custom_tool_registry
 var _custom_tool_service_locator
 ## Plugin-lifetime owners. The Dock only emits intents and receives copied
-## snapshots/outcomes, so replacing the view cannot abandon a live Thread or
-## a self-update.
+## snapshots/outcomes, so replacing the view cannot abandon a live Thread.
 var _client_jobs
 var _update_manager
 ## One-shot per session: once a server transport is ready and a status refresh
@@ -135,42 +131,9 @@ var _auto_configure_clients_attempted := false
 var _auto_configure_queue: Array[String] = []
 var _auto_configure_pending := false
 var _auto_configure_in_flight := ""
-## Process identity continuity and the immutable terminal outcome cross only
-## as values. The coordinator retains neither this plugin nor its objects.
-var _post_update_outcome: Dictionary = {}
-## The version an update just replaced. An AI client attached through the
-## update may spawn a backend of that version into the restart window; the
-## restarted editor replaces it once instead of asking the user to.
-var _post_update_replaced_version := ""
-## Clients the post-update migration left unchanged (`{id, reason}`), named
-## in the dock's completion banner so the user knows to click Configure.
-## Untyped on purpose: a typed collection field is the hot-reload crash
-## class (#245) the self-update smoke injects to prove the swap survives it.
-var _post_update_deferred := []
 var _last_logged_block := ""
-## Bounded re-probes while that backend is still binding its port: a port
-## that is bound but not yet answering status reads as merely occupied.
-const POST_UPDATE_REPROBE_LIMIT := 10
-var _post_update_reprobes_left := POST_UPDATE_REPROBE_LIMIT
-var _post_update_retry_episode := 0
-## A pre-v4 server left on the port by a still-running v3 attach bridge
-## outlives the fast budget above: its lease lasts 30 s after that client
-## quits and its idle backstop another 120 s. Poll slowly across that
-## window so the editor comes up green once the user has relaunched the
-## client, without any replacement authority over a server we cannot
-## authenticate.
-const POST_UPDATE_STALE_REPROBE_SECONDS := 10.0
-const POST_UPDATE_STALE_REPROBE_LIMIT := 21
-var _post_update_stale_reprobes_left := POST_UPDATE_STALE_REPROBE_LIMIT
-## An old bridge spawns again as soon as the port frees, so one replacement
-## may not be the last; a few are allowed before the dock takes over.
-const POST_UPDATE_REPLACEMENT_LIMIT := 3
-var _post_update_replacements_left := POST_UPDATE_REPLACEMENT_LIMIT
-## Set once the live tree has been renamed; the lock then belongs to the restart.
-var _update_swapped := false
-var _post_update_action := ""
 var _normal_start_released := false
-var _update_barrier_blocked := false
+var _endpoint_retry_pending := false
 ## Serialized lifecycle episode owner. Construction is inert; `_enter_tree`
 ## supplies a copied plan and starts it only after composition completes.
 var _lifecycle
@@ -198,74 +161,22 @@ func _init() -> void:
 
 func _enter_tree() -> void:
 	if _unsupported_engine:
-		push_error(UNSUPPORTED_GODOT_MESSAGE + _pending_swap_hint())
+		push_error(UNSUPPORTED_GODOT_MESSAGE)
 		return
 	_startup_trace_begin()
 
 	## Keep main-thread result polling off until the vision worker owner exists.
-	## Unsupported/headless/barrier-blocked startup therefore has no process
+	## Unsupported/headless startup therefore has no process
 	## callback and constructs no worker-capable object.
 	set_process(false)
 
 	_loaded_plugin_version = get_plugin_version()
-	## An installed tree that was just swapped in by the updater (or by the
-	## v3 migration capsule) proves itself before anything else is built: the
-	## live tree must hash to exactly what the signed manifest promised. A
-	## mismatch restores the retained backup; a missing backup keeps the plugin
-	## inactive with the exact paths. Dev checkouts never self-update.
-	if not ClientConfigurator.is_dev_checkout():
-		var was_swapped := str(UpdateInstaller.read_pending().get("status", "")) == "swapped"
-		var outcome: Dictionary = UpdateInstaller.verify_after_restart(LIVE_ADDON_ROOT)
-		if was_swapped and not outcome.is_empty():
-			_warn_if_verified_elsewhere(outcome)
-		if not outcome.is_empty():
-			_post_update_outcome = outcome.duplicate(true)
-			_post_update_outcome["outcome"] = str(outcome.get("status", ""))
-			var status := str(outcome.get("status", ""))
-			if status == "repair_required":
-				_block_update_startup(str(outcome.get("error", "")))
-				return
-			if status == "rolled_back" and was_swapped:
-				## The backup was just restored on disk while this process still
-				## runs the rejected tree. Restart into the restored tree; the next
-				## start presents the failure from the marker.
-				push_error("MCP | update to %s failed and the previous version was restored: %s" % [
-					str(outcome.get("to_version", "")), str(outcome.get("error", ""))
-				])
-				UpdateInstaller.persist_next_start_enabled(PLUGIN_CFG)
-				UpdateInstaller.request_restart.call_deferred()
-				return
-
-	_continue_enter_tree_after_update_barrier()
+	_compose_and_start()
 
 
-## An update swapped in under one Godot and restarted into another (seen on
-## macOS, where the relaunch goes through LaunchServices by bundle). Say which
-## editor is waiting to verify it instead of refusing blindly.
-static func _pending_swap_hint() -> String:
-	var pending := UpdateInstaller.read_pending()
-	if str(pending.get("status", "")) != "swapped":
-		return ""
-	return (
-		" An update to %s was swapped in under Godot %s and is waiting to be verified;"
-		+ " reopen the project in that Godot."
-	) % [str(pending.get("to_version", "")), str(pending.get("godot_version", "unknown"))]
+func _compose_and_start() -> void:
 
-
-static func _warn_if_verified_elsewhere(outcome: Dictionary) -> void:
-	var swapped_in := str(outcome.get("godot_version", ""))
-	var running := str(Engine.get_version_info().get("string", ""))
-	if swapped_in.is_empty() or swapped_in == running:
-		return
-	push_warning(
-		"MCP | update to %s was swapped in under Godot %s; this editor is Godot %s"
-		% [str(outcome.get("to_version", "")), swapped_in, running]
-	)
-
-
-func _continue_enter_tree_after_update_barrier() -> void:
-
-	## Register only after the update barrier, but before the headless guard:
+	## Register before the headless guard:
 	## `godot --headless --export-*` still needs to strip the game-helper
 	## autoload from exported packs. The export plugin is otherwise inert.
 	_export_plugin = ExportPlugin.new()
@@ -296,20 +207,17 @@ func _continue_enter_tree_after_update_barrier() -> void:
 
 	## Construct plugin-lifetime work owners before attaching the replaceable
 	## Dock. Constructors are inert; activate() is the single normal-start seam
-	## that Phase 6's durable activation barrier will guard.
+	## for them.
 	_client_jobs = ClientJobOwner.new()
 	_client_jobs.snapshot_changed.connect(_on_client_work_snapshot_changed)
 	_client_jobs.status_refresh_completed.connect(_on_client_status_refresh_completed)
 	_client_jobs.mcp_status_completed.connect(_on_mcp_client_status_completed)
 	_client_jobs.mcp_action_completed.connect(_on_mcp_client_action_completed)
-	_client_jobs.post_update_repin_completed.connect(_on_post_update_repin_completed)
 	_client_jobs.action_completed.connect(_on_client_action_completed)
 	_client_jobs.action_timed_out.connect(_on_client_action_timed_out)
 	add_child(_client_jobs)
 	_update_manager = UpdateManager.new()
 	_update_manager.update_check_completed.connect(_on_update_check_completed)
-	_update_manager.install_state_changed.connect(_on_update_install_state_changed)
-	_update_manager.activation_requested.connect(_on_update_activation_requested)
 	add_child(_update_manager)
 
 	_lifecycle.snapshot_changed.connect(_on_lifecycle_snapshot_changed)
@@ -447,6 +355,9 @@ func _continue_enter_tree_after_update_barrier() -> void:
 	_dispatcher.register_lazy_handler("gi", HANDLERS_DIR + "gi_handler.gd", [undo, _connection])
 	_dispatcher.register_lazy_handler("input_event", HANDLERS_DIR + "input_event_handler.gd", [undo, _connection])
 	_dispatcher.register_lazy_handler("physics_query", HANDLERS_DIR + "physics_query_handler.gd", [undo, _connection])
+	_dispatcher.register_lazy_handler("import", HANDLERS_DIR + "import_handler.gd", [])
+	_dispatcher.register_lazy_handler("mesh_collision", HANDLERS_DIR + "mesh_collision_handler.gd", [])
+	_dispatcher.register_lazy_handler("branch", HANDLERS_DIR + "branch_handler.gd", [])
 
 	_dispatcher.register_lazy("get_editor_state", "editor", &"get_editor_state")
 	_dispatcher.register_lazy("get_scene_tree", "scene", &"get_scene_tree")
@@ -659,6 +570,20 @@ func _continue_enter_tree_after_update_barrier() -> void:
 	_dispatcher.register_lazy("gridmap_clear", "gridmap", &"clear_layer")
 	_dispatcher.register_lazy("gridmap_get_used_cells", "gridmap", &"get_used_cells")
 	_dispatcher.register_lazy("gridmap_list_library_items", "gridmap", &"list_library_items")
+	_dispatcher.register_lazy("import_settings_get", "import", &"get_settings")
+	_dispatcher.register_lazy("import_settings_set", "import", &"set_settings")
+	_dispatcher.register_lazy("export_create_preset", "export", &"create_preset")
+	_dispatcher.register_lazy("export_update_preset", "export", &"update_preset")
+	_dispatcher.register_lazy("export_remove_preset", "export", &"remove_preset")
+	_dispatcher.register_lazy("gridmap_create_library", "mesh_collision", &"create_library")
+	_dispatcher.register_lazy("physics_collision_from_mesh", "mesh_collision", &"collision_from_mesh")
+	_dispatcher.register_lazy("scene_save_branch", "branch", &"save_branch_as_scene")
+	_dispatcher.register_lazy("tileset_add_custom_data_layer", "tileset", &"add_custom_data_layer")
+	_dispatcher.register_lazy("tileset_set_tile_data", "tileset", &"set_tile_data")
+	_dispatcher.register_lazy("tileset_get_tile_data", "tileset", &"get_tile_data")
+	_dispatcher.register_lazy("animation_insert_key", "animation", &"insert_key")
+	_dispatcher.register_lazy("animation_change_key", "animation", &"change_key")
+	_dispatcher.register_lazy("animation_delete_key", "animation", &"delete_key")
 	_dispatcher.register_lazy("csg_create", "csg", &"create")
 	_dispatcher.register_lazy("csg_set_operation", "csg", &"set_operation")
 	_dispatcher.register_lazy("omni_eval", "omni", &"omni_eval")
@@ -672,7 +597,6 @@ func _continue_enter_tree_after_update_barrier() -> void:
 	_dispatcher.register_lazy("ui_semantic_tree", "omni", &"ui_semantic_tree")
 	_dispatcher.register_lazy("ui_click_control", "omni", &"ui_click_control")
 	_dispatcher.register_lazy("ui_type_text", "omni", &"ui_type_text")
-	_dispatcher.register_lazy("scene_instantiate_prefab", "omni", &"scene_instantiate_prefab")
 	_dispatcher.register_lazy("omni_shader_create", "omni", &"shader_create")
 	_dispatcher.register_lazy("omni_mesh_primitive", "omni", &"mesh_create_primitive")
 	_dispatcher.register_lazy("collision_shape_create", "omni", &"collision_shape_create")
@@ -961,14 +885,13 @@ func _continue_enter_tree_after_update_barrier() -> void:
 	_dock = Dock.new()
 	_dock.vision_routing = _vision_routing
 	_dock.name = "Godot MCP"
-	_dock.update_requested.connect(_on_dock_update_requested)
 	_dock.client_action_requested.connect(_on_dock_client_action_requested)
 	_dock.client_status_refresh_requested.connect(_on_dock_client_status_refresh_requested)
 	_dock.lifecycle_action_requested.connect(_on_dock_lifecycle_action_requested)
 	_dock.mcp_logging_changed.connect(_on_dock_mcp_logging_changed)
 	_dock.plugin_reload_requested.connect(_on_dock_plugin_reload_requested)
 	_dock.settings_apply_requested.connect(_on_dock_settings_apply_requested)
-	_dock.post_update_action_requested.connect(_on_dock_post_update_action_requested)
+	_dock.endpoint_retry_requested.connect(_activate_startup_endpoints)
 	_client_jobs.set_client_health_blocked(_client_health_is_blocked())
 	_publish_dock_status_snapshots()
 	add_control_to_dock(DOCK_SLOT_RIGHT_UL, _dock)
@@ -982,14 +905,6 @@ func _continue_enter_tree_after_update_barrier() -> void:
 ## Endpoint selection is retryable before the immutable launch policy or any
 ## client migration worker exists. An old bridge keeps its own ports.
 func _activate_startup_endpoints() -> void:
-	if str(_post_update_outcome.get("outcome", "")) == "success":
-		var prepared := ClientConfigurator.prepare_major_upgrade_endpoints(
-			str(_post_update_outcome.get("from_version", "")),
-			str(_post_update_outcome.get("to_version", "")),
-		)
-		if not bool(prepared.get("ok", false)):
-			_present_endpoint_setup_failure(str(prepared.get("error", "Endpoint selection failed.")))
-			return
 	var override := ClientConfigurator.v4_endpoint_ports_status()
 	if not bool(override.get("ok", false)):
 		_present_endpoint_setup_failure(str(override.get("error", "Invalid endpoint override.")))
@@ -1017,28 +932,27 @@ func _activate_startup_endpoints() -> void:
 	_set_endpoint_policy(resolved_policy)
 	if _connection != null:
 		_connection.ws_port = resolved_ws
-	if _post_update_action == "retry_endpoints":
-		_post_update_action = ""
+	if _endpoint_retry_pending:
+		_endpoint_retry_pending = false
 		if _dock != null:
-			_dock.present_update_state({"post_update_action": "", "status_text": "", "label_text": "", "banner_visible": false})
+			_dock.present_update_state({"endpoint_retry": false, "status_text": "", "label_text": "", "banner_visible": false})
 	## #691: publish every environment/setting value before the first worker.
 	ClientConfigurator.warm_env_snapshot(_endpoint_policy)
 	_lifecycle.configure(_capture_lifecycle_plan())
-	_begin_startup_release()
+	_release_normal_startup()
 
 
 func _present_endpoint_setup_failure(error: String) -> void:
-	_post_update_action = "retry_endpoints"
+	_endpoint_retry_pending = true
 	_lifecycle._block_without_effect("endpoint_setup_failed", error)
 	if _dock != null:
 		_dock.present_update_state({
-			"install_in_flight": false,
 			"button_text": "Retry endpoint setup",
 			"status_text": "Client endpoint setup failed",
 			"button_disabled": false,
 			"label_text": error,
 			"banner_visible": true,
-			"post_update_action": "retry_endpoints",
+			"endpoint_retry": true,
 		})
 
 
@@ -1196,12 +1110,6 @@ func _lifecycle_snapshot_for_dock() -> Dictionary:
 		_normal_start_released and bool(snapshot.get("can_recover_incompatible", false))
 	)
 	snapshot["normal_start_released"] = _normal_start_released
-	if _post_update_retry_episode > 0 and int(snapshot.get("episode_id", 0)) == _post_update_retry_episode:
-		var episode: Dictionary = _lifecycle.episode_snapshot()
-		if str(episode.get("state", "")) == "BLOCKED" and str(episode.get("reason", "")) == "launch_gone" and str(episode.get("proof_pending_reason", "")) == "capability_pair":
-			## Only the presentation changes; transport remains blocked until proof.
-			snapshot["state"] = ServerStateScript.SPAWNING
-			snapshot["handoff_retry_pending"] = true
 	return snapshot
 
 
@@ -1261,193 +1169,12 @@ func _on_dock_settings_apply_requested(changes: Dictionary, reload: bool) -> voi
 		_on_dock_plugin_reload_requested("endpoint_settings")
 
 
-func _on_dock_update_requested() -> void:
-	if _update_manager != null and _update_manager.has_install_candidate():
-		_update_manager.start_install(_preflight_update())
-
-
 func _on_update_check_completed(result: Dictionary) -> void:
 	if _dock != null:
 		_dock.present_update_check(result)
 
 
-func _on_update_install_state_changed(state: Dictionary) -> void:
-	if not bool(state.get("install_in_flight", true)) and _client_jobs != null:
-		_client_jobs.resume_after_quiesce()
-	if not bool(state.get("install_in_flight", true)) and not _update_swapped:
-		UpdateInstaller.release_lock()
-	if _dock != null:
-		_dock.present_update_state(state)
-
-
-func _on_update_activation_requested(package: Dictionary) -> void:
-	install_downloaded_update(package)
-
-
-## Hold successful activation behind the client-migration barrier. Rollback
-## resumes normally after recording its terminal outcome.
-func _begin_startup_release() -> void:
-	if str(_post_update_outcome.get("outcome", "")) != "success":
-		if not _post_update_outcome.is_empty():
-			_present_post_update_failure()
-			UpdateInstaller.clear_pending()
-		_fan_post_update_outcome()
-		_release_normal_startup()
-		return
-	var started: Dictionary = _client_jobs.begin_post_update_repin(
-		str(_post_update_outcome.get("from_version", "")),
-		str(_post_update_outcome.get("to_version", "")),
-		bool(_post_update_outcome.get(
-			"replace_owned_mismatches",
-			_post_update_outcome.get("manual_migration", false),
-		)),
-	)
-	if not bool(started.get("ok", false)):
-		_present_post_update_barrier_failure(str(started.get("error", "Client migration could not start.")))
-		return
-	_post_update_action = ""
-	if _dock != null:
-		_dock.present_update_state({
-			"install_in_flight": true,
-			"status_text": "Migrating client configuration…",
-			"button_disabled": true,
-			"label_text": "The server remains stopped until configured clients are repinned.",
-			"banner_visible": true,
-			"post_update_action": "",
-		})
-
-
-func _on_post_update_repin_completed(result: Dictionary) -> void:
-	if str(_post_update_outcome.get("outcome", "")) != "success":
-		return
-	if not bool(result.get("ok", false)):
-		_present_post_update_barrier_failure(str(result.get("error", "Client migration failed.")))
-		return
-	for client_id in result.get("foreign_ids", []):
-		push_warning(
-			"MCP | the %s entry named godot-ai launches something else; it was left unchanged. Use Configure in the dock to replace it."
-			% str(client_id)
-		)
-	_post_update_deferred = []
-	for entry in result.get("deferred", []):
-		if entry is Dictionary:
-			_post_update_deferred.append((entry as Dictionary).duplicate(true))
-			push_warning(
-				"MCP | %s was not migrated automatically because %s; it was left unchanged. Use Configure in the dock."
-				% [str(entry.get("id", "")), str(entry.get("reason", ""))]
-			)
-	## A click cannot prove that an external client restarted. The enforceable
-	## boundary is the one we own: repin its configuration, mark the update
-	## complete, then start and authenticate that server. A major upgrade can
-	## select independent ports; old clients must reload the migrated config,
-	## but cannot hold the new editor endpoint behind their existing leases.
-	_finish_post_update()
-
-
-func _present_post_update_barrier_failure(error: String) -> void:
-	_post_update_action = "retry"
-	push_error("MCP | post-update client migration blocked startup: %s" % error)
-	if _dock != null:
-		_dock.present_update_state({
-			"install_in_flight": false,
-			"button_text": "Retry client migration",
-			"status_text": "Installed — client migration failed",
-			"button_disabled": false,
-			"label_text": "Server startup is blocked: %s" % error,
-			"banner_visible": true,
-			"post_update_action": "retry",
-		})
-
-
-func _on_dock_post_update_action_requested(action: String) -> void:
-	if action != _post_update_action:
-		return
-	if action == "retry_endpoints":
-		_activate_startup_endpoints()
-	elif action == "retry":
-		_begin_startup_release()
-
-
-func _finish_post_update() -> void:
-	print("MCP | client migration completed")
-	## The success marker stays as the durable record of the last update; the
-	## next swap overwrites it and preflight only refuses swapped/repair states.
-	## Recording the migration keeps later starts from repeating it.
-	var recorded := UpdateInstaller.record_clients_migrated()
-	if recorded != OK:
-		push_warning("MCP | could not record client migration in the update marker: %s" % error_string(recorded))
-	## In-editor updates retain old script graphs for undo. Keep their backing
-	## files until a fresh editor process can safely prune older generations.
-	if not get_tree().root.has_meta("godot_ai_retained_update_scripts"):
-		UpdateInstaller.prune_backups(str(_post_update_outcome.get("from_version", "")))
-	_post_update_replaced_version = str(_post_update_outcome.get("from_version", ""))
-	_post_update_reprobes_left = POST_UPDATE_REPROBE_LIMIT
-	_post_update_stale_reprobes_left = POST_UPDATE_STALE_REPROBE_LIMIT
-	_post_update_replacements_left = POST_UPDATE_REPLACEMENT_LIMIT
-	var to_version := str(_post_update_outcome.get("to_version", ""))
-	if McpServerVersionCheck.attached_bridges_follow(_post_update_replaced_version, to_version):
-		print("MCP | AI clients using v%s can reconnect to v%s; relaunch clients still using older versions" % [_post_update_replaced_version, to_version])
-	else:
-		print(
-			"MCP | Refresh the Godot AI MCP connection and reload its configuration once to use v%s; relaunch the AI app if it cannot reload the configuration"
-			% to_version
-		)
-	_present_post_update_complete()
-	_fan_post_update_outcome()
-	_release_normal_startup()
-
-
-func _present_post_update_failure() -> void:
-	var error := str(_post_update_outcome.get("error", ""))
-	var to_version := str(_post_update_outcome.get("to_version", ""))
-	push_error("MCP | update to %s failed; the previous version is live: %s" % [to_version, error])
-	if _dock != null:
-		_dock.present_update_state({
-			"install_in_flight": false,
-			"status_text": "Update failed — previous version restored",
-			"button_disabled": false,
-			"label_text": error,
-			"banner_visible": true,
-			"post_update_action": "",
-		})
-
-
-func _present_post_update_complete() -> void:
-	_post_update_action = ""
-	if _dock != null:
-		_dock.present_update_state({
-			"install_in_flight": false,
-			"status_text": "Godot AI installed" if _post_update_deferred.is_empty() else "Installed — client setup needed",
-			"button_disabled": true,
-			"label_text": _post_update_complete_label(),
-			"banner_visible": true,
-			"post_update_action": "",
-			"outcome": "success",
-		})
-
-
-func _post_update_complete_label() -> String:
-	var to_version := str(_post_update_outcome.get("to_version", ""))
-	var from_version := str(_post_update_outcome.get("from_version", ""))
-	var text := (
-		"AI clients already using v%s can reconnect to v%s without restarting. Refresh older MCP connections and reload their configuration; relaunch the AI app if needed." % [from_version, to_version]
-		if McpServerVersionCheck.attached_bridges_follow(from_version, to_version)
-		else "Refresh the Godot AI MCP connection and reload its configuration once to use v%s. If the AI app cannot reload its configuration, quit and relaunch it."
-		% to_version
-	)
-	if _post_update_deferred.is_empty():
-		return text
-	var named: Array[String] = []
-	for entry in _post_update_deferred:
-		var client_id := str(entry.get("id", ""))
-		var client := McpClientRegistry.get_by_id(client_id)
-		var name: String = client.display_name if client != null else client_id
-		named.append("%s (%s)" % [name, str(entry.get("reason", "not migrated"))])
-	return text + " Not migrated: %s. Use Configure to replace them." % ", ".join(named)
-
-
-## Sole release point for ordinary work and the server lifecycle. Keeping
-## these effects together makes the post-update legal ordering reviewable.
+## Sole release point for ordinary work and the server lifecycle.
 func _release_normal_startup() -> void:
 	if _normal_start_released:
 		return
@@ -1461,43 +1188,6 @@ func _release_normal_startup() -> void:
 	if _telemetry != null:
 		_telemetry.record_dock_startup()
 		_telemetry.flush_pending_plugin_reload()
-
-
-## Fan one immutable terminal update outcome. It is held only in this
-## instance's memory, never EditorSettings, and is cleared exactly once.
-func _fan_post_update_outcome() -> void:
-	if _post_update_outcome.is_empty():
-		return
-	var outcome := str(_post_update_outcome.get("outcome", ""))
-	var status := "unknown"
-	match outcome:
-		"success":
-			status = "success"
-		"rolled_back":
-			status = "failed_clean"
-		"repair_required", "quarantined":
-			status = "failed_mixed"
-	var error := "" if outcome == "success" else str(_post_update_outcome.get("error", outcome.replace("_", " ")))
-	var from_version := str(_post_update_outcome.get("from_version", ""))
-	var to_version := str(_post_update_outcome.get("to_version", ""))
-	if _telemetry != null and not bool(_post_update_outcome.get("manual_migration", false)):
-		_telemetry.record_self_update(status, from_version, to_version, error)
-	_post_update_outcome.clear()
-
-
-func _block_update_startup(reason: String) -> void:
-	_update_barrier_blocked = true
-	push_error("MCP | update recovery blocked plugin startup: %s" % reason)
-	_disable_after_update_barrier.call_deferred()
-
-
-func _disable_after_update_barrier() -> void:
-	## A live tree that neither matches its manifest nor has a backup to
-	## restore must not run. Disable the shell so nothing is built from it;
-	## the marker keeps the exact paths for manual recovery.
-	if _update_barrier_blocked:
-		print("MCP | disabling plugin after update barrier refusal")
-		EditorInterface.set_plugin_enabled("res://addons/godot_ai/plugin.cfg", false)
 
 
 func _exit_tree() -> void:
@@ -1516,11 +1206,6 @@ func _exit_tree() -> void:
 		## 537a490c865837bedb96042d10ee0fc74673cd99: `_lifecycle` is built in
 		## _init(), before the headless guard in _enter_tree() runs, so it exists
 		## even on this path — null it here too (full teardown below is skipped).
-		_lifecycle = null
-		return
-
-	if _update_barrier_blocked:
-		_update_barrier_blocked = false
 		_lifecycle = null
 		return
 
@@ -1544,6 +1229,9 @@ func _exit_tree() -> void:
 	# Stop inbound work first so _process can't enqueue new commands or
 	# null-deref log_buffer on the next tick mid-teardown.
 	if _connection:
+		## Closing our own socket is not a lost endpoint; no re-probe on reload/quit.
+		if _connection.connection_state_changed.is_connected(_on_connection_state_changed):
+			_connection.connection_state_changed.disconnect(_on_connection_state_changed)
 		_connection.teardown()
 
 	if _vision_routing:
@@ -1561,7 +1249,6 @@ func _exit_tree() -> void:
 		_dock.queue_free()
 		_dock = null
 	if _update_manager:
-		_update_manager.cancel_install()
 		_update_manager.queue_free()
 		_update_manager = null
 	if _client_jobs:
@@ -1794,12 +1481,9 @@ static func _supports_godot_version(version_info: Dictionary) -> bool:
 
 
 func _on_lifecycle_snapshot_changed(snapshot: Dictionary) -> void:
-	if int(snapshot.get("episode_id", 0)) != _post_update_retry_episode or str(snapshot.get("episode_state", "")) != "BLOCKED":
-		_post_update_retry_episode = 0
 	if _connection != null and bool(snapshot.get("connection_blocked", true)):
 		_connection.connect_blocked = true
 		_connection.connect_block_reason = str(snapshot.get("message", ""))
-	_replace_server_left_by_update(snapshot)
 	_log_lifecycle_block(snapshot)
 	if _client_jobs != null:
 		_client_jobs.set_client_health_blocked(
@@ -1820,94 +1504,7 @@ func _log_lifecycle_block(snapshot: Dictionary) -> void:
 	if message.is_empty() or message == _last_logged_block:
 		return
 	_last_logged_block = message
-	var retry_pending := bool(_lifecycle_snapshot_for_dock().get("handoff_retry_pending", false))
-	print("MCP | %s: %s" % ["server handoff retry pending" if retry_pending else "server start blocked", message])
-
-
-## Once, right after an update: a godot-ai server at the version we just
-## replaced is on our port (typically spawned by an attach bridge that lost
-## server A during the restart). Replace it instead of asking the user to.
-## Any other conflict keeps the dock's explicit Restart Server authority.
-func _replace_server_left_by_update(snapshot: Dictionary) -> void:
-	if _post_update_replaced_version.is_empty():
-		return
-	if not bool(snapshot.get("connection_blocked", true)):
-		_post_update_replaced_version = ""
-		return
-	if not bool(snapshot.get("can_recover_incompatible", false)):
-		## Any other block right after an update is the bridge's backend in
-		## flight: bound but not answering yet, or bound between our probe and
-		## our launch so our server exited on bind. Probe again shortly, a
-		## bounded number of times; the re-probe finds that backend answering
-		## and takes the replacement path. Then the dock's Restart Server is
-		## the remaining path.
-		if str(snapshot.get("episode_state", "")) != "BLOCKED":
-			return
-		var episode_id := int(snapshot.get("episode_id", 0))
-		if episode_id <= 0 or episode_id == _post_update_retry_episode:
-			return
-		if str(snapshot.get("blocked_hint", "")) == ServerLifecycleManager.STALE_PRE_V4_HINT:
-			if _post_update_stale_reprobes_left <= 0:
-				return
-			if _post_update_stale_reprobes_left == POST_UPDATE_STALE_REPROBE_LIMIT:
-				print(
-					"MCP | a pre-v4 godot-ai server holds port %d; waiting for it to exit once its AI client is relaunched"
-					% int(snapshot.get("conflict_port", 0))
-				)
-			_post_update_stale_reprobes_left -= 1
-			_post_update_retry_episode = episode_id
-			get_tree().create_timer(POST_UPDATE_STALE_REPROBE_SECONDS).timeout.connect(
-				_reprobe_after_update.bind(episode_id), CONNECT_ONE_SHOT
-			)
-			return
-		if _post_update_reprobes_left > 0:
-			_post_update_reprobes_left -= 1
-			_post_update_retry_episode = episode_id
-			get_tree().create_timer(1.0).timeout.connect(_reprobe_after_update.bind(episode_id), CONNECT_ONE_SHOT)
-		return
-	var version := str(snapshot.get("conflict_version", ""))
-	if not _update_may_replace(version):
-		return
-	if _post_update_replacements_left <= 0:
-		return
-	_post_update_replacements_left -= 1
-	print(
-		"MCP | replacing the v%s server left on port %d by the update"
-		% [version, int(snapshot.get("conflict_port", 0))]
-	)
-	if not _lifecycle.request_replacement():
-		push_warning(
-			"MCP | could not replace the v%s server automatically; use Restart Server in the dock"
-			% version
-		)
-
-
-## The server the update superseded, or any older server of our major
-## version an attach bridge left on the port (a client pinned further back).
-## Never a newer one: that is another editor's server, and adoption or the
-## dock's explicit Restart Server decides there.
-func _update_may_replace(conflict_version: String) -> bool:
-	if conflict_version.is_empty():
-		return false
-	if conflict_version == _post_update_replaced_version:
-		return true
-	return McpServerVersionCheck.is_older_same_major(
-		conflict_version, ClientConfigurator.get_plugin_version()
-	)
-
-
-func _reprobe_after_update(episode_id: int) -> void:
-	if episode_id != _post_update_retry_episode:
-		return
-	_post_update_retry_episode = 0
-	if _post_update_replaced_version.is_empty() or _lifecycle == null or not _normal_start_released:
-		_publish_dock_status_snapshots()
-		return
-	var snapshot: Dictionary = _lifecycle.get_status_dict()
-	if int(snapshot.get("episode_id", 0)) != episode_id or str(snapshot.get("episode_state", "")) != "BLOCKED":
-		_publish_dock_status_snapshots()
-		return
-	_lifecycle.start_server()
+	print("MCP | server start blocked: %s" % message)
 
 
 func _on_lifecycle_transport_ready(ws_port: int, ws_capability: String) -> void:
@@ -1998,167 +1595,6 @@ func prepare_for_update_reload() -> Dictionary:
 			cleared["reload_required"] = true
 			return cleared
 	return {"ok": true}
-
-
-## Refuse to start a download while an earlier update is unresolved or another
-## live editor holds this project's update lock. The lock is taken here, before
-## the download, and released by every failure path before the swap.
-func _preflight_update() -> Dictionary:
-	var pending: Dictionary = UpdateInstaller.read_pending()
-	var status := str(pending.get("status", ""))
-	if status == "swapped" or status == "repair_required":
-		return {"ok": false, "error": "an earlier update is unresolved (%s)" % status, "download_root": ""}
-	var pid := OS.get_process_id()
-	var lock: Dictionary = UpdateInstaller.acquire_lock(pid, PortResolver.process_fingerprint(pid))
-	if not bool(lock.get("ok", false)):
-		return {"ok": false, "error": str(lock.get("error", "")), "download_root": ""}
-	var download_root := ProjectSettings.globalize_path("user://godot_ai_update/download").trim_suffix("/")
-	if DirAccess.dir_exists_absolute(download_root):
-		_remove_tree(download_root)
-	if DirAccess.make_dir_recursive_absolute(download_root) != OK:
-		UpdateInstaller.release_lock()
-		return {"ok": false, "error": "could not create the download directory", "download_root": ""}
-	return {"ok": true, "error": "", "download_root": download_root}
-
-
-static func _remove_tree(path: String) -> void:
-	var dir := DirAccess.open(path)
-	if dir == null:
-		return
-	dir.include_hidden = true
-	for name in dir.get_directories():
-		_remove_tree(path.path_join(name))
-	for name in dir.get_files():
-		DirAccess.remove_absolute(path.path_join(name))
-	DirAccess.remove_absolute(path)
-
-
-## Verify, stage, quiesce, then hand activation to an independent runner. Every check runs in this editor
-## against the downloaded bytes; nothing outside the editor is executed. The
-## live tree is touched only by the two renames inside `swap`, and only after
-## the staged tree has been re-hashed against the signed manifest.
-## Activation runs on the main thread: verification hashes the archive,
-## staging extracts it, and the worker quiescence waits for threads. Each
-## phase names itself in the dock and yields one frame first so the label
-## repaints; without that the dock sat on "Downloading…" for seconds after
-## the download had finished, looking frozen.
-func install_downloaded_update(package: Dictionary) -> void:
-	await _present_install_phase("Verifying signed update…")
-	var manifest_bytes := FileAccess.get_file_as_bytes(str(package.get("manifest", "")))
-	var signature := FileAccess.get_file_as_bytes(str(package.get("signature", "")))
-	var verified: Dictionary = ReleaseVerifier.verify_manifest(
-		manifest_bytes,
-		signature,
-		{
-			"repository": str(package.get("repository", "")),
-			"channel": str(package.get("channel", "")),
-			"version": str(package.get("version", "")),
-			"current_version": ClientConfigurator.get_plugin_version(),
-		},
-		UpdateManager.RELEASE_SIGNING_PUBLIC_KEY_PEM,
-	)
-	var manifest: Dictionary = verified.get("manifest", {})
-	var checked: Dictionary = verified
-	if bool(verified.get("ok", false)):
-		checked = ReleaseVerifier.verify_archive(str(package.get("archive", "")), manifest)
-	if not bool(checked.get("ok", false)):
-		_fail_update("Update verification failed", "signed update refused: %s" % str(checked.get("error", "")))
-		return
-	await _present_install_phase("Staging the verified tree…")
-	var staged: Dictionary = UpdateInstaller.stage(str(package.get("archive", "")), manifest)
-	if not bool(staged.get("ok", false)):
-		_fail_update("Update staging failed", "update staging refused: %s" % str(staged.get("error", "")))
-		return
-	if _update_manager != null:
-		_update_manager.discard_downloads()
-	await _present_install_phase("Waiting for client workers…")
-	if _client_jobs != null:
-		var jobs_quiesced: Dictionary = _client_jobs.quiesce(
-			Time.get_ticks_msec() + ClientConfigurator.PREWARM_TIMEOUT_MS
-		)
-		if not bool(jobs_quiesced.get("ok", false)):
-			UpdateInstaller.discard_stage()
-			_fail_update("Update cancelled safely", "client workers refused update quiescence")
-			return
-	var script_quiesced := prepare_for_update_reload()
-	if not bool(script_quiesced.get("ok", false)):
-		UpdateInstaller.discard_stage()
-		_fail_update("Update cancelled safely", "command workers refused update quiescence")
-		if bool(script_quiesced.get("reload_required", false)):
-			_reload_plugin_after_failed_update()
-		return
-	_on_update_install_state_changed({
-		"install_in_flight": true,
-		"status_text": "Activating verified update…",
-		"button_disabled": true,
-	})
-	var to_version := str(manifest.get("version", ""))
-	var record := {
-		"from_version": ClientConfigurator.get_plugin_version(),
-		"to_version": to_version,
-		"manifest_sha256": ReleaseVerifier.sha256_bytes(manifest_bytes),
-		"expected_tree_sha256": str(staged.get("tree_sha256", "")),
-		"editor_nonce": Crypto.new().generate_random_bytes(16).hex_encode(),
-		"replace_owned_mismatches": false,
-	}
-	## Compile an independent script with no resource path. Loading this as a
-	## normal Script would let the filesystem scan replace our live runner.
-	var runner_script := GDScript.new()
-	runner_script.source_code = FileAccess.get_file_as_string(
-		"res://addons/godot_ai/utils/update_activation_runner.gd"
-	)
-	if runner_script.source_code.is_empty() or runner_script.reload() != OK:
-		UpdateInstaller.discard_stage()
-		_fail_update("Update cancelled safely", "could not compile the independent activation runner")
-		_reload_plugin_after_failed_update()
-		return
-	var runner = runner_script.new()
-	get_tree().root.add_child(runner)
-	if not runner.start({"stage_root": str(staged.get("stage_root", "")), "record": record}):
-		var refusal_reason := str(runner.refusal_reason)
-		runner.queue_free()
-		UpdateInstaller.discard_stage()
-		_fail_update("Update cancelled safely", refusal_reason)
-		_reload_plugin_after_failed_update()
-		return
-	## The runner now owns the lock. Teardown's cancellation signal must not
-	## release it before the deferred disable/drain/swap sequence completes.
-	_update_swapped = true
-	## Return: no frame of this plugin may be suspended across source replacement.
-
-
-
-## Name the activation phase in the dock and let it repaint before the
-## phase's main-thread work begins.
-func _present_install_phase(status_text: String) -> void:
-	_on_update_install_state_changed({
-		"install_in_flight": true,
-		"status_text": status_text,
-		"button_disabled": true,
-	})
-	var tree := get_tree()
-	if tree != null:
-		await tree.process_frame
-
-
-func _fail_update(status_text: String, error: String) -> void:
-	if _update_manager != null:
-		_update_manager.discard_downloads()
-	push_error("MCP | %s" % error)
-	_on_update_install_state_changed({
-		"install_in_flight": false,
-		"status_text": status_text,
-		"button_disabled": false,
-	})
-
-
-func _reload_plugin_after_failed_update() -> void:
-	## The signed prepared tree was aborted before mutation. Reconstruct the
-	## unchanged old composition if any later quiescence step had already
-	## stopped vision or released handler references. The reload frees this
-	## plugin, so it must not run on one of this plugin's own frames: defer
-	## the static call itself, not a method of this instance.
-	PluginReload.reload_enabled_plugin.call_deferred()
 
 
 func can_recover_incompatible_server() -> bool:

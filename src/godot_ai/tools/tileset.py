@@ -54,6 +54,20 @@ Ops:
                                     or source has no texture assigned
           VALUE_OUT_OF_RANGE      — source_id does not exist in this TileSet
 
+  • tileset_add_custom_data_layer(tileset_path, name, type)
+        type: bool, int, float, string, vector2, vector2i or color.
+
+  • tileset_set_tile_data(tileset_path, source_id, atlas_col=0, atlas_row=0,
+        custom_data={}, terrain_set=None, terrain=None, peering_bits={})
+        Set values on one tile. custom_data maps layer name to value. A
+        terrain_set or terrain one past the last adds it. peering_bits maps
+        right_side, bottom_side, top_left_corner, ... to a terrain id.
+        Writes the file; not undoable. Collision polygons:
+        tileset_create_collision_polygon.
+
+  • tileset_get_tile_data(tileset_path, source_id, atlas_col=0, atlas_row=0)
+        Read a tile's custom data, terrain and collision polygon counts.
+
   • Atlas image workflow:
         To visually inspect what tiles look like, use tileset_get_atlas_image
         instead of editor screenshots. It reads the texture directly from the
@@ -76,11 +90,15 @@ def register_tileset_tools(mcp: FastMCP) -> None:
             "create_collision_polygon": tileset_handlers.tileset_create_collision_polygon,
             "tileset_scaffold_terrain_bitmasks": tileset_handlers.tileset_scaffold_terrain_bitmasks,
             "scaffold_terrain_bitmasks": tileset_handlers.tileset_scaffold_terrain_bitmasks,
+            "tileset_add_custom_data_layer": tileset_handlers.tileset_add_custom_data_layer,
+            "tileset_set_tile_data": tileset_handlers.tileset_set_tile_data,
+            "tileset_get_tile_data": tileset_handlers.tileset_get_tile_data,
         },
         returns_image=True,
         read_resource_forms={
             "tileset_diagnose": None,
             "tileset_get_atlas_tiles": None,
             "tileset_get_atlas_image": None,
+            "tileset_get_tile_data": None,
         },
     )

@@ -18,8 +18,7 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 func _find_skeleton(scene_root: Node, path_hint: String = "") -> Skeleton3D:
 	if not path_hint.is_empty():
 		var target := _find_scene_node(scene_root, path_hint)
-		if target is Skeleton3D:
-			return target
+		return target as Skeleton3D
 
 	var stack: Array[Node] = [scene_root]
 	while not stack.is_empty():
@@ -85,6 +84,15 @@ func set_bone_pose(params: Dictionary) -> Dictionary:
 
 	## Property -> new value; the getters and setters are named after the property.
 	var changes: Dictionary = {}
+	for key in ["position", "scale"]:
+		var shape_err = McpJsonValues.vector_param_error(params, key, 3)
+		if shape_err != null:
+			return shape_err
+	var rotation: Variant = params.get("rotation")
+	if rotation != null and (not rotation is Array or not rotation.size() in [3, 4]
+			or not rotation.all(McpJsonValues._is_number)):
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE,
+			"rotation must be [x, y, z] (euler radians) or a quaternion [x, y, z, w]")
 	if params.has("position") and params["position"] is Array and params["position"].size() >= 3:
 		var p: Array = params["position"]
 		changes["position"] = Vector3(float(p[0]), float(p[1]), float(p[2]))

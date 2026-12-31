@@ -185,8 +185,8 @@ replacement returns and has a separate 180-second deadline.
 The immutable plan uses one three-tier command order:
 
 1. `.venv/bin/python -m godot_ai` for a nearby development checkout;
-2. isolated/no-config/no-build `uvx --from godot-ai==VERSION godot-ai` with
-   official PyPI explicit for an exact user version;
+2. isolated/no-config/no-build `uvx --from <this fork's release wheel URL> godot-ai` with
+   official PyPI named explicitly for the dependencies only;
 3. a matching `godot-ai` executable as the system fallback.
 
 `PYTHONPATH`, ports, exclusions, allow-host ranges, telemetry preference,

@@ -6,7 +6,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-import httpx
+import httpx2
 import pytest
 from starlette.testclient import TestClient
 
@@ -457,16 +457,16 @@ async def test_lease_client_reregisters_after_backend_instance_change() -> None:
     registrations: list[str] = []
     reregistered = asyncio.Event()
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         payload = json.loads(request.content)
         if request.url.path.endswith("/register"):
             requested = payload["instance_id"]
             if requested != current_instance:
-                return httpx.Response(409, json={"error": "instance changed"})
+                return httpx2.Response(409, json={"error": "instance changed"})
             registrations.append(requested)
             if requested == "instance-b":
                 reregistered.set()
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "instance_id": requested,
@@ -477,8 +477,8 @@ async def test_lease_client_reregisters_after_backend_instance_change() -> None:
             )
         if request.url.path.endswith("/heartbeat"):
             if payload["instance_id"] != current_instance:
-                return httpx.Response(409, json={"error": "instance changed"})
-            return httpx.Response(
+                return httpx2.Response(409, json={"error": "instance changed"})
+            return httpx2.Response(
                 200,
                 json={
                     "instance_id": current_instance,
@@ -487,7 +487,7 @@ async def test_lease_client_reregisters_after_backend_instance_change() -> None:
                     "heartbeat_after_seconds": 0.01,
                 },
             )
-        return httpx.Response(200, json={"released": True})
+        return httpx2.Response(200, json={"released": True})
 
     async def ensure_backend() -> SimpleNamespace:
         return SimpleNamespace(instance_id=current_instance)
@@ -496,7 +496,7 @@ async def test_lease_client_reregisters_after_backend_instance_change() -> None:
         "http://127.0.0.1:8000",
         ensure_backend,
         http_capability,
-        transport=httpx.MockTransport(handler),
+        transport=httpx2.MockTransport(handler),
     )
     await lease.start(SimpleNamespace(instance_id="instance-a"))
     current_instance = "instance-b"
@@ -512,9 +512,9 @@ async def test_lease_client_reads_rotated_capability_for_each_request() -> None:
     current = [TEST_HTTP_CAPABILITY]
     seen: list[str] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         seen.append(request.headers["authorization"])
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "instance_id": "instance-a",
@@ -532,7 +532,7 @@ async def test_lease_client_reads_rotated_capability_for_each_request() -> None:
         "http://127.0.0.1:8000",
         ensure_backend,
         lambda: current[0],
-        transport=httpx.MockTransport(handler),
+        transport=httpx2.MockTransport(handler),
     )
     await lease._register("instance-a")
     current[0] = "r" * 32
@@ -547,13 +547,13 @@ async def test_lease_client_reads_rotated_capability_for_each_request() -> None:
 async def test_lease_start_recovers_registration_race_and_sync_is_idempotent() -> None:
     registrations: list[str] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         payload = json.loads(request.content)
         if request.url.path.endswith("/register"):
             registrations.append(payload["instance_id"])
             if payload["instance_id"] == "instance-a":
-                return httpx.Response(409, json={"error": "instance changed"})
-            return httpx.Response(
+                return httpx2.Response(409, json={"error": "instance changed"})
+            return httpx2.Response(
                 200,
                 json={
                     "instance_id": "instance-b",
@@ -562,7 +562,7 @@ async def test_lease_start_recovers_registration_race_and_sync_is_idempotent() -
                     "heartbeat_after_seconds": 10,
                 },
             )
-        return httpx.Response(200, json={"released": True})
+        return httpx2.Response(200, json={"released": True})
 
     async def ensure_backend() -> SimpleNamespace:
         return SimpleNamespace(instance_id="instance-b")
@@ -571,7 +571,7 @@ async def test_lease_start_recovers_registration_race_and_sync_is_idempotent() -
         "http://127.0.0.1:8000",
         ensure_backend,
         http_capability,
-        transport=httpx.MockTransport(handler),
+        transport=httpx2.MockTransport(handler),
     )
     await lease.start(SimpleNamespace(instance_id="instance-a"))
     await lease.sync(SimpleNamespace(instance_id="instance-b"))
@@ -589,9 +589,9 @@ async def test_lease_close_handles_empty_state_and_release_transport_failure() -
     empty = LeaseClient("http://127.0.0.1:8000", ensure_backend, http_capability)
     await empty.close()
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith("/register"):
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "instance_id": "instance-a",
@@ -600,13 +600,13 @@ async def test_lease_close_handles_empty_state_and_release_transport_failure() -
                     "heartbeat_after_seconds": 10,
                 },
             )
-        raise httpx.ConnectError("release refused", request=request)
+        raise httpx2.ConnectError("release refused", request=request)
 
     lease = LeaseClient(
         "http://127.0.0.1:8000",
         ensure_backend,
         http_capability,
-        transport=httpx.MockTransport(handler),
+        transport=httpx2.MockTransport(handler),
     )
     await lease.start(SimpleNamespace(instance_id="instance-a"))
     await lease.close()
@@ -616,11 +616,11 @@ async def test_lease_close_handles_empty_state_and_release_transport_failure() -
 async def test_lease_client_rejects_mismatched_registration_and_heartbeat() -> None:
     mode = "register"
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         payload = json.loads(request.content)
         if request.url.path.endswith("/register"):
             instance_id = "other" if mode == "register" else payload["instance_id"]
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "instance_id": instance_id,
@@ -630,7 +630,7 @@ async def test_lease_client_rejects_mismatched_registration_and_heartbeat() -> N
                 },
             )
         heartbeat_instance = payload["instance_id"] if mode == "healthy" else "other"
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "instance_id": heartbeat_instance,
@@ -647,7 +647,7 @@ async def test_lease_client_rejects_mismatched_registration_and_heartbeat() -> N
         "http://127.0.0.1:8000",
         ensure_backend,
         http_capability,
-        transport=httpx.MockTransport(handler),
+        transport=httpx2.MockTransport(handler),
     )
     with pytest.raises(ValueError, match="different backend instance"):
         await lease._register("instance-a")
@@ -678,8 +678,8 @@ async def test_heartbeat_loop_survives_failed_recovery(monkeypatch: pytest.Monke
         raise RuntimeError("backend unavailable")
 
     async def fail_heartbeat() -> None:
-        request = httpx.Request("POST", "http://127.0.0.1/heartbeat")
-        raise httpx.ConnectError("heartbeat refused", request=request)
+        request = httpx2.Request("POST", "http://127.0.0.1/heartbeat")
+        raise httpx2.ConnectError("heartbeat refused", request=request)
 
     lease = LeaseClient("http://127.0.0.1:8000", ensure_backend, http_capability)
     lease._heartbeat_after = 0.001

@@ -1,10 +1,17 @@
 # Godot AI Telemetry
 
-Godot AI includes anonymous, privacy-focused telemetry that helps us
-understand which tools are used, surface performance regressions, and
-prioritize bug fixes. This document covers what is collected, where it
-goes, and how to opt out. All telemetry code is open source and lives in
-`src/godot_ai/telemetry.py` and `addons/godot_ai/telemetry.gd`.
+Telemetry is **off by default** and this build has no telemetry server built
+in. Nothing is sent, queued or written to disk unless you set both:
+
+```bash
+export GODOT_AI_ENABLE_TELEMETRY=true
+export GODOT_AI_TELEMETRY_ENDPOINT=https://telemetry.example.com/events
+```
+
+A server started by the editor plugin also needs the "Telemetry" checkbox in the
+dock's settings (off by default). All telemetry code lives in
+`src/godot_ai/telemetry.py` and `addons/godot_ai/telemetry.gd`; the rest of this
+document describes what is sent once you turn it on.
 
 ## Privacy first
 
@@ -71,8 +78,8 @@ Allowlist (mirrored in `addons/godot_ai/telemetry.gd` and
 
 ## Opting out
 
-Telemetry is **on by default** — a fresh install posts anonymous usage
-events to the maintainers' endpoint. There are two ways to opt out:
+Telemetry is off until you turn it on (see the top of this document). If you
+turned it on, either of the following turns it off again.
 
 ### Via the editor UI
 
@@ -163,15 +170,12 @@ telemetry disabled.
 
 ## Endpoint configuration
 
-Telemetry POSTs to a baked-in default endpoint operated by the
-godot-ai maintainers. The endpoint URL lives in
-``TelemetryConfig.DEFAULT_ENDPOINT`` (`src/godot_ai/telemetry.py`); see
-the source for the current value.
+There is no default endpoint. Telemetry is sent only to the URL you set.
 
-Self-hosters and CI flows can override the destination:
+Setting the destination:
 
 ```bash
-# Send to your own collector / database front-end instead:
+# Your own collector / database front-end:
 export GODOT_AI_TELEMETRY_ENDPOINT=https://telemetry.example.com/events
 
 # Optional: customize request timeout (default 1.5 seconds):
@@ -186,9 +190,7 @@ Only `http://` and `https://` schemes are accepted; localhost is rejected
 unless `GODOT_AI_TELEMETRY_ALLOW_LOOPBACK=1` is also set. Plain `http://`
 to a non-loopback host is rejected (it would ship telemetry in cleartext)
 unless `GODOT_AI_TELEMETRY_ALLOW_INSECURE_HTTP=1` is set. An invalid
-override does **not** silently fall back to the baked-in default — it
-disables sending and emits a warning, so a misconfigured self-host
-can't accidentally ship events to the maintainers' endpoint.
+endpoint disables sending and emits a warning.
 
 ## Where data is stored locally
 

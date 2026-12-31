@@ -15,9 +15,6 @@ REFUSAL = (
     "Godot AI v4 requires Godot 4.7 or newer in the 4.x line; "
     "plugin remains inactive."
 )
-BRIDGE_REFUSAL = (
-    "Godot AI v4 migration requires Godot 4.7 or newer; bridge remains inactive."
-)
 
 
 def tree_digest(root: Path) -> str:
@@ -129,7 +126,6 @@ def main() -> int:
     root = args.source_root.resolve(strict=True)
     cases = (
         (root / "addons/godot_ai", REFUSAL, "v4 runtime"),
-        (root / "migration_bridge", BRIDGE_REFUSAL, "v3 bridge"),
     )
     for source, refusal, label in cases:
         digest = run_case(godot, source.resolve(strict=True), refusal, label)

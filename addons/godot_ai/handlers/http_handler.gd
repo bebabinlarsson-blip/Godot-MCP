@@ -98,7 +98,7 @@ static func _run_send_request_deferred(connection, request_id: String, params: D
 			connection.send_deferred_response(
 				request_id,
 				ErrorCodes.make(
-					ErrorCodes.INTERNAL_ERROR,
+					ErrorCodes.INVALID_PARAMS if err == ERR_INVALID_PARAMETER else ErrorCodes.INTERNAL_ERROR,
 					"HTTPRequest.request failed: %s" % error_string(err)
 				)
 			)
@@ -177,7 +177,7 @@ static func _run_download_file_deferred(connection, request_id: String, params: 
 			connection.send_deferred_response(
 				request_id,
 				ErrorCodes.make(
-					ErrorCodes.INTERNAL_ERROR,
+					ErrorCodes.INVALID_PARAMS if err == ERR_INVALID_PARAMETER else ErrorCodes.INTERNAL_ERROR,
 					"Download failed to initiate: %s" % error_string(err)
 				)
 			)
@@ -195,6 +195,7 @@ static func _run_download_file_deferred(connection, request_id: String, params: 
 			"target_path": target_path,
 			"file_exists": FileAccess.file_exists(target_path),
 			"undoable": false,
-			"reason": "The download was written to disk",
+			"reason": "The download was written to disk" if res_code == HTTPRequest.RESULT_SUCCESS and http_status == 200 \
+				else "The download failed (HTTPRequest result %d, HTTP status %d)" % [res_code, http_status],
 		}
 	})

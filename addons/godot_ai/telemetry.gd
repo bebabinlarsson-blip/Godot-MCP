@@ -174,21 +174,6 @@ func _send_one(name: String, data: Dictionary) -> void:
 func record_dock_startup(extra: Dictionary = {}) -> void:
 	record_event("dock_startup", extra)
 
-func record_self_update(
-	status: String,
-	from_version: String = "",
-	to_version: String = "",
-	error: String = "",
-) -> void:
-	var data := {"status": status}
-	if from_version != "":
-		data["from_version"] = from_version
-	if to_version != "":
-		data["to_version"] = to_version
-	if error != "":
-		data["error"] = error.substr(0, 200)
-	record_event("self_update", data)
-
 ## Drain a pending ``plugin_reload`` event written by the previous
 ## instance before it disabled itself. Pending events are currently
 ## always success=true — ``record_pending_plugin_reload`` above is the
