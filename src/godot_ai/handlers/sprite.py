@@ -37,9 +37,7 @@ async def sprite_scaffold_animated_sprite(
         "sprite_frames_path": sprite_frames_path,
         "node_name": node_name,
     }
-    return await runtime.send_command(
-        "sprite_scaffold_animated_sprite", params, timeout=10.0
-    )
+    return await runtime.send_command("sprite_scaffold_animated_sprite", params, timeout=10.0)
 
 
 async def sprite_scaffold_multimesh(

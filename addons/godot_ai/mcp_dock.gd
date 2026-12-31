@@ -2379,8 +2379,8 @@ func _build_settings_tab(tabs: TabContainer) -> void:
 	warning.text = (
 		"Warning: every machine in these ranges can drive this Godot editor, "
 		+ "and the DNS-rebinding guard's Host allowlist is widened to match. "
-		+ "Only name networks you trust. On untrusted or shared networks, "
-		+ "prefer an SSH tunnel or Tailscale instead of exposing the port."
+		+ "Only name networks you trust. Do not use this on untrusted "
+		+ "or shared networks."
 	)
 	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	warning.add_theme_color_override("font_color", COLOR_AMBER)

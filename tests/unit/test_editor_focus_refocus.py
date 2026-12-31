@@ -7,7 +7,7 @@ from pathlib import Path
 
 from tests.unit._gdscript_text import get_func_block
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "plugin" / "addons" / "godot_ai"
+PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "addons" / "godot_ai"
 
 
 def _get_call_expression(source: str, function_name: str) -> str:
@@ -139,9 +139,7 @@ def test_deferred_manual_refresh_replays_through_async_request_path_only() -> No
 def test_worker_uses_main_thread_probe_snapshot_for_cli_paths() -> None:
     """CLI path discovery caches should not be mutated from the refresh worker."""
 
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     configurator_source = (PLUGIN_ROOT / "client_configurator.gd").read_text(encoding="utf-8")
     cli_source = (PLUGIN_ROOT / "clients" / "_cli_strategy.gd").read_text(encoding="utf-8")
     request_block = get_func_block(owner_source, "func request_status_refresh(")
@@ -160,27 +158,19 @@ def test_worker_uses_main_thread_probe_snapshot_for_cli_paths() -> None:
 def test_status_aggregates_resolve_shared_attach_launch_once() -> None:
     """Claude Desktop and Codex must not each pay cold launch discovery."""
 
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     worker_block = get_func_block(owner_source, "func _run_status_refresh(")
 
     assert worker_block.count("resolve_attach_launch(") == 1
-    call = _get_call_expression(
-        worker_block, "check_status_details_for_url_with_cli_path"
-    )
+    call = _get_call_expression(worker_block, "check_status_details_for_url_with_cli_path")
     assert "resolved_launch" in call
 
 
 def test_handler_client_status_sweep_is_deferred_to_worker() -> None:
     """WebSocket dispatch delegates to the one plugin-lifetime worker owner."""
 
-    source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(
-        encoding="utf-8"
-    )
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
+    source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(encoding="utf-8")
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     handler_block = get_func_block(source, "func check_client_status")
     worker_block = get_func_block(owner_source, "func _run_status_refresh(")
 
@@ -195,20 +185,12 @@ def test_handler_client_status_sweep_is_deferred_to_worker() -> None:
 def test_client_status_worker_has_one_owner_and_is_joined_before_script_swap() -> None:
     """Aggregate errors stay actionable and the sole owner joins its Thread."""
 
-    handler_source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(
-        encoding="utf-8"
-    )
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
-    configurator_source = (PLUGIN_ROOT / "client_configurator.gd").read_text(
-        encoding="utf-8"
-    )
+    handler_source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(encoding="utf-8")
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
+    configurator_source = (PLUGIN_ROOT / "client_configurator.gd").read_text(encoding="utf-8")
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
 
-    entry_block = get_func_block(
-        configurator_source, "static func _client_status_sweep_entry"
-    )
+    entry_block = get_func_block(configurator_source, "static func _client_status_sweep_entry")
     teardown_block = get_func_block(owner_source, "func quiesce(")
     finish_block = get_func_block(owner_source, "func _poll_refresh()")
 
@@ -363,9 +345,7 @@ def test_force_refresh_invalidates_cli_finder_cache() -> None:
         "cached entry (positive and negative)."
     )
 
-    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(
-        encoding="utf-8"
-    )
+    owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     request_block = get_func_block(
         owner_source,
         "func request_status_refresh(",

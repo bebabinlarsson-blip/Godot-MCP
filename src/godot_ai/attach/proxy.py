@@ -3,25 +3,29 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import json
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any
 
 import anyio
-import httpx
+import httpx2
 from fastmcp import Client, FastMCP
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.client.transports.base import TransportOptions
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
-from fastmcp.server.providers.proxy import ProxyProvider, ProxyTool
-from mcp.shared.exceptions import McpError
-from mcp.types import INTERNAL_ERROR, CallToolRequestParams, ErrorData, TextContent
+from fastmcp.server.providers.proxy import ProxyProvider
+from mcp import ClientSession
+from mcp.shared.exceptions import MCPError
+from mcp.types import INTERNAL_ERROR, CallToolRequestParams, CallToolResult, TextContent
 
-from godot_ai.attach.ensure import AttachStartupError, BackendStatus
+from godot_ai.attach.ensure import LOOPBACK_TLS, AttachStartupError, BackendStatus
 from godot_ai.fastmcp_compat import ToolResult
 from godot_ai.middleware.godot_command_error import GodotCommandErrorToolResult
+from godot_ai.middleware.legacy_tool_names import ResolveLegacyToolNames
 from godot_ai.protocol.errors import ErrorCode
 from godot_ai.transport.capability import validate_capability
 
@@ -68,12 +72,12 @@ _OPERATION_TRACE: contextvars.ContextVar[OperationTrace | None] = contextvars.Co
 )
 
 
-def _request_phase(request: httpx.Request) -> str:
+def _request_phase(request: httpx2.Request) -> str:
     """Derive the phase from this request body, never shared mutable state."""
 
     try:
         payload = json.loads(request.content)
-    except (json.JSONDecodeError, TypeError, UnicodeDecodeError, httpx.RequestNotRead):
+    except (json.JSONDecodeError, TypeError, UnicodeDecodeError, httpx2.RequestNotRead):
         return "http"
     if not isinstance(payload, dict):
         return "http"
@@ -86,7 +90,7 @@ def _request_phase(request: httpx.Request) -> str:
 
 
 def _record_transport_failure(
-    request: httpx.Request,
+    request: httpx2.Request,
     error: BaseException,
     *,
     status_code: int | None = None,
@@ -98,16 +102,16 @@ def _record_transport_failure(
         TransportFailure(
             phase=_request_phase(request),
             error=error,
-            connect_class=isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout)),
+            connect_class=isinstance(error, (httpx2.ConnectError, httpx2.ConnectTimeout)),
             status_code=status_code,
         )
     )
 
 
-class RecordingAsyncHTTPTransport(httpx.AsyncHTTPTransport):
+class RecordingAsyncHTTPTransport(httpx2.AsyncHTTPTransport):
     """Capture raw httpx failures before the MCP client task group launders them."""
 
-    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         try:
             return await super().handle_async_request(request)
         except Exception as exc:
@@ -115,14 +119,14 @@ class RecordingAsyncHTTPTransport(httpx.AsyncHTTPTransport):
             raise
 
 
-async def _record_http_error_response(response: httpx.Response) -> None:
+async def _record_http_error_response(response: httpx2.Response) -> None:
     """Record received HTTP errors without changing when the SDK raises them."""
 
     if not response.is_error:
         return
     try:
         response.raise_for_status()
-    except httpx.HTTPStatusError as exc:
+    except httpx2.HTTPStatusError as exc:
         _record_transport_failure(
             response.request,
             exc,
@@ -130,62 +134,13 @@ async def _record_http_error_response(response: httpx.Response) -> None:
         )
 
 
-class AttachProxyTool(ProxyTool):
-    """Proxy one backend tool while preserving its complete MCP error result."""
-
-    async def run(self, arguments: dict[str, Any], context: Any = None) -> ToolResult:
-        backend_name = self._backend_name or self.name
-        client = await self._get_client()
-        async with client:
-            meta: dict[str, Any] | None = None
-            if context is not None and hasattr(context, "request_context"):
-                request_meta = getattr(context.request_context, "meta", None)
-                if request_meta:
-                    meta = dict(request_meta)
-            result = await client.call_tool_mcp(
-                name=backend_name,
-                arguments=arguments,
-                meta=meta,
-            )
-        result_type = GodotCommandErrorToolResult if result.isError else ToolResult
-        return result_type(
-            content=result.content,
-            structured_content=result.structuredContent,
-            meta=result.meta,
-        )
-
-
-class AttachProxyProvider(ProxyProvider):
-    """Use FastMCP's proxy surface except for its pre-3.4 error collapsing."""
-
-    def __init__(self, client_factory: Callable[[], Client[Any]]) -> None:
-        super().__init__(client_factory)
-        self._attach_tools: dict[str, AttachProxyTool] = {}
-
-    async def _list_tools(self) -> Sequence[AttachProxyTool]:
-        upstream_tools = await super()._list_tools()
-        tools = [
-            AttachProxyTool.from_mcp_tool(self.client_factory, tool.to_mcp_tool())
-            for tool in upstream_tools
-        ]
-        self._attach_tools = {tool.name: tool for tool in tools}
-        return tools
-
-    async def _get_tool(self, name: str, version: Any = None) -> AttachProxyTool | None:
-        # Tool names are unique in the backend's static catalog. Version is a
-        # FastMCP provider selector, not the Godot AI package version gate.
-        if not self._attach_tools:
-            await self._list_tools()
-        return self._attach_tools.get(name)
-
-
 def _http_client_factory(
     capability_provider: CapabilityProvider,
     headers: dict[str, str] | None = None,
-    auth: httpx.Auth | None = None,
+    auth: httpx2.Auth | None = None,
     follow_redirects: bool = True,
     **_kwargs: Any,
-) -> httpx.AsyncClient:
+) -> httpx2.AsyncClient:
     """Build the downstream client with no post-dispatch read deadline.
 
     Connect/write/pool phases remain bounded. The read phase is deliberately
@@ -194,7 +149,7 @@ def _http_client_factory(
     timeout at exactly the server budget boundary.
     """
 
-    timeout = httpx.Timeout(
+    timeout = httpx2.Timeout(
         connect=DEFAULT_CONNECT_TIMEOUT_SECONDS,
         read=None,
         write=DEFAULT_WRITE_TIMEOUT_SECONDS,
@@ -204,15 +159,34 @@ def _http_client_factory(
         key: value for key, value in (headers or {}).items() if key.lower() != "authorization"
     }
     request_headers["Authorization"] = f"Bearer {validate_capability(capability_provider())}"
-    return httpx.AsyncClient(
+    return httpx2.AsyncClient(
         headers=request_headers,
         auth=auth,
         follow_redirects=follow_redirects,
         timeout=timeout,
-        transport=RecordingAsyncHTTPTransport(),
+        transport=RecordingAsyncHTTPTransport(verify=LOOPBACK_TLS),
         event_hooks={"response": [_record_http_error_response]},
         trust_env=False,
     )
+
+
+class _RelaySession(ClientSession):
+    """Relay results without checking them against the tool's output schema.
+
+    The check makes the SDK download the whole tool list after every call, and
+    the client at the other end of the bridge does it anyway.
+    """
+
+    async def validate_tool_result(self, name: str, result: CallToolResult) -> None:
+        return None
+
+
+class RelayTransport(StreamableHttpTransport):
+    def connect_session(
+        self, *, transport_options: TransportOptions | None = None, **session_kwargs: Any
+    ) -> contextlib.AbstractAsyncContextManager[ClientSession]:
+        options = replace(transport_options or TransportOptions(), session_class=_RelaySession)
+        return super().connect_session(transport_options=options, **session_kwargs)
 
 
 def _exception_chain(exc: BaseException) -> list[BaseException]:
@@ -250,19 +224,19 @@ def _is_proven_pre_dispatch_failure(exc: BaseException) -> bool:
             for failure in failures
         )
     return any(
-        isinstance(item, (httpx.ConnectError, httpx.ConnectTimeout))
+        isinstance(item, (httpx2.ConnectError, httpx2.ConnectTimeout))
         for item in _exception_chain(exc)
     )
 
 
 def _is_transport_failure(exc: BaseException) -> bool:
     transport_types = (
-        httpx.TransportError,
+        httpx2.TransportError,
         TimeoutError,
         anyio.ClosedResourceError,
         anyio.BrokenResourceError,
         anyio.EndOfStream,
-        httpx.HTTPStatusError,
+        httpx2.HTTPStatusError,
     )
     return bool(_trace_failures()) or any(
         isinstance(item, transport_types) for item in _exception_chain(exc)
@@ -324,17 +298,17 @@ def _mcp_error(
     *,
     retryable: bool,
     data: dict[str, Any] | None = None,
-) -> McpError:
+) -> MCPError:
     code_value = code.value if isinstance(code, ErrorCode) else code
     details = dict(data or {})
     details.setdefault("code", code_value)
     details.setdefault("sub_code", code_value)
     details.setdefault("retryable", retryable)
     details.setdefault("hint", hint)
-    return McpError(ErrorData(code=INTERNAL_ERROR, message=message, data=details))
+    return MCPError(code=INTERNAL_ERROR, message=message, data=details)
 
 
-def _startup_mcp_error(exc: AttachStartupError) -> McpError:
+def _startup_mcp_error(exc: AttachStartupError) -> MCPError:
     return _mcp_error(
         exc.code,
         exc.message,
@@ -344,7 +318,7 @@ def _startup_mcp_error(exc: AttachStartupError) -> McpError:
     )
 
 
-def _backend_unstable_mcp_error() -> McpError:
+def _backend_unstable_mcp_error() -> MCPError:
     return _mcp_error(
         ErrorCode.PLUGIN_DISCONNECTED,
         "The shared Godot AI backend changed or failed twice during this request.",
@@ -538,16 +512,17 @@ def create_attach_proxy(
     """Create a stdio-facing proxy using fresh downstream sessions per request."""
 
     def backend_client() -> Client[Any]:
-        transport = StreamableHttpTransport(
+        transport = RelayTransport(
             mcp_url,
             httpx_client_factory=partial(_http_client_factory, capability_provider),
+            # The backend is our own loopback server; the 1 MiB default would
+            # drop full-size screenshots.
+            max_sse_event_size=None,
         )
         # A new disconnected client and transport per provider operation keeps
         # the bridge sessionless. MCP request deadlines are disabled; the HTTP
         # factory separately retains bounded connect/write/pool phases.
-        # FastMCP 3.0 exposes an event_store option, but end-to-end resumption
-        # after a severed response stream hangs at the supported floor. Do not
-        # enable it until that compatibility gap is fixed. A same-instance
+        # Stream resumption is deliberately not enabled. A same-instance
         # network stream loss, or a server request task that dies without a
         # response, can therefore wait indefinitely; upstream cancellation is
         # the safe escape hatch and must remain cancellation-clean.
@@ -555,10 +530,14 @@ def create_attach_proxy(
             transport,
             timeout=None,
             init_timeout=DEFAULT_INIT_TIMEOUT_SECONDS,
+            # Replay proof and tools/list_changed both need the initialize handshake.
+            mode="legacy",
         )
 
     proxy = FastMCP("Godot AI attach")
-    proxy.add_provider(AttachProxyProvider(backend_client))
+    proxy.add_provider(ProxyProvider(backend_client))
+    # The provider looks tools up by name, so old names are translated here too.
+    proxy.add_middleware(ResolveLegacyToolNames())
     # First-added is outermost, so insert recovery at position zero to catch
     # provider initialization and operation failures.
     proxy.middleware.insert(

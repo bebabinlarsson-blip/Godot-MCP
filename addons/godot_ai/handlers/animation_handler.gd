@@ -1149,7 +1149,16 @@ func scaffold_locomotion_tree(params: Dictionary) -> Dictionary:
 	if blend_mode_str == "discrete":
 		blend_mode_val = AnimationNodeBlendSpace2D.BLEND_MODE_DISCRETE
 
-	var raw_states: Dictionary = params.get("states", {})
+	var states_param: Variant = params.get("states", {})
+	var raw_states: Dictionary = {}
+	if states_param is Dictionary:
+		raw_states = states_param
+	elif states_param is Array:
+		# A plain list of animation names: one single-animation state each.
+		for state_name in states_param:
+			raw_states[str(state_name)] = {"(0, 0)": str(state_name)}
+	else:
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "states must be a list of animation names or {state: {\"(x, y)\": animation}}")
 	if raw_states.is_empty():
 		raw_states = {
 			"Idle": {"(0, 1)": "idle_down", "(0, -1)": "idle_up", "(-1, 0)": "idle_left", "(1, 0)": "idle_right"},

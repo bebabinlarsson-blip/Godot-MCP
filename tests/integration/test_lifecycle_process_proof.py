@@ -30,7 +30,8 @@ def test_real_lifecycle_proof_revalidates_pid_hints_and_final_identity(tmp_path:
     shutil.copytree(PLUGIN_ROOT, project / "addons" / "godot_ai")
     (project / "project.godot").write_text(
         'config_version=5\n[application]\nconfig/name="Process proof test"\n'
-        '[autoload]\nProofDriver="*res://driver.gd"\n', encoding="utf-8",
+        '[autoload]\nProofDriver="*res://driver.gd"\n',
+        encoding="utf-8",
     )
     shutil.copyfile(Path(__file__).with_name("_lifecycle_process_proof.gd"), project / "driver.gd")
     # Allocate distinct available ports without relying on a shared fixed pair.
@@ -40,7 +41,8 @@ def test_real_lifecycle_proof_revalidates_pid_hints_and_final_identity(tmp_path:
         http_port, ws_port = http_socket.getsockname()[1], ws_socket.getsockname()[1]
     capability_dir = tmp_path / "local-app-data" / "godot-ai" / "capabilities"
     environment = {
-        "PROOF_WORK": str(tmp_path), "GODOT_AI_DISABLE_TELEMETRY": "true",
+        "PROOF_WORK": str(tmp_path),
+        "GODOT_AI_DISABLE_TELEMETRY": "true",
         "LOCALAPPDATA": str(tmp_path / "local-app-data"),
         "GODOT_AI_CAPABILITY_DIR": "" if os.name == "nt" else str(capability_dir),
         "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), *sys.path]),
@@ -49,8 +51,14 @@ def test_real_lifecycle_proof_revalidates_pid_hints_and_final_identity(tmp_path:
     stale = subprocess.Popen([sys.executable, "-c", "pass"], env=child_env)
     stale.wait(timeout=10)
     command = [
-        sys.executable, str(Path(__file__).with_name("_godot_ai_process_proof_backend.py")),
-        "--transport", "streamable-http", "--port", str(http_port), "--ws-port", str(ws_port),
+        sys.executable,
+        str(Path(__file__).with_name("_godot_ai_process_proof_backend.py")),
+        "--transport",
+        "streamable-http",
+        "--port",
+        str(http_port),
+        "--ws-port",
+        str(ws_port),
     ]
     with (tmp_path / "backend.log").open("w", encoding="utf-8") as output:
         backend = subprocess.Popen(command, env=child_env, stdout=output, stderr=subprocess.STDOUT)
@@ -82,14 +90,18 @@ def test_real_lifecycle_proof_revalidates_pid_hints_and_final_identity(tmp_path:
                     record = read_capabilities(http_port, capability_dir)
                     if record is not None:
                         try:
-                            status = client.get(f"http://127.0.0.1:{http_port}/godot-ai/status",
-                                                headers={"Authorization": f"Bearer {record.http}"})
-                            if (status.status_code == 200
-                                    and status.json()["instance_id"] == record.instance_nonce):
+                            status = client.get(
+                                f"http://127.0.0.1:{http_port}/godot-ai/status",
+                                headers={"Authorization": f"Bearer {record.http}"},
+                            )
+                            if (
+                                status.status_code == 200
+                                and status.json()["instance_id"] == record.instance_nonce
+                            ):
                                 break
                         except httpx.TransportError:
                             pass  # Binding/publication can precede HTTP readiness.
-                    time.sleep(.05)
+                    time.sleep(0.05)
                 else:
                     pytest.fail("real authenticated backend did not become ready")
                 denied = client.get(f"http://127.0.0.1:{http_port}/godot-ai/status")
@@ -101,21 +113,33 @@ def test_real_lifecycle_proof_revalidates_pid_hints_and_final_identity(tmp_path:
             worker_pid = int(worker_record["pid"])
             assert worker_pid in owned, "actual worker must belong to the spawned tree"
             assert any(parent.pid == os.getpid() for parent in psutil.Process(worker_pid).parents())
-            (tmp_path / "processes.json").write_text(json.dumps({
-                "launch_pid": os.getpid(), "worker_pid": worker_pid,
-                "unrelated_pid": os.getppid(), "stale_pid": stale.pid,
-                "http_port": http_port, "ws_port": ws_port,
-            }))
-            log = run_godot_editor(project, godot, allow_headless=False, timeout=180,
-                                   environment=environment)
+            (tmp_path / "processes.json").write_text(
+                json.dumps(
+                    {
+                        "launch_pid": os.getpid(),
+                        "worker_pid": worker_pid,
+                        "unrelated_pid": os.getppid(),
+                        "stale_pid": stale.pid,
+                        "http_port": http_port,
+                        "ws_port": ws_port,
+                    }
+                )
+            )
+            log = run_godot_editor(
+                project, godot, allow_headless=False, timeout=180, environment=environment
+            )
             assert "SCRIPT ERROR:" not in log
             result = json.loads((project / "result.json").read_text(encoding="utf-8"))
             assert result["failures"] == [], result
             assert {row["case"]: row["reason"] for row in result["rows"]} == {
                 "initial_capture_failure": "identity_unavailable",
-                "final_capture_failure": "identity_unavailable", "exited_launcher": "launch_gone",
-                "owned_child": "ok", "changed_hint": "ok", "stale_hint_corrected": "ok",
-                "unrelated_hint_corrected": "ok", "unrelated_hint_retained": "listener_pid",
+                "final_capture_failure": "identity_unavailable",
+                "exited_launcher": "launch_gone",
+                "owned_child": "ok",
+                "changed_hint": "ok",
+                "stale_hint_corrected": "ok",
+                "unrelated_hint_corrected": "ok",
+                "unrelated_hint_retained": "listener_pid",
                 "wrong_launch_identity": "launch_replaced",
                 "final_pid_changed": "final_capture_window",
             }

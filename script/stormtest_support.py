@@ -186,7 +186,7 @@ def transport_exception_code(error: Exception) -> str | None:
     # Keep schedule/threshold validation stdlib-only. The live MCP path already
     # depends on AnyIO, whose closed stream is another transport disconnect.
     from anyio import BrokenResourceError, ClosedResourceError, EndOfStream
-    from httpx import ReadError
+    from httpx2 import ReadError
 
     # A backend shutdown can sever HTTP reads without an error message. Match
     # the concrete transport type, not text or all HTTP/protocol exceptions.

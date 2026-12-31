@@ -199,11 +199,6 @@ func _build_ui() -> void:
 	actions_row.add_child(_restart_btn)
 
 	status_vbox.add_child(actions_row)
-	var remote_btn := Button.new()
-	remote_btn.text = "Remote Setup"
-	remote_btn.tooltip_text = "Check named-tunnel settings and get setup instructions"
-	remote_btn.pressed.connect(_show_remote_setup)
-	status_vbox.add_child(remote_btn)
 	status_card.add_child(status_vbox)
 	main_vbox.add_child(status_card)
 
@@ -443,34 +438,6 @@ func _on_test_connection_pressed() -> void:
 		_eval_output.text = "[color=#44ff88]Bridge connected:[/color] authenticated WebSocket is ready."
 	else:
 		_eval_output.text = "[color=#ffaa33]Bridge not connected:[/color] %s" % _connection_status_detail()
-
-
-func _show_remote_setup() -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = "Remote MCP setup"
-	var hostname := OS.get_environment("GODOT_AI_TUNNEL_PUBLIC_URL")
-	var token_file := OS.get_environment("GODOT_AI_CLOUDFLARE_TUNNEL_TOKEN_FILE")
-	var auth_present := not OS.get_environment("GODOT_AI_AUTH_TOKEN").is_empty()
-	var lines := [
-		"Local server: %s | editor bridge: %s" % [str(_server_state), "connected" if _is_connected else "disconnected"],
-		"Cloudflare hostname: %s" % (hostname if not hostname.is_empty() else "not configured"),
-		"Cloudflare token file: %s" % ("configured" if not token_file.is_empty() else "not configured"),
-		"Bearer token: %s" % ("configured" if auth_present else "not configured"),
-		"",
-		"Cloudflare: route your hostname to http://127.0.0.1:%d, set the token file and URL, then run:" % _http_port,
-		"godot-ai tunnel doctor --port %d" % _http_port,
-		"godot-ai tunnel --provider cloudflare-named --port %d" % _http_port,
-		"",
-		"Free Tailscale option (no custom domain): install/sign in to Tailscale, enable Funnel and HTTPS in its admin console, then run:",
-		"godot-ai tunnel --provider tailscale-funnel --port %d" % _http_port,
-		"Set GODOT_AI_AUTH_TOKEN before starting Godot and use it in your AI client's Bearer authorization.",
-		"Keep the editor, MCP server, and tunnel process running for remote access.",
-	]
-	dialog.dialog_text = "\n".join(lines)
-	dialog.confirmed.connect(dialog.queue_free)
-	dialog.canceled.connect(dialog.queue_free)
-	add_child(dialog)
-	dialog.popup_centered(Vector2i(700, 500))
 
 
 func _on_eval_pressed() -> void:

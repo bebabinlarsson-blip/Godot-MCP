@@ -21,7 +21,6 @@ import pytest
 from godot_ai.transport.capability import read_capabilities
 
 ROOT = Path(__file__).resolve().parents[2]
-# Exercise the canonical release source; plugin/addons is a legacy mirror.
 PLUGIN_ROOT = ROOT / "addons" / "godot_ai"
 SCRIPT = ROOT / "script" / "local-self-update-smoke"
 
@@ -610,7 +609,8 @@ class AttachedAgent:
             assert not self.fault, self.fault
             assert self._thread.is_alive(), "the original attached bridge stopped"
             assert time.monotonic() < deadline, (
-                "the same attached bridge never read the updated editor", self.errors[-3:]
+                "the same attached bridge never read the updated editor",
+                self.errors[-3:],
             )
             time.sleep(0.1)
 
@@ -629,8 +629,9 @@ class AttachedAgent:
         while True:
             pre_receipt = self.project_dir / PRE_INSTANCE_ID_FILE
             capability = read_capabilities(self.http_port, capability_dir)
-            expected_nonce = (pre_receipt.read_text(encoding="utf-8").strip()
-                              if pre_receipt.is_file() else "")
+            expected_nonce = (
+                pre_receipt.read_text(encoding="utf-8").strip() if pre_receipt.is_file() else ""
+            )
             if capability is not None and expected_nonce == capability.instance_nonce:
                 break
             if self._stop.is_set() or time.monotonic() > deadline:
@@ -669,9 +670,11 @@ class AttachedAgent:
                             sessions = await client.call_tool(
                                 "session_manage", {"op": "list", "params": {}}
                             )
-                            matches = [row for row in sessions.data.get("sessions", [])
-                                       if Path(row["project_path"]).resolve()
-                                       == self.project_dir.resolve()]
+                            matches = [
+                                row
+                                for row in sessions.data.get("sessions", [])
+                                if Path(row["project_path"]).resolve() == self.project_dir.resolve()
+                            ]
                             assert len(matches) == 1, (
                                 f"expected one updated fixture editor session; found {len(matches)}"
                             )
@@ -680,10 +683,14 @@ class AttachedAgent:
                                 "editor_state", {"session_id": session_id}
                             )
                             assert not state.is_error
-                            cfg = await client.call_tool("filesystem_manage", {
-                                "session_id": session_id, "op": "read_text",
-                                "params": {"path": "res://addons/godot_ai/plugin.cfg"},
-                            })
+                            cfg = await client.call_tool(
+                                "filesystem_manage",
+                                {
+                                    "session_id": session_id,
+                                    "op": "read_text",
+                                    "params": {"path": "res://addons/godot_ai/plugin.cfg"},
+                                },
+                            )
                             parsed = configparser.ConfigParser()
                             parsed.read_string(cfg.data["content"])
                             version = parsed["plugin"]["version"].strip('"')
@@ -693,7 +700,8 @@ class AttachedAgent:
                             )
                             self.post_update = {"version": version, "session_id": session_id}
                             (self.project_dir / "_test_same_bridge_post_update.json").write_text(
-                                json.dumps(self.post_update), encoding="utf-8",
+                                json.dumps(self.post_update),
+                                encoding="utf-8",
                             )
                         gate = self.project_dir / AGENT_ATTACHED_FILE
                         if not gate.exists():
@@ -1734,8 +1742,13 @@ def run_godot_editor(
                         assert proc.poll() is None, "the initial editor exited during the probe"
                         assert psutil.Process(proc.pid).create_time() == editor_created
                         (project_dir / "_test_editor_process_identity.json").write_text(
-                            json.dumps({"pid": proc.pid, "create_time": editor_created,
-                                        "alive_after_authenticated_probe": True}),
+                            json.dumps(
+                                {
+                                    "pid": proc.pid,
+                                    "create_time": editor_created,
+                                    "alive_after_authenticated_probe": True,
+                                }
+                            ),
                             encoding="utf-8",
                         )
                     (project_dir / probe_done_file).write_text(

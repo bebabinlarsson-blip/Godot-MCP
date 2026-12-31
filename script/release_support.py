@@ -185,8 +185,8 @@ def validate_sources(repo: Path, a: str, b: str, va: str, vb: str) -> None:
         git(repo, "rev-list", "--parents", "-n", "1", b).decode().split() == [b, a],
         "B must be an immediate, single-parent child of A",
     )
-    config = "plugin/addons/godot_ai/plugin.cfg"
-    readme = "plugin/addons/godot_ai/README.md"
+    config = "addons/godot_ai/plugin.cfg"
+    readme = "addons/godot_ai/README.md"
     changes = git(repo, "diff", "--name-only", a, b).decode().splitlines()
     require(
         set(changes) == {"pyproject.toml", config, readme},
@@ -229,8 +229,8 @@ def prepare_b(repo: Path, a: str, va: str) -> str:
     """
     require(isinstance(a, str) and SHA.fullmatch(a) is not None, "A must be a full commit SHA")
     vb = next_version(va, "patch")
-    config = "plugin/addons/godot_ai/plugin.cfg"
-    readme = "plugin/addons/godot_ai/README.md"
+    config = "addons/godot_ai/plugin.cfg"
+    readme = "addons/godot_ai/README.md"
     with tempfile.TemporaryDirectory(prefix="godot-ai-prepare-b-") as temporary:
         worktree = Path(temporary) / "b"
         git(repo, "worktree", "add", "--detach", "--quiet", str(worktree), a)

@@ -32,6 +32,7 @@ async def export_run_export(
     preset_name: str,
     output_path: str = "",
     debug: bool = False,
+    timeout_sec: float = 600.0,
 ) -> dict[str, Any]:
     """Run a headless project export for the specified preset."""
     await require_writable_async(runtime)
@@ -41,6 +42,7 @@ async def export_run_export(
             "preset_name": preset_name,
             "output_path": output_path,
             "debug": debug,
+            "timeout_sec": timeout_sec,
         },
-        timeout=60.0,
+        timeout=timeout_sec + 10.0,
     )

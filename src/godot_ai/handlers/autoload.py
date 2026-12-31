@@ -39,4 +39,3 @@ async def autoload_scaffold_game_manager(
         "autoload_scaffold_game_manager",
         {"name": name, "script_path": script_path, "max_lives": max_lives},
     )
-

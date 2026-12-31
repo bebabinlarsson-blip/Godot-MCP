@@ -53,7 +53,7 @@ from godot_ai.handlers import script as script_handlers
 from godot_ai.runtime.direct import DirectRuntime
 from godot_ai.sessions.registry import SessionRegistry
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "plugin" / "addons" / "godot_ai"
+PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "addons" / "godot_ai"
 DISPATCHER = PLUGIN_ROOT / "dispatcher.gd"
 VISION_ROUTING = PLUGIN_ROOT / "vision_routing.gd"
 

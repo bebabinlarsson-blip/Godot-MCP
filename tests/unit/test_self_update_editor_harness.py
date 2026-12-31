@@ -16,8 +16,12 @@ from tests.integration import _self_update_fixture as fixture
 @pytest.mark.parametrize("allow_headless", [False, True])
 @pytest.mark.parametrize("restart", [False, True])
 def test_editor_launch_and_progress(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
-    headless: bool, allow_headless: bool, restart: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    headless: bool,
+    allow_headless: bool,
+    restart: bool,
 ) -> None:
     project = tmp_path / "project"
     project.mkdir()
@@ -49,14 +53,21 @@ def test_editor_launch_and_progress(
     monkeypatch.setattr(fixture.subprocess, "Popen", popen)
     monkeypatch.setattr(fixture.time, "monotonic", lambda: now[0])
     monkeypatch.setattr(fixture.time, "sleep", tick)
-    monkeypatch.setattr(fixture, "load_smoke_script", lambda: SimpleNamespace(
-        diagnostic_reports_snapshot=lambda: set(),
-    ))
+    monkeypatch.setattr(
+        fixture,
+        "load_smoke_script",
+        lambda: SimpleNamespace(
+            diagnostic_reports_snapshot=lambda: set(),
+        ),
+    )
     (project / fixture.POST_UPDATE_STATUS_FILE).touch()
     if restart:
         (project / "_test_restarted_editor.log").write_text("replacement output\n")
     output = fixture.run_godot_editor(
-        project, "godot", headless=headless, allow_headless=allow_headless,
+        project,
+        "godot",
+        headless=headless,
+        allow_headless=allow_headless,
         live_probe=lambda: probe_calls.append(True),
         restart_completion_file="complete" if restart else None,
         environment={"PRIVATE_TEST_SENTINEL": "must-not-be-logged"},
@@ -75,9 +86,7 @@ def test_editor_launch_and_progress(
     else:
         assert "--display-driver" not in command and "--audio-driver" not in command
     assert captured["stderr"] == subprocess.STDOUT
-    assert captured["env"].get("GODOT_AI_ALLOW_HEADLESS") == (
-        "1" if allow_headless else None
-    )
+    assert captured["env"].get("GODOT_AI_ALLOW_HEADLESS") == ("1" if allow_headless else None)
     progress = capsys.readouterr().out
     assert "started editor pid=4321" in progress
     assert "authenticated_probe=True" in progress
@@ -87,7 +96,9 @@ def test_editor_launch_and_progress(
 
 
 def test_timeout_reports_progress_without_suppressing_failure(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     now = [0]
     stopped = []
@@ -116,9 +127,13 @@ def test_timeout_reports_progress_without_suppressing_failure(
     monkeypatch.setattr(fixture.subprocess, "Popen", lambda *a, **kw: Process())
     monkeypatch.setattr(fixture.time, "monotonic", lambda: now[0])
     monkeypatch.setattr(fixture.time, "sleep", tick)
-    monkeypatch.setattr(fixture, "load_smoke_script", lambda: SimpleNamespace(
-        diagnostic_reports_snapshot=lambda: set(),
-    ))
+    monkeypatch.setattr(
+        fixture,
+        "load_smoke_script",
+        lambda: SimpleNamespace(
+            diagnostic_reports_snapshot=lambda: set(),
+        ),
+    )
     with pytest.raises(AssertionError, match="timed out after 20 seconds"):
         fixture.run_godot_editor(tmp_path, "godot", allow_headless=True, timeout=20)
     assert stopped == ["terminate", "kill"]

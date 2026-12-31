@@ -187,8 +187,7 @@ def test_replacement_budget_survives_delayed_handoff_and_stays_bounded(
     # Use the actual plugin request so this catches either side reverting its
     # budget. A real socket stays occupied while a controlled clock advances.
     lifecycle = (
-        Path(__file__).resolve().parents[2]
-        / "plugin/addons/godot_ai/utils/server_lifecycle.gd"
+        Path(__file__).resolve().parents[2] / "addons/godot_ai/utils/server_lifecycle.gd"
     ).read_text(encoding="utf-8")
     match = re.search(r"const REPLACEMENT_WAIT_FOR_PORT_MS := ([\d_]+)", lifecycle)
     assert match is not None
@@ -203,9 +202,7 @@ def test_replacement_budget_survives_delayed_handoff_and_stays_bounded(
         if release_after is not None and elapsed >= release_after:
             holder.close()
 
-    monkeypatch.setattr(
-        godot_ai, "time", SimpleNamespace(monotonic=lambda: elapsed, sleep=advance)
-    )
+    monkeypatch.setattr(godot_ai, "time", SimpleNamespace(monotonic=lambda: elapsed, sleep=advance))
     held = None
     try:
         if release_after is None:

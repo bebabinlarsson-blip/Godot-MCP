@@ -233,5 +233,3 @@ async def node_call_method(
             args=args or [],
         ),
     )
-
-

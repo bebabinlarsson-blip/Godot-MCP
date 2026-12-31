@@ -61,4 +61,3 @@ async def script_validate(runtime: DirectRuntime, path: str = "", content: str =
 async def script_delete(runtime: DirectRuntime, path: str) -> dict:
     await require_writable_async(runtime)
     return await runtime.send_command("delete_script", {"path": path})
-

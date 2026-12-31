@@ -82,4 +82,3 @@ async def input_map_scaffold_preset(
         "input_map_scaffold_preset",
         {"preset": preset},
     )
-

@@ -322,6 +322,3 @@ async def tilemap_scatter_props(
             "seed": seed,
         },
     )
-
-
-

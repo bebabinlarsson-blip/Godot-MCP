@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+import json
+
+from mcp.types import TextContent
+
+from godot_ai.fastmcp_compat import Image as McpImage
 from godot_ai.handlers._readiness import require_writable_async
 from godot_ai.runtime.direct import DirectRuntime
 
@@ -14,12 +20,15 @@ async def tileset_diagnose(
     max_findings: int = 80,
 ) -> dict:
     """Return bounded, read-only atlas and optional collision findings."""
-    return await runtime.send_command("tileset_diagnose", {
-        "tileset_path": tileset_path,
-        "check_collision": check_collision,
-        "physics_layer": physics_layer,
-        "max_findings": max_findings,
-    })
+    return await runtime.send_command(
+        "tileset_diagnose",
+        {
+            "tileset_path": tileset_path,
+            "check_collision": check_collision,
+            "physics_layer": physics_layer,
+            "max_findings": max_findings,
+        },
+    )
 
 
 async def tileset_get_atlas_tiles(
@@ -55,8 +64,8 @@ async def tileset_get_atlas_image(
     tileset_path: str,
     source_id: int,
     max_size: int = 0,
-) -> dict:
-    """Return the atlas texture of a TileSetAtlasSource as a Base64-encoded PNG.
+) -> list | dict:
+    """Return the atlas texture of a TileSetAtlasSource as an image.
 
     Reads the ``TileSetAtlasSource.texture`` directly from the resource —
     no UI interaction required.  The image can optionally be downscaled for
@@ -70,11 +79,9 @@ async def tileset_get_atlas_image(
                        this many pixels.  0 (default) = full resolution.
 
     Returns:
-          ``{"data": {"image_base64": str, "width": int, "height": int,
-              "original_width": int, "original_height": int, "format": "png"}}``
-        on success, or an error dict from the GDScript handler.
+        A JSON text block with the sizes, followed by the PNG as an MCP image.
     """
-    return await runtime.send_command(
+    result = await runtime.send_command(
         "tileset_get_atlas_image",
         {
             "tileset_path": tileset_path,
@@ -82,6 +89,12 @@ async def tileset_get_atlas_image(
             "max_size": max_size,
         },
     )
+    image_b64 = result.get("image_base64", "")
+    metadata = {key: value for key, value in result.items() if key != "image_base64"}
+    return [
+        TextContent(type="text", text=json.dumps(metadata)),
+        McpImage(data=base64.b64decode(image_b64), format="png"),
+    ]
 
 
 async def tileset_create_from_texture(

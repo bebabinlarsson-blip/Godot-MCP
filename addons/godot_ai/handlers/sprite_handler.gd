@@ -14,30 +14,6 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func create_sprite_frames(params: Dictionary) -> Dictionary:
 	var sf := SpriteFrames.new()
 	var animations: Array = params.get("animations", [])
@@ -56,24 +32,28 @@ func create_sprite_frames(params: Dictionary) -> Dictionary:
 			save_path = "res://" + save_path
 		var err := ResourceSaver.save(sf, save_path)
 		if err != OK:
-			return {"error": "Failed to save SpriteFrames to: %s" % save_path, "code": ErrorCodes.INTERNAL_ERROR}
+			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save SpriteFrames to: %s" % save_path)
 
-	return {
+	var reply := {
 		"success": true,
 		"animation_count": sf.get_animation_names().size(),
 		"save_path": save_path
 	}
+	if not save_path.is_empty():
+		reply["undoable"] = false
+		reply["reason"] = "The SpriteFrames file was written to disk"
+	return reply
 
 
 func scaffold_animated_sprite(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var sprite_type: String = params.get("sprite_type", "2d").to_lower()
 	var node: Node
@@ -94,12 +74,12 @@ func scaffold_animated_sprite(params: Dictionary) -> Dictionary:
 			if res is SpriteFrames:
 				node.set("sprite_frames", res)
 
-	parent.add_child(node)
-	node.owner = scene_root
+	_add_to_scene(parent, node, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(node.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(node),
 		"sprite_type": sprite_type
 	}
 
@@ -107,12 +87,12 @@ func scaffold_animated_sprite(params: Dictionary) -> Dictionary:
 func scaffold_multimesh(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var is_2d: bool = params.get("is_2d", false)
 	var instance_count: int = int(params.get("instance_count", 100))
@@ -139,12 +119,12 @@ func scaffold_multimesh(params: Dictionary) -> Dictionary:
 		node = mmi3
 
 	node.name = params.get("node_name", "MultiMeshInstance")
-	parent.add_child(node)
-	node.owner = scene_root
+	_add_to_scene(parent, node, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(node.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(node),
 		"instance_count": instance_count,
 		"is_2d": is_2d
 	}
@@ -153,12 +133,12 @@ func scaffold_multimesh(params: Dictionary) -> Dictionary:
 func configure_line_2d(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var node_path: String = params.get("node_path", "")
-	var node: Node = _resolve_node(scene_root, node_path)
+	var node: Node = _find_scene_node(scene_root, node_path)
 	if not node is Line2D:
-		return {"error": "Target node is not a Line2D: %s" % node_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Target node is not a Line2D: %s" % node_path)
 
 	var line: Line2D = node
 	var pts_array: Array = params.get("points", [])
@@ -167,17 +147,23 @@ func configure_line_2d(params: Dictionary) -> Dictionary:
 		if pt is Array and pt.size() >= 2:
 			packed_pts.append(Vector2(float(pt[0]), float(pt[1])))
 
+	var changes: Dictionary = {}
 	if not packed_pts.is_empty():
-		line.points = packed_pts
-
+		changes["points"] = packed_pts
 	if params.has("width"):
-		line.width = float(params["width"])
+		changes["width"] = float(params["width"])
 	if params.has("default_color"):
-		line.default_color = Color.from_string(str(params["default_color"]), Color.WHITE)
+		changes["default_color"] = Color.from_string(str(params["default_color"]), Color.WHITE)
+	if not changes.is_empty():
+		_set_undoable(line, changes, "Configure %s" % line.name)
 
-	return {
+	var reply := {
 		"success": true,
 		"node_path": node_path,
 		"points_count": line.points.size(),
-		"width": line.width
+		"width": line.width,
+		"undoable": not changes.is_empty()
 	}
+	if changes.is_empty():
+		reply["reason"] = "Nothing to change"
+	return reply

@@ -1,6 +1,6 @@
 """Contract test: the plugin-event allowlist twins must stay identical.
 
-`plugin/addons/godot_ai/telemetry.gd::_ALLOWED_EVENTS` (plugin side) and
+`addons/godot_ai/telemetry.gd::_ALLOWED_EVENTS` (plugin side) and
 `godot_ai.transport.websocket._PLUGIN_EVENT_NAMES` (server side) both carry
 "update both together" comments, but until this test nothing enforced it.
 Both sides drop unknown names silently (telemetry.gd drops before sending,
@@ -20,17 +20,9 @@ from pathlib import Path
 
 from godot_ai.transport.websocket import _PLUGIN_EVENT_NAMES, TELEMETRY_OPT_OUT_EVENT
 
-TELEMETRY_GD = (
-    Path(__file__).resolve().parents[2]
-    / "plugin"
-    / "addons"
-    / "godot_ai"
-    / "telemetry.gd"
-)
+TELEMETRY_GD = Path(__file__).resolve().parents[2] / "addons" / "godot_ai" / "telemetry.gd"
 
-_ALLOWLIST_BLOCK_RE = re.compile(
-    r"const\s+_ALLOWED_EVENTS\s*:=\s*\[(?P<body>.*?)\]", re.DOTALL
-)
+_ALLOWLIST_BLOCK_RE = re.compile(r"const\s+_ALLOWED_EVENTS\s*:=\s*\[(?P<body>.*?)\]", re.DOTALL)
 _NAME_RE = re.compile(r'"([a-z0-9_]+)"')
 _OPT_OUT_CONST_RE = re.compile(r'const\s+OPT_OUT_EVENT\s*:=\s*"([a-z0-9_]+)"')
 
@@ -81,7 +73,7 @@ def test_runtime_opt_out_event_name_twins_match() -> None:
     text = TELEMETRY_GD.read_text(encoding="utf-8")
     match = _OPT_OUT_CONST_RE.search(text)
     assert match is not None, (
-        "Could not find `const OPT_OUT_EVENT := \"...\"` in telemetry.gd — "
+        'Could not find `const OPT_OUT_EVENT := "..."` in telemetry.gd — '
         "if the declaration moved or was renamed, update this regex so the "
         "opt-out contract stays enforced."
     )

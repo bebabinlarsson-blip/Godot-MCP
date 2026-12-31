@@ -14,39 +14,15 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func scaffold_joint_2d(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var joint_type: String = params.get("joint_type", "pin").to_lower()
 	var joint: Joint2D
@@ -65,12 +41,12 @@ func scaffold_joint_2d(params: Dictionary) -> Dictionary:
 	if not node_b.is_empty():
 		joint.node_b = NodePath(node_b)
 
-	parent.add_child(joint)
-	joint.owner = scene_root
+	_add_to_scene(parent, joint, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(joint.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(joint),
 		"joint_class": joint.get_class()
 	}
 
@@ -78,12 +54,12 @@ func scaffold_joint_2d(params: Dictionary) -> Dictionary:
 func scaffold_joint_3d(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var joint_type: String = params.get("joint_type", "pin").to_lower()
 	var joint: Joint3D
@@ -106,12 +82,12 @@ func scaffold_joint_3d(params: Dictionary) -> Dictionary:
 	if not node_b.is_empty():
 		joint.node_b = NodePath(node_b)
 
-	parent.add_child(joint)
-	joint.owner = scene_root
+	_add_to_scene(parent, joint, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(joint.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(joint),
 		"joint_class": joint.get_class()
 	}
 
@@ -119,33 +95,40 @@ func scaffold_joint_3d(params: Dictionary) -> Dictionary:
 func configure_joint(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var joint_path: String = params.get("joint_path", "")
-	var joint: Node = _resolve_node(scene_root, joint_path)
+	var joint: Node = _find_scene_node(scene_root, joint_path)
 	if joint == null:
-		return {"error": "Joint node not found: %s" % joint_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Joint node not found: %s" % joint_path)
 
 	var properties: Dictionary = params.get("properties", {})
+	var changes: Dictionary = {}
 	for prop_name in properties:
-		joint.set(str(prop_name), properties[prop_name])
+		changes[str(prop_name)] = properties[prop_name]
 
-	return {
+	var reply := {
 		"success": true,
 		"joint_path": joint_path,
-		"configured_count": properties.size()
+		"configured_count": properties.size(),
+		"undoable": not changes.is_empty()
 	}
+	if changes.is_empty():
+		reply["reason"] = "Nothing to change"
+	else:
+		_set_undoable(joint, changes, "Configure joint %s" % joint.name)
+	return reply
 
 
 func get_joint_info(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var joint_path: String = params.get("joint_path", "")
-	var joint: Node = _resolve_node(scene_root, joint_path)
+	var joint: Node = _find_scene_node(scene_root, joint_path)
 	if joint == null:
-		return {"error": "Joint node not found: %s" % joint_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Joint node not found: %s" % joint_path)
 
 	return {
 		"success": true,

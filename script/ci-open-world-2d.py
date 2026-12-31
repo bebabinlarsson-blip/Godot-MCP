@@ -7,7 +7,6 @@ import argparse
 import asyncio
 import json
 import os
-import secrets
 import shutil
 import socket
 import subprocess
@@ -20,6 +19,8 @@ from pathlib import Path
 
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+
+from godot_ai.transport.capability import read_capabilities
 
 
 def _run(command: list[str], env: dict[str, str], timeout: int, label: str) -> str:
@@ -60,41 +61,47 @@ def _resolve_godot(executable: str) -> str:
     )
 
 
-def _request_json(url: str, auth_token: str | None = None) -> dict:
-    headers = {"Authorization": f"Bearer {auth_token}"} if auth_token else {}
-    request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=1) as response:
-        return json.loads(response.read().decode("utf-8"))
-
-
-def _wait_for_http_server(auth_token: str, timeout: float, editor=None) -> bool:
-    """Wait for the backend and prove its status route enforces Bearer auth."""
-    status_url = "http://127.0.0.1:8000/api/v1/status"
+def _wait_for_server(capability_dir: Path, timeout: float, editor=None) -> str | None:
+    """Wait for the backend, prove it enforces Bearer auth, return its capability."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if editor is not None and editor.poll() is not None:
-            return False
-        anonymous_rejected = False
-        try:
-            _request_json(status_url)
-        except urllib.error.HTTPError as exc:
-            anonymous_rejected = exc.code == 401
-            exc.close()
-        except (OSError, urllib.error.URLError, ValueError, json.JSONDecodeError):
-            pass
-        if anonymous_rejected:
+            return None
+        record = read_capabilities(8000, capability_dir)
+        if record is not None:
+            status_url = "http://127.0.0.1:8000/godot-ai/status"
             try:
-                status = _request_json(status_url, auth_token)
-                if status.get("status") == "online":
-                    return True
-            except (OSError, urllib.error.URLError, ValueError, json.JSONDecodeError):
+                urllib.request.urlopen(status_url, timeout=1).close()
+            except urllib.error.HTTPError as exc:
+                rejected = exc.code == 401
+                exc.close()
+                if rejected:
+                    request = urllib.request.Request(
+                        status_url, headers={"Authorization": f"Bearer {record.http}"}
+                    )
+                    try:
+                        with urllib.request.urlopen(request, timeout=1) as response:
+                            if json.load(response).get("name") == "godot-ai":
+                                return record.http
+                    except (OSError, ValueError):
+                        pass
+            except OSError:
                 pass
         time.sleep(0.25)
-    return False
+    return None
+
+
+async def _list_tool_names(auth_token: str) -> list[str]:
+    transport = StreamableHttpTransport(
+        "http://127.0.0.1:8000/mcp",
+        headers={"Authorization": f"Bearer {auth_token}"},
+    )
+    async with Client(transport, timeout=15, init_timeout=15) as client:
+        return [tool.name for tool in await client.list_tools()]
 
 
 def _wait_for_core_tools(auth_token: str, timeout: float) -> list[str] | None:
-    """Wait until the HTTP gateway advertises every always-on core tool."""
+    """Wait until the MCP server advertises every always-on core tool."""
     required = {
         "session_activate",
         "editor_state",
@@ -104,11 +111,10 @@ def _wait_for_core_tools(auth_token: str, timeout: float) -> list[str] | None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
-            payload = _request_json("http://127.0.0.1:8000/api/v1/tools", auth_token)
-            names = [tool.get("name") for tool in payload.get("tools", [])]
+            names = asyncio.run(_list_tool_names(auth_token))
             if required.issubset(names):
                 return names
-        except (OSError, urllib.error.URLError, ValueError, json.JSONDecodeError):
+        except Exception:  # noqa: BLE001 - server still starting
             pass
         time.sleep(0.25)
     return None
@@ -209,7 +215,7 @@ def main() -> int:
         shutil.copytree(fixture, project)
         addons_dir = project / "addons"
         addons_dir.mkdir()
-        for addon_name in ("godot_ai", "godot_omni"):
+        for addon_name in ("godot_ai",):
             source = repo_root / "addons" / addon_name
             target = addons_dir / addon_name
             try:
@@ -221,6 +227,7 @@ def main() -> int:
         capability_dir = Path(temp) / "capabilities"
         if os.name == "nt":
             env["LOCALAPPDATA"] = str(Path(temp) / "local-app-data")
+            capability_dir = Path(temp) / "local-app-data" / "godot-ai" / "capabilities"
         else:
             env["GODOT_AI_CAPABILITY_DIR"] = str(capability_dir)
         env.update(
@@ -230,7 +237,6 @@ def main() -> int:
                 "GODOT_AI_MODE": "dev",
                 "GODOT_AI_STARTUP_TRACE": "true",
                 "GODOT_AI_VENV_PYTHON": sys.executable,
-                "GODOT_AI_AUTH_TOKEN": secrets.token_urlsafe(32),
             }
         )
         editor_log = Path(temp) / "editor.log"
@@ -251,8 +257,8 @@ def main() -> int:
             stdout=editor_stdout,
             stderr=subprocess.STDOUT,
         )
-        auth_token = env["GODOT_AI_AUTH_TOKEN"]
-        if not _wait_for_http_server(auth_token, 90, editor):
+        auth_token = _wait_for_server(capability_dir, 90, editor)
+        if auth_token is None:
             _stop_editor(editor, editor_stdout, auth_token)
             output = _editor_output(editor_stdout_log, editor_log)
             raise RuntimeError(
@@ -264,8 +270,7 @@ def main() -> int:
             _stop_editor(editor, editor_stdout, auth_token)
             output = _editor_output(editor_stdout_log, editor_log)
             raise RuntimeError(
-                "The MCP gateway did not advertise its required core tools:\n"
-                + output[-12000:]
+                "The MCP gateway did not advertise its required core tools:\n" + output[-12000:]
             )
         _stop_editor(editor, editor_stdout, auth_token)
         if not _wait_for_ports_to_close((8000, 9500), 10):
@@ -278,10 +283,6 @@ def main() -> int:
                 "Godot editor reported a GDScript error while loading the addons:\n"
                 + editor_output[-12000:]
             )
-        if "[Godot MCP Omni] Omni services initialized." not in editor_output:
-            raise RuntimeError(
-                "Godot MCP Omni did not initialize in the editor:\n" + editor_output[-12000:]
-            )
         if "plugin loaded" not in editor_output.lower():
             raise RuntimeError(
                 "Godot MCP Core did not report plugin startup:\n" + editor_output[-12000:]
@@ -289,7 +290,7 @@ def main() -> int:
 
         game_output = _run(
             [
-            godot,
+                godot,
                 "--headless",
                 "--path",
                 str(project),

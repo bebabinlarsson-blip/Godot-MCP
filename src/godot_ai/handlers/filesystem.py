@@ -331,5 +331,3 @@ def filesystem_search_assets(
         "total_results": len(matches),
         "assets": matches,
     }
-
-

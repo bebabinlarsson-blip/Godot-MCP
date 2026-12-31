@@ -58,7 +58,7 @@ Ops:
         Remove an audio bus by name or index.
   • bus_set_properties(bus, volume_db?, send?, solo?, mute?, bypass_effects?)
         Update properties on an existing bus.
-  • bus_add_effect(bus, effect_type, at_position=-1, enabled=True, params={})
+  • bus_add_effect(bus="Master", effect_type="reverb", params={}, at_pos=-1)
         Add an audio effect to a bus. Types: Reverb, Delay, Chorus, Phaser,
         Distortion, EQ, Compressor, Limiter, LowPassFilter, HighPassFilter,
         BandPassFilter, NotchFilter, Amplify.

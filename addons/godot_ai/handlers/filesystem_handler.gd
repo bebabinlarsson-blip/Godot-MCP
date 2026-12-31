@@ -157,6 +157,8 @@ func reimport(params: Dictionary) -> Dictionary:
 			reimported.append(path)
 		else:
 			skipped_non_imported.append(path)
+	if not reimported.is_empty():
+		efs.reimport_files(PackedStringArray(reimported))
 
 	var data := {
 		"reimported": reimported,

@@ -351,7 +351,7 @@ func _resolve_object(target_ref: Variant) -> Object:
 			var parts := s.split("/")
 			if parts.size() >= 4:
 				return instance_from_id(int(parts[3]))
-		elif s.begins_with("/root") or s.begins_with("."):
+		elif s == "/root" or s.begins_with("/root/") or s.begins_with("."):
 			var tree := Engine.get_main_loop() as SceneTree
 			if tree and tree.root:
 				return tree.root.get_node_or_null(NodePath(s))
@@ -371,7 +371,10 @@ func _resolve_object(target_ref: Variant) -> Object:
 		if scene_root:
 			if s == scene_root.name or s == "":
 				return scene_root
-			var n := scene_root.get_node_or_null(NodePath(s))
+			var by_path := McpScenePath.resolve(s, scene_root)
+			if by_path != null:
+				return by_path
+			var n := _find_scene_node(scene_root, s)
 			if n:
 				return n
 	return null
@@ -442,7 +445,7 @@ func scene_instantiate_prefab(params: Dictionary) -> Dictionary:
 	var parent: Node = scene_root
 	var parent_path: String = params.get("parent_path", "")
 	if not parent_path.is_empty():
-		parent = scene_root.get_node_or_null(parent_path)
+		parent = _find_scene_node(scene_root, parent_path)
 		if parent == null:
 			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at: %s" % parent_path)
 
@@ -498,17 +501,14 @@ func shader_create(params: Dictionary) -> Dictionary:
 	file.store_string(code)
 	file.close()
 
-	EditorInterface.get_resource_filesystem().scan()
-
-	var shader := Shader.new()
-	shader.code = code
-	ResourceSaver.save(shader, shader_path)
+	EditorInterface.get_resource_filesystem().update_file(shader_path)
+	var shader: Shader = ResourceLoader.load(shader_path, "Shader", ResourceLoader.CACHE_MODE_REPLACE)
 
 	var target_node_path: String = params.get("target_node_path", "")
 	if not target_node_path.is_empty():
 		var scene_root: Node = EditorInterface.get_edited_scene_root()
 		if scene_root != null:
-			var target = scene_root.get_node_or_null(target_node_path)
+			var target = _find_scene_node(scene_root, target_node_path)
 			if target != null:
 				var mat := ShaderMaterial.new()
 				mat.shader = shader
@@ -595,7 +595,7 @@ func mesh_create_primitive(params: Dictionary) -> Dictionary:
 	var parent: Node = scene_root
 	var parent_path: String = params.get("parent_path", "")
 	if not parent_path.is_empty():
-		parent = scene_root.get_node_or_null(parent_path)
+		parent = _find_scene_node(scene_root, parent_path)
 		if parent == null:
 			parent = scene_root
 
@@ -628,7 +628,7 @@ func collision_shape_create(params: Dictionary) -> Dictionary:
 	var parent: Node = scene_root
 	var parent_path: String = params.get("parent_path", "")
 	if not parent_path.is_empty():
-		parent = scene_root.get_node_or_null(parent_path)
+		parent = _find_scene_node(scene_root, parent_path)
 		if parent == null:
 			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at: %s" % parent_path)
 
@@ -716,7 +716,7 @@ func animation_preset_motion(params: Dictionary) -> Dictionary:
 
 	var player: AnimationPlayer = null
 	if not anim_player_path.is_empty():
-		player = scene_root.get_node_or_null(anim_player_path) as AnimationPlayer
+		player = _find_scene_node(scene_root, anim_player_path) as AnimationPlayer
 	else:
 		var stack: Array[Node] = [scene_root]
 		while not stack.is_empty():
@@ -731,7 +731,7 @@ func animation_preset_motion(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No AnimationPlayer found in scene")
 
 	var target_node_path: String = params.get("target_node_path", "")
-	var target: Node = scene_root.get_node_or_null(target_node_path)
+	var target: Node = _find_scene_node(scene_root, target_node_path)
 	if target == null:
 		target = scene_root
 

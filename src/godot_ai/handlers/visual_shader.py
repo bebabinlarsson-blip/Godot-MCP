@@ -19,16 +19,14 @@ async def visual_shader_create_visual_shader(
         "shader_type": shader_type,
         "save_path": save_path,
     }
-    return await runtime.send_command(
-        "visual_shader_create_visual_shader", params, timeout=10.0
-    )
+    return await runtime.send_command("visual_shader_create_visual_shader", params, timeout=10.0)
 
 
 async def visual_shader_add_node(
     runtime: DirectRuntime,
     shader_path: str,
     node_type: str = "VisualShaderNodeColorConstant",
-    shader_type_enum: int = 0,
+    shader_type_enum: int = 1,
     position: list[float] | None = None,
 ) -> dict[str, Any]:
     """Add a VisualShaderNode into the visual shader graph."""
@@ -45,7 +43,7 @@ async def visual_shader_add_node(
 async def visual_shader_connect_nodes(
     runtime: DirectRuntime,
     shader_path: str,
-    shader_type_enum: int = 0,
+    shader_type_enum: int = 1,
     from_node: int = 0,
     from_port: int = 0,
     to_node: int = 0,
@@ -67,7 +65,7 @@ async def visual_shader_connect_nodes(
 async def visual_shader_get_graph(
     runtime: DirectRuntime,
     shader_path: str,
-    shader_type_enum: int = 0,
+    shader_type_enum: int = 1,
 ) -> dict[str, Any]:
     """Inspect all nodes and connections in a VisualShader graph."""
     params: dict[str, Any] = {

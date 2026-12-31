@@ -69,7 +69,7 @@ class ErrorCode(StrEnum):
     ## 471 INVALID_PARAMS sites so agents can distinguish recoverable
     ## input errors from structural ones. INVALID_PARAMS stays for
     ## genuinely catch-all input errors that don't fit any of the
-    ## buckets below. See plugin/.../error_codes.gd for the full
+    ## buckets below. See addons/.../error_codes.gd for the full
     ## taxonomy comment.
     NODE_NOT_FOUND = "NODE_NOT_FOUND"
     RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"

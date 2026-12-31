@@ -513,7 +513,9 @@ func generate_procedural_sfx(params: Dictionary) -> Dictionary:
 	f.close()
 
 	if EditorInterface.get_resource_filesystem():
-		EditorInterface.get_resource_filesystem().reindex_file(dest_path)
+		EditorInterface.get_resource_filesystem().update_file(dest_path)
+		# update_file() only registers the file; without an import it cannot be loaded.
+		EditorInterface.get_resource_filesystem().reimport_files(PackedStringArray([dest_path]))
 
 	return {
 		"path": dest_path,
@@ -987,6 +989,6 @@ func bus_save_layout(params: Dictionary = {}) -> Dictionary:
 	return {
 		"data": {
 			"path": path,
-			"bus_count": layout.get_bus_count()
+			"bus_count": AudioServer.bus_count
 		}
 	}

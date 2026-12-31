@@ -18,7 +18,7 @@
 
 <br>
 
-**100% Free & Open Source | Local by Default | No npm Packages | Optional Public Tunnel**
+**100% Free & Open Source | Local by Default | No npm Packages**
 
 <br>
 
@@ -37,17 +37,17 @@ Godot MCP is a free, open-source editor add-on and Python server that connect AI
 Unlike other solutions that rely on external websites, cloud subscriptions, device logins, or custom npm CLI wrappers, Godot MCP is designed to be a straightforward in-engine Godot plugin:
 
 * 100% Free and Open Source: Released under the permissive MIT license. No subscriptions, no paid tiers, and no paywalls.
-* Local by default: communication stays on your machine unless you deliberately start a public tunnel. Public tunnels can expose the MCP server outside your network; see the tunnel security notes below.
+* Local only: the MCP server listens on your own computer and requires a per-launch bearer capability.
 * Godot add-ons plus Python server: Copy the add-ons into your project, enable them in Godot, and install Python 3.11–3.14 and `uv` so the editor can start the server. No npm or Node.js installation is required.
 * Engine Support: Runs as native GDScript in Standard and .NET editions of Godot 4.7 and newer on Windows, macOS, and Linux.
-* 81 Tool Families & 1,820+ Operations: Comprehensive scene building, node transformations, procedural animation, tilemap editing, collision creation, and direct GDScript evaluation.
+* Typed tools: comprehensive scene building, node transformations, procedural animation, tilemap editing, collision creation, and direct GDScript evaluation.
 * Single Native Dock: Seamlessly integrated tab directly beside your Inspector with live activity monitoring, connection diagnostics, and memory indicators.
 
 ---
 
 ## Tool Families and Capabilities Matrix
 
-Godot MCP provides full engine automation across 81 domain families:
+The main tool families (see [docs/TOOLS.md](docs/TOOLS.md) for the full list):
 
 | Family | Key Operations | Description |
 | :--- | :--- | :--- |
@@ -97,31 +97,25 @@ You do not need to register on any website or install any npm packages.
 ### Step 1: Download and Extract the Plugin
 
 1. Download **godot-mcp-v5.0.39.zip** from the [v5.0.39 release](https://github.com/bebabinlarsson-blip/Godot-MCP/releases/tag/v5.0.39).
-2. Extract it into your Godot project root. The ZIP contains both `godot_ai` and `godot_omni` inside `addons/`:
+2. Extract it into your Godot project root. The ZIP contains `godot_ai` inside `addons/`:
 
 ```text
 your-godot-project/
 └── addons/
-    ├── godot_ai/
-    │   ├── plugin.cfg
-    │   ├── plugin.gd
-    │   ├── godot_mcp_dock.gd
-    │   ├── connection.gd
-    │   ├── dispatcher.gd
-    │   └── handlers/
-    └── godot_omni/
+    └── godot_ai/
         ├── plugin.cfg
         ├── plugin.gd
-        ├── omni_dock.gd
-        ├── omni_reflection.gd
-        └── omni_ui_tree.gd
+        ├── godot_mcp_dock.gd
+        ├── connection.gd
+        ├── dispatcher.gd
+        └── handlers/
 ```
 
 ### Step 2: Enable the Plugin in Godot
 
 1. Open your project in Godot.
 2. Open **Project -> Project Settings -> Plugins**.
-3. Enable **Godot MCP Core** and **Godot MCP Omni**.
+3. Enable **Godot MCP Core**.
 4. The **Godot MCP** tab will appear beside your Inspector on the right-hand side.
 
 ### Step 3: Configure Your AI Client
@@ -268,7 +262,7 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 }
 ```
 
-Keep Godot open while using the tools. These JSON examples are for clients running on the same computer as the editor. Cloud clients such as ChatGPT Work Mode require a separately configured authenticated HTTPS tunnel; see [Public tunnel access](#public-tunnel-access). A local `uvx` command on a cloud machine cannot reach your Godot editor by itself. The 1,820+ operations are grouped into a smaller MCP tool surface; clients load or search tool schemas according to their own capabilities. An OpenAPI URL alone does not register those tools in a client.
+Keep Godot open while using the tools. These JSON examples are for clients running on the same computer as the editor. A client running on another machine or in the cloud cannot reach your Godot editor. The 1,820+ operations are grouped into a smaller MCP tool surface; clients load or search tool schemas according to their own capabilities.
 
 ---
 
@@ -356,7 +350,7 @@ flowchart TD
 
     subgraph MCP_Server [Local MCP Server]
         Stdio[Standard I/O Pipe]
-        Router[Adaptive Domain Router]
+        Router[MCP Tool Router]
         DirectRuntime[Direct Runtime Bridge]
     end
 
@@ -380,20 +374,6 @@ flowchart TD
 
 ---
 
-## Verification and Diagnostics
-
-From a checkout of this repository with `uv` installed, you can inspect the installation and tool registry:
-
-```bash
-# Run the complete test suite
-uv run godot-omni self-test
-
-# Inspect tool registry metrics across all 59 domains
-uv run godot-omni tools stats
-```
-
----
-
 ## Troubleshooting
 
 ### Port 8000 In Use
@@ -404,84 +384,6 @@ To allow the plugin to run during headless testing or CI:
 ```powershell
 $env:GODOT_AI_ALLOW_HEADLESS="1"
 ```
-
-### Public tunnel access
-
-The default `localhost.run` tunnel creates a public hostname for the current
-connection. That hostname can change after a reconnect. Cloudflare Quick
-Tunnels also use temporary hostnames. Neither option reserves a permanent URL.
-
-For a stable hostname, create a named Cloudflare Tunnel in your Cloudflare
-account, route the hostname to `http://127.0.0.1:8000`, and keep both the Godot
-editor and `cloudflared` running on an always-on machine. Store the tunnel token
-in a file (this option requires cloudflared 2025.4.0 or newer) and set:
-
-```sh
-GODOT_AI_CLOUDFLARE_TUNNEL_TOKEN_FILE=/path/to/cloudflare-token
-GODOT_AI_TUNNEL_PUBLIC_URL=https://mcp.example.com
-godot-ai tunnel --provider cloudflare-named
-```
-
-On Windows, set the same environment variables in PowerShell before running
-`godot-ai tunnel`. The stable hostname is configured in Cloudflare DNS; it
-cannot be reserved by this plugin. A hostname stays reachable only while the
-machine, editor server, and tunnel process are online.
-
-#### Free stable URL without a custom domain: Tailscale Funnel
-
-Tailscale Funnel can provide a stable `https://<device>.<tailnet>.ts.net` URL
-without buying a domain. Install Tailscale and sign in on the always-on
-computer that runs Godot. In the Tailscale admin console, enable HTTPS
-certificates and Funnel for the tailnet. Then start the MCP tunnel:
-
-```sh
-godot-ai tunnel --provider tailscale-funnel --port 8000
-```
-
-The command prints the public URL and automatically reconnects if its tunnel
-process exits. Use the same `GODOT_AI_AUTH_TOKEN` protection described below.
-The URL stays tied to that Tailscale device and tailnet while they remain
-configured; it cannot keep the MCP reachable if the computer, Godot editor,
-internet connection, or Tailscale service is offline. Funnel is currently a
-beta feature and has provider limits, so this is a stable address rather than
-an uptime guarantee. Tailscale's Personal plan is free for personal use.
-
-#### Windows one-click Tailscale launcher
-
-The v5.0.39 release includes the installable add-ons archive
-(`godot-mcp-v5.0.39.zip`), exact-version backend wheel, and
-`Start-Godot-MCP-Tunnel-v5.0.39.bat`.
-Install and enable the add-ons first, then set `GODOT_AI_AUTH_TOKEN` in
-Windows Environment Variables **before opening Godot**. With Godot open and
-the plugin connected, double-click the BAT file. It runs the pinned
-`godot-ai tunnel` command and prints the stable public URL. Leave its window
-open while using the tunnel.
-
-The Godot editor plugin starts and owns the local MCP server; this launcher
-starts the public tunnel to that server. It does not install Godot or Tailscale.
-Install Tailscale, sign in, enable Funnel and HTTPS for your tailnet, and make
-sure the `tailscale` CLI is available on PATH. Install `uv` so `uvx` is on
-PATH as well. The launcher checks for the Bearer token, `uvx`, and Tailscale
-before starting.
-
-Treat any public tunnel as an internet-facing endpoint. Configure the same
-`GODOT_AI_AUTH_TOKEN` in the MCP server and the AI client's Bearer
-authorization. Start Godot with the token set before launching the editor.
-Every automated public tunnel provider refuses to start unless `/api/v1/status`
-rejects anonymous requests and accepts that token. The `ngrok` provider reads
-the endpoint from ngrok's local Agent API at `127.0.0.1:4040`; keep that API
-bound to loopback. Share the URL only with intended clients.
-
-The MCP gateway advertises its available tools at `/api/v1/tools` and exposes
-the OpenAPI document at `/openapi.json`. The editor and tunnel process must
-both remain online for those tools to be reachable.
-
-Open **Remote Setup** in the Godot MCP dock to see the local connection state,
-hostname configuration, and setup steps. Run `godot-ai tunnel doctor` to check
-the Cloudflare binary, named-tunnel token file, local bearer enforcement, and
-the authenticated public status and tool catalog. The doctor never prints
-the bearer token or Cloudflare token. Use `--local-only` when your hostname has
-not been routed yet.
 
 ### Inspect before editing
 
@@ -508,6 +410,5 @@ at the project root, then enable the plugin in Godot's Project Settings.
 * Project credits: **[Ghosty (@ghostySRC)](https://github.com/ghostySRC)** and **[Bebabin (@bebabinlarsson-blip)](https://github.com/bebabinlarsson-blip)**
 * License: [MIT License](LICENSE) (100% Free and Open Source)
 
-For Godot Asset Library listings, use the direct icon files:
-[Godot MCP Core](https://raw.githubusercontent.com/bebabinlarsson-blip/Godot-MCP/main/addons/godot_ai/icon.png) ·
-[Godot MCP Omni](https://raw.githubusercontent.com/bebabinlarsson-blip/Godot-MCP/main/addons/godot_omni/icon.png).
+For Godot Asset Library listings, use the direct icon file:
+[Godot MCP Core](https://raw.githubusercontent.com/bebabinlarsson-blip/Godot-MCP/main/addons/godot_ai/icon.png).

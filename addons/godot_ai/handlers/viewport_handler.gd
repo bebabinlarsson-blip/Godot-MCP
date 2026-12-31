@@ -15,37 +15,13 @@ func _init(undo_redo: EditorUndoRedoManager, connection: McpConnection = null) -
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func create_subviewport(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene to create SubViewport in")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent := _resolve_node(scene_root, parent_path)
+	var parent := _find_scene_node(scene_root, parent_path)
 	if parent == null:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at %s" % parent_path)
 
@@ -73,32 +49,20 @@ func create_subviewport(params: Dictionary) -> Dictionary:
 		container.name = vp_name + "Container"
 		container.stretch = true
 		container.add_child(sub_viewport)
-		sub_viewport.owner = scene_root
 		node_to_add = container
 
-	if _undo_redo != null:
-		_undo_redo.create_action("Create SubViewport " + vp_name)
-		_undo_redo.add_do_method(parent, "add_child", node_to_add)
-		_undo_redo.add_do_property(node_to_add, "owner", scene_root)
-		if container != null:
-			_undo_redo.add_do_property(sub_viewport, "owner", scene_root)
-		_undo_redo.add_undo_method(parent, "remove_child", node_to_add)
-		_undo_redo.commit_action()
-	else:
-		parent.add_child(node_to_add)
-		node_to_add.owner = scene_root
-		if container != null:
-			sub_viewport.owner = scene_root
+	_add_to_scene(parent, node_to_add, scene_root)
 
 	return {
 		"data": {
 			"viewport_name": str(sub_viewport.name),
-			"viewport_path": str(sub_viewport.get_path()),
-			"container_path": str(container.get_path()) if container != null else "",
+			"viewport_path": _scene_path(sub_viewport),
+			"container_path": _scene_path(container) if container != null else "",
 			"size": [width, height],
 			"update_mode": update_mode,
 			"transparent_bg": transparent_bg,
 			"own_world_3d": own_world_3d,
+			"undoable": true,
 		}
 	}
 
@@ -109,7 +73,7 @@ func scaffold_splitscreen(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene to scaffold splitscreen in")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent := _resolve_node(scene_root, parent_path)
+	var parent := _find_scene_node(scene_root, parent_path)
 	if parent == null:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at %s" % parent_path)
 
@@ -159,21 +123,18 @@ func scaffold_splitscreen(params: Dictionary) -> Dictionary:
 		vp.handle_input_locally = true
 		cont.add_child(vp)
 
-		var cam_path := ""
 		if is_3d:
 			var cam3d := Camera3D.new()
 			cam3d.name = "Player%dCamera3D" % p_idx
 			if i == 0:
 				vp.audio_listener_enable_3d = true
 			vp.add_child(cam3d)
-			cam_path = str(cam3d.get_path())
 		else:
 			var cam2d := Camera2D.new()
 			cam2d.name = "Player%dCamera2D" % p_idx
 			if i == 0:
 				vp.audio_listener_enable_2d = true
 			vp.add_child(cam2d)
-			cam_path = str(cam2d.get_path())
 
 		layout_root.add_child(cont)
 		players_info.append({
@@ -183,35 +144,16 @@ func scaffold_splitscreen(params: Dictionary) -> Dictionary:
 			"camera_type": "Camera3D" if is_3d else "Camera2D",
 		})
 
-	if _undo_redo != null:
-		_undo_redo.create_action("Scaffold Splitscreen " + layout)
-		_undo_redo.add_do_method(parent, "add_child", layout_root)
-		_undo_redo.add_do_property(layout_root, "owner", scene_root)
-		for child in layout_root.get_children():
-			_undo_redo.add_do_property(child, "owner", scene_root)
-			for sub in child.get_children():
-				_undo_redo.add_do_property(sub, "owner", scene_root)
-				for sub_sub in sub.get_children():
-					_undo_redo.add_do_property(sub_sub, "owner", scene_root)
-		_undo_redo.add_undo_method(parent, "remove_child", layout_root)
-		_undo_redo.commit_action()
-	else:
-		parent.add_child(layout_root)
-		layout_root.owner = scene_root
-		for child in layout_root.get_children():
-			child.owner = scene_root
-			for sub in child.get_children():
-				sub.owner = scene_root
-				for sub_sub in sub.get_children():
-					sub_sub.owner = scene_root
+	_add_to_scene(parent, layout_root, scene_root)
 
 	return {
 		"data": {
 			"layout": layout,
 			"is_3d": is_3d,
-			"container_path": str(layout_root.get_path()),
+			"container_path": _scene_path(layout_root),
 			"player_count": player_count,
 			"players": players_info,
+			"undoable": true,
 		}
 	}
 
@@ -229,11 +171,11 @@ func wire_render_texture(params: Dictionary) -> Dictionary:
 	if target_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "target_node_path must be specified")
 
-	var vp_node := _resolve_node(scene_root, vp_path)
+	var vp_node := _find_scene_node(scene_root, vp_path)
 	if vp_node == null or not (vp_node is Viewport):
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Viewport not found at %s" % vp_path)
 
-	var target_node := _resolve_node(scene_root, target_path)
+	var target_node := _find_scene_node(scene_root, target_path)
 	if target_node == null:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Target node not found at %s" % target_path)
 
@@ -250,33 +192,32 @@ func wire_render_texture(params: Dictionary) -> Dictionary:
 		else:
 			target_property = "texture"
 
-	if _undo_redo != null:
-		_undo_redo.create_action("Wire Viewport Texture to " + target_node.name)
-		if target_property.begins_with("material_override"):
-			var mat = target_node.get("material_override")
-			if mat == null or not (mat is BaseMaterial3D):
-				mat = StandardMaterial3D.new()
-				_undo_redo.add_do_property(target_node, "material_override", mat)
-			_undo_redo.add_do_property(mat, "albedo_texture", tex)
+	## The scene root pins the action to the scene's history even when the
+	## material is a .tres file.
+	var undo := EditorInterface.get_editor_undo_redo()
+	undo.create_action("MCP: Wire viewport texture to %s" % target_node.name, UndoRedo.MERGE_DISABLE, scene_root)
+	if target_property.begins_with("material_override"):
+		var mat = target_node.get("material_override")
+		if mat == null or not (mat is BaseMaterial3D):
+			var new_mat := StandardMaterial3D.new()
+			new_mat.albedo_texture = tex
+			undo.add_do_property(target_node, "material_override", new_mat)
+			undo.add_undo_property(target_node, "material_override", mat)
 		else:
-			_undo_redo.add_do_property(target_node, target_property, tex)
-		_undo_redo.commit_action()
+			undo.add_do_property(mat, "albedo_texture", tex)
+			undo.add_undo_property(mat, "albedo_texture", mat.albedo_texture)
 	else:
-		if target_property.begins_with("material_override"):
-			var mat = target_node.get("material_override")
-			if mat == null or not (mat is BaseMaterial3D):
-				mat = StandardMaterial3D.new()
-				target_node.set("material_override", mat)
-			mat.set("albedo_texture", tex)
-		else:
-			target_node.set(target_property, tex)
+		undo.add_do_property(target_node, target_property, tex)
+		undo.add_undo_property(target_node, target_property, target_node.get(target_property))
+	undo.commit_action()
 
 	return {
 		"data": {
-			"viewport_path": str(vp_node.get_path()),
-			"target_node_path": str(target_node.get_path()),
+			"viewport_path": _scene_path(vp_node),
+			"target_node_path": _scene_path(target_node),
 			"target_property": target_property,
 			"wired": true,
+			"undoable": true,
 		}
 	}
 
@@ -304,11 +245,11 @@ func _collect_viewports(node: Node, out_viewports: Array) -> void:
 		if vp.has_method("get_camera_2d"):
 			var c2d = vp.get_camera_2d()
 			if c2d != null:
-				active_cam = str(c2d.get_path())
+				active_cam = _scene_path(c2d)
 		if active_cam.is_empty() and vp.has_method("get_camera_3d"):
 			var c3d = vp.get_camera_3d()
 			if c3d != null:
-				active_cam = str(c3d.get_path())
+				active_cam = _scene_path(c3d)
 
 		var update_mode := -1
 		var transparent_bg := false
@@ -321,7 +262,7 @@ func _collect_viewports(node: Node, out_viewports: Array) -> void:
 
 		out_viewports.append({
 			"name": str(vp.name),
-			"path": str(vp.get_path()),
+			"path": _scene_path(vp),
 			"class": vp.get_class(),
 			"size": [vp.size.x, vp.size.y],
 			"active_camera": active_cam,
@@ -340,50 +281,45 @@ func set_viewport_properties(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene")
 
 	var vp_path: String = params.get("viewport_path", "")
-	var target_node := _resolve_node(scene_root, vp_path)
+	var target_node := _find_scene_node(scene_root, vp_path)
 	if target_node == null or not (target_node is Viewport):
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Viewport not found at %s" % vp_path)
 
 	var vp := target_node as Viewport
 	var updated_props: Dictionary = {}
 
+	var changes: Dictionary = {}
 	if params.has("size") and params["size"] is Array:
 		var s: Array = params["size"]
 		if s.size() >= 2:
-			vp.size = Vector2i(int(s[0]), int(s[1]))
-			updated_props["size"] = [vp.size.x, vp.size.y]
+			changes["size"] = Vector2i(int(s[0]), int(s[1]))
 
-	if params.has("transparent_bg") and vp is SubViewport:
-		(vp as SubViewport).transparent_bg = bool(params["transparent_bg"])
-		updated_props["transparent_bg"] = (vp as SubViewport).transparent_bg
+	if vp is SubViewport:
+		if params.has("transparent_bg"):
+			changes["transparent_bg"] = bool(params["transparent_bg"])
+		if params.has("render_target_update_mode"):
+			changes["render_target_update_mode"] = int(params["render_target_update_mode"])
+		if params.has("own_world_3d"):
+			changes["own_world_3d"] = bool(params["own_world_3d"])
 
-	if params.has("render_target_update_mode") and vp is SubViewport:
-		(vp as SubViewport).render_target_update_mode = int(params["render_target_update_mode"])
-		updated_props["render_target_update_mode"] = (vp as SubViewport).render_target_update_mode
-
-	if params.has("own_world_3d") and vp is SubViewport:
-		(vp as SubViewport).own_world_3d = bool(params["own_world_3d"])
-		updated_props["own_world_3d"] = (vp as SubViewport).own_world_3d
-
-	if params.has("msaa_2d"):
-		vp.msaa_2d = int(params["msaa_2d"])
-		updated_props["msaa_2d"] = vp.msaa_2d
-
-	if params.has("msaa_3d"):
-		vp.msaa_3d = int(params["msaa_3d"])
-		updated_props["msaa_3d"] = vp.msaa_3d
-
-	if params.has("screen_space_aa"):
-		vp.screen_space_aa = int(params["screen_space_aa"])
-		updated_props["screen_space_aa"] = vp.screen_space_aa
-
+	for key in ["msaa_2d", "msaa_3d", "screen_space_aa"]:
+		if params.has(key):
+			changes[key] = int(params[key])
 	if params.has("use_hdr_2d"):
-		vp.use_hdr_2d = bool(params["use_hdr_2d"])
-		updated_props["use_hdr_2d"] = vp.use_hdr_2d
+		changes["use_hdr_2d"] = bool(params["use_hdr_2d"])
 
-	return {
-		"data": {
-			"viewport_path": str(vp.get_path()),
-			"updated_properties": updated_props,
-		}
+	if not changes.is_empty():
+		_set_undoable(vp, changes, "Set viewport %s" % vp.name)
+	for key: String in changes:
+		updated_props[key] = vp.get(key)
+	if updated_props.has("size"):
+		updated_props["size"] = [vp.size.x, vp.size.y]
+
+	var data := {
+		"viewport_path": _scene_path(vp),
+		"updated_properties": updated_props,
+		"undoable": not changes.is_empty(),
 	}
+	if changes.is_empty():
+		data["reason"] = "Nothing to change"
+	return {"data": data}

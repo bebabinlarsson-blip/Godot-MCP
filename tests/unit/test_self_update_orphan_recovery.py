@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PLUGIN = ROOT / "plugin" / "addons" / "godot_ai"
+PLUGIN = ROOT / "addons" / "godot_ai"
 
 
 def test_update_markers_never_mint_process_or_replacement_authority() -> None:

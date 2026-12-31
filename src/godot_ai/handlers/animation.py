@@ -477,6 +477,3 @@ async def animation_scaffold_locomotion_tree(
     if states is not None:
         params["states"] = states
     return await runtime.send_command("animation_scaffold_locomotion_tree", params)
-
-
-

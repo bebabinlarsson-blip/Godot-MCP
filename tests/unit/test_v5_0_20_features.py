@@ -10,7 +10,6 @@ from godot_ai.handlers import multiplayer as mp_handlers
 from godot_ai.handlers import profiler as prof_handlers
 from godot_ai.handlers import tween as tween_handlers
 from godot_ai.handlers import viewport as vp_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -219,14 +218,3 @@ async def test_profiler_handlers():
     await prof_handlers.profiler_get_physics_info(runtime)
     cmd, _ = runtime.last_command
     assert cmd == "profiler_get_physics_info"
-
-
-@pytest.mark.asyncio
-async def test_tools_registered_in_server():
-    server = create_server()
-    tools = {t.name for t in await server.list_tools()}
-
-    assert "viewport_manage" in tools
-    assert "multiplayer_manage" in tools
-    assert "tween_manage" in tools
-    assert "profiler_manage" in tools

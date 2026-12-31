@@ -416,7 +416,8 @@ def test_bridge_actual_activation_preserves_companion_and_fails_closed(
             assert result["activation"]["error"] == "", result
             assert "update activation completed in editor PID" in log
 
-REFUSAL_DRIVER = '''@tool
+
+REFUSAL_DRIVER = """@tool
 extends Node
 const LIVE := "res://addons/godot_ai"
 const RUNNER := LIVE + "/utils/update_activation_runner.gd"
@@ -473,7 +474,7 @@ func run() -> void:
         "enabled": EditorInterface.is_plugin_enabled(LIVE + "/plugin.cfg"),
         "receipt": FileAccess.file_exists("res://addons/.godot_ai_update/activation.json")}))
     get_tree().quit()
-'''
+"""
 
 
 def test_activation_handoff_refusals_explain_prerequisite_without_mutating_runtime(
@@ -488,17 +489,25 @@ def test_activation_handoff_refusals_explain_prerequisite_without_mutating_runti
         directory = tmp_path / key.lower()
         directory.mkdir()
         environment[key] = str(directory)
-    log = run_godot_editor(project, godot, allow_headless=True, timeout=100,
-                           environment=environment)
+    log = run_godot_editor(
+        project, godot, allow_headless=True, timeout=100, environment=environment
+    )
     assert "SCRIPT ERROR" not in log, log
     result = json.loads((project / "refusals.json").read_bytes())
     assert result["enabled"] and result["same_plugin"] and not result["receipt"], result
     assert result["value"] == "A", result
     assert result["before"]["ok"] and result["after"]["ok"], result
     assert result["before"]["tree_sha256"] == result["after"]["tree_sha256"], result
-    reasons = {"outside_tree": "scene tree", "busy": "already", "file_backed": "source-free",
-               "stage_root": "stage root", "record": "record", "installer_api": "swap",
-               "verifier_api": "hash_tree", "lock": "lock"}
+    reasons = {
+        "outside_tree": "scene tree",
+        "busy": "already",
+        "file_backed": "source-free",
+        "stage_root": "stage root",
+        "record": "record",
+        "installer_api": "swap",
+        "verifier_api": "hash_tree",
+        "lock": "lock",
+    }
     for name, case in result["cases"].items():
         assert not case["accepted"], (name, case)
         assert reasons.get(name, name) in case["reason"], (name, case)
@@ -522,11 +531,20 @@ def test_mixed_state_scan_skips_linked_children_but_accepts_linked_root(tmp_path
         if os.name == "nt":
             environment = os.environ.copy()
             environment.update(TEST_LINK=str(link), TEST_TARGET=str(target))
-            subprocess.run([
-                "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                "New-Item -ItemType Junction -Path $env:TEST_LINK "
-                "-Target $env:TEST_TARGET -ErrorAction Stop | Out-Null",
-            ], env=environment, check=True, capture_output=True, timeout=20)
+            subprocess.run(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "New-Item -ItemType Junction -Path $env:TEST_LINK "
+                    "-Target $env:TEST_TARGET -ErrorAction Stop | Out-Null",
+                ],
+                env=environment,
+                check=True,
+                capture_output=True,
+                timeout=20,
+            )
         else:
             link.symlink_to(target, target_is_directory=True)
 
@@ -535,8 +553,11 @@ def test_mixed_state_scan_skips_linked_children_but_accepts_linked_root(tmp_path
     directory_link(project / "linked-root", tree)
     (project / "project.godot").write_text(
         'config_version=5\n[application]\nconfig/name="Mixed state link scan"\n'
-        '[autoload]\nDriver="*res://driver.gd"\n', encoding="utf-8")
-    (project / "driver.gd").write_text('''@tool
+        '[autoload]\nDriver="*res://driver.gd"\n',
+        encoding="utf-8",
+    )
+    (project / "driver.gd").write_text(
+        """@tool
 extends Node
 func _ready() -> void: run.call_deferred()
 func run() -> void:
@@ -545,14 +566,15 @@ func run() -> void:
     file.store_string(JSON.stringify({"ordinary": scanner.find_backups("res://ordinary"),
         "linked_root": scanner.find_backups("res://linked-root")}))
     get_tree().quit()
-''', encoding="utf-8")
+""",
+        encoding="utf-8",
+    )
     environment = {"GODOT_AI_DISABLE_TELEMETRY": "true"}
     for key in ("APPDATA", "LOCALAPPDATA", "HOME", "XDG_CONFIG_HOME"):
         directory = tmp_path / key.lower()
         directory.mkdir()
         environment[key] = str(directory)
-    log = run_godot_editor(project, godot, allow_headless=True, timeout=25,
-                           environment=environment)
+    log = run_godot_editor(project, godot, allow_headless=True, timeout=25, environment=environment)
     assert "SCRIPT ERROR" not in log, log
     result = json.loads((project / "result.json").read_bytes())
     assert result == {

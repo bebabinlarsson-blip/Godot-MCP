@@ -71,4 +71,3 @@ async def ui_scaffold_screen(
     if buttons is not None:
         params["buttons"] = buttons
     return await runtime.send_command("ui_scaffold_screen", params)
-

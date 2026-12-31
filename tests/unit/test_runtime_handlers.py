@@ -2021,9 +2021,7 @@ def test_plugin_scan_wait_fits_inside_the_reconnect_budget():
     shorter than the server's reconnect wait, or a reload abandoned by the
     plugin leaves the caller waiting for a replacement that never comes."""
     root = Path(__file__).resolve().parents[2]
-    reload_script = (root / "plugin/addons/godot_ai/utils/plugin_reload.gd").read_text(
-        encoding="utf-8"
-    )
+    reload_script = (root / "addons/godot_ai/utils/plugin_reload.gd").read_text(encoding="utf-8")
     match = re.search(r"^const SCAN_TIMEOUT_SECONDS := ([0-9.]+)$", reload_script, re.M)
     assert match, "plugin_reload.gd must declare SCAN_TIMEOUT_SECONDS"
     scan_wait = float(match.group(1))
@@ -3592,8 +3590,7 @@ async def test_physics_shape_generate_threads_scene_file_only_when_given():
 def test_physics_shape_generate_timeout_derives_from_the_plugin_budget():
     """The plugin owns the deferred budget; Python adds only the transport margin."""
     source = (
-        Path(__file__).resolve().parents[2]
-        / "plugin/addons/godot_ai/handlers/physics_shape_handler.gd"
+        Path(__file__).resolve().parents[2] / "addons/godot_ai/handlers/physics_shape_handler.gd"
     ).read_text(encoding="utf-8")
     match = re.search(r"^const _GENERATE_DEFERRED_TIMEOUT_MS := (\d+)$", source, re.M)
     assert match, "the handler must declare _GENERATE_DEFERRED_TIMEOUT_MS"

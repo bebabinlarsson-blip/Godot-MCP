@@ -36,5 +36,7 @@ async def preview_scene_changes(runtime: DirectRuntime, commands: list[dict]) ->
     """Preview structure edits and undo every recorded scene action."""
     await require_writable_async(runtime)
     return await runtime.send_command(
-        "preview_scene_changes", {"commands": commands}, timeout=30.0,
+        "preview_scene_changes",
+        {"commands": commands},
+        timeout=30.0,
     )

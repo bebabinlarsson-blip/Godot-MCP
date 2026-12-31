@@ -20,24 +20,20 @@ spec.loader.exec_module(gates)
 
 def _fixture(root: Path) -> None:
     sources = {
-        "plugin/addons/godot_ai/utils/server_lifecycle.gd": (
+        "addons/godot_ai/utils/server_lifecycle.gd": (
             "var _host\nvar _episode := {}\nfunc run():\n\t_host.beta()\n\t_host.alpha = 1\n"
         ),
-        "plugin/addons/godot_ai/utils/update_manager.gd": (
-            "var _plugin\nvar _dock\nvar _unrelated\n"
-        ),
-        "plugin/addons/godot_ai/utils/client_job_owner.gd": "",
-        "plugin/addons/godot_ai/mcp_dock.gd": (
+        "addons/godot_ai/utils/update_manager.gd": ("var _plugin\nvar _dock\nvar _unrelated\n"),
+        "addons/godot_ai/utils/client_job_owner.gd": "",
+        "addons/godot_ai/mcp_dock.gd": (
             "var _client_status_refresh_thread\n"
             "static var _orphaned_client_action_threads := []\nvar _unrelated\n"
             "func start():\n    var worker := Thread.new()\n"
         ),
-        "plugin/addons/godot_ai/handlers/client_handler.gd": (
+        "addons/godot_ai/handlers/client_handler.gd": (
             "var _status_workers := []\nfunc start():\n    var worker := Thread.new()\n"
         ),
-        "plugin/addons/godot_ai/connection.gd": (
-            'var result := {"recovery_action": "retry_tokenless"}\n'
-        ),
+        "addons/godot_ai/connection.gd": ('var result := {"recovery_action": "retry_tokenless"}\n'),
         "src/godot_ai/sessions/registry.py": (
             "class Session:\n    current_scene: str\n    error_watermark: dict[str, int]\n\n"
             "class PendingCommandLimitError:\n    def __init__(self):\n"
@@ -56,8 +52,7 @@ def _fixture(root: Path) -> None:
         ),
         "src/godot_ai/protocol/envelope.py": "class HandshakeMessage:\n    pass\n",
         "src/godot_ai/release_verify.py": (
-            'ASSET_NAME = "godot-ai-v4-plugin.zip"\n'
-            'PLUGIN_PREFIX = "addons/godot_ai/"\n'
+            'ASSET_NAME = "godot-ai-v4-plugin.zip"\nPLUGIN_PREFIX = "addons/godot_ai/"\n'
         ),
         "script/v4-release": "ASSET_NAME = verifier.ASSET_NAME\n",
         ".github/workflows/release.yml": "name: release\n",

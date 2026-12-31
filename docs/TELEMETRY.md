@@ -4,7 +4,7 @@ Godot AI includes anonymous, privacy-focused telemetry that helps us
 understand which tools are used, surface performance regressions, and
 prioritize bug fixes. This document covers what is collected, where it
 goes, and how to opt out. All telemetry code is open source and lives in
-`src/godot_ai/telemetry.py` and `plugin/addons/godot_ai/telemetry.gd`.
+`src/godot_ai/telemetry.py` and `addons/godot_ai/telemetry.gd`.
 
 ## Privacy first
 
@@ -55,7 +55,7 @@ A single `startup` record on server lifespan enter:
 
 ### Plugin events (from the GDScript side)
 Relayed through the existing WebSocket as a `plugin_event` envelope.
-Allowlist (mirrored in `plugin/addons/godot_ai/telemetry.gd` and
+Allowlist (mirrored in `addons/godot_ai/telemetry.gd` and
 `src/godot_ai/transport/websocket.py::_PLUGIN_EVENT_NAMES`):
 - `dock_startup` — dock loaded
 - `plugin_reload` — `set_plugin_enabled(false→true)` outcome
@@ -236,7 +236,7 @@ Delete the data directory to reset both.
   `register` / `unregister`.
 - `src/godot_ai/transport/websocket.py` — routes `plugin_event` envelopes
   through the allowlist.
-- `plugin/addons/godot_ai/telemetry.gd` — plugin-side helper.
+- `addons/godot_ai/telemetry.gd` — plugin-side helper.
 
 Adding telemetry to a new tool or resource needs **no work**: the
 FastMCP wrap installed in `server.py` instruments every subsequent
@@ -245,7 +245,7 @@ FastMCP wrap installed in `server.py` instruments every subsequent
 ## Adding a new plugin event
 
 1. Add the name to the allowlist in
-   `plugin/addons/godot_ai/telemetry.gd` (`_ALLOWED_EVENTS`).
+   `addons/godot_ai/telemetry.gd` (`_ALLOWED_EVENTS`).
 2. Mirror it in `src/godot_ai/transport/websocket.py`
    (`_PLUGIN_EVENT_NAMES`).
 3. Document the field shape here.

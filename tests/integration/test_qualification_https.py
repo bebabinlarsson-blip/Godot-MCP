@@ -23,6 +23,7 @@ from tests.integration._self_update_fixture import (
 ## from the iteration loop by `pytest -m "not editor"`.
 pytestmark = pytest.mark.editor
 
+
 def _require_v4_release_target() -> None:
     version = read_plugin_version(PLUGIN_ROOT / "plugin.cfg")
     if not version.startswith("4."):

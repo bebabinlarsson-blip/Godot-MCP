@@ -16,30 +16,6 @@ func _init(undo_redo: EditorUndoRedoManager, connection: McpConnection = null) -
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func scaffold_network_manager(params: Dictionary) -> Dictionary:
 	var save_path: String = params.get("save_path", "res://scripts/network_manager.gd")
 	var default_port: int = int(params.get("default_port", 8910))
@@ -165,19 +141,17 @@ func scaffold_spawner(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene to scaffold MultiplayerSpawner in")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent := _resolve_node(scene_root, parent_path)
+	var parent := _find_scene_node(scene_root, parent_path)
 	if parent == null:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at %s" % parent_path)
 
 	var spawner_name: String = params.get("spawner_name", "MultiplayerSpawner")
 	var spawn_path: String = params.get("spawn_path", "..")
 	var scenes_raw: Array = params.get("spawnable_scenes", [])
-	var auto_spawn: bool = bool(params.get("auto_spawn", true))
 
 	var spawner := MultiplayerSpawner.new()
 	spawner.name = spawner_name
 	spawner.spawn_path = NodePath(spawn_path)
-	spawner.auto_spawn = auto_spawn
 
 	for scene_item in scenes_raw:
 		var s_path: String = str(scene_item)
@@ -199,9 +173,8 @@ func scaffold_spawner(params: Dictionary) -> Dictionary:
 	return {
 		"data": {
 			"spawner_name": str(spawner.name),
-			"spawner_path": str(spawner.get_path()),
+			"spawner_path": _scene_path(spawner),
 			"spawn_path": spawn_path,
-			"auto_spawn": auto_spawn,
 			"spawnable_scene_count": registered_count,
 		}
 	}
@@ -213,7 +186,7 @@ func scaffold_synchronizer(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene to scaffold MultiplayerSynchronizer in")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent := _resolve_node(scene_root, parent_path)
+	var parent := _find_scene_node(scene_root, parent_path)
 	if parent == null:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at %s" % parent_path)
 
@@ -262,7 +235,7 @@ func scaffold_synchronizer(params: Dictionary) -> Dictionary:
 	return {
 		"data": {
 			"synchronizer_name": str(synchronizer.name),
-			"synchronizer_path": str(synchronizer.get_path()),
+			"synchronizer_path": _scene_path(synchronizer),
 			"root_path": root_path,
 			"property_count": configured_count,
 		}

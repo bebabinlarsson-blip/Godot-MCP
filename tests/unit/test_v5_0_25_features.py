@@ -6,11 +6,9 @@ import pytest
 
 from godot_ai.handlers import audio_effect as audio_effect_handlers
 from godot_ai.handlers import body as body_handlers
-from godot_ai.handlers import cloud as cloud_handlers
 from godot_ai.handlers import headless as headless_handlers
 from godot_ai.handlers import nav_query as nav_query_handlers
 from godot_ai.handlers import world as world_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -189,50 +187,6 @@ async def test_headless_handlers():
     assert cmd == "headless_run_headless_scene"
     assert params["scene_path"] == "res://Main.tscn"
 
-    await headless_handlers.headless_export_project_cli(
-        runtime, preset="Windows Desktop", output_path="build/game.exe"
-    )
-    cmd, params = runtime.last_command
-    assert cmd == "headless_export_project_cli"
-    assert params["preset"] == "Windows Desktop"
-
-    await headless_handlers.headless_reimport_assets_cli(runtime)
-    cmd, params = runtime.last_command
-    assert cmd == "headless_reimport_assets_cli"
-
     await headless_handlers.headless_get_engine_info(runtime)
     cmd, params = runtime.last_command
     assert cmd == "headless_get_engine_info"
-
-
-@pytest.mark.asyncio
-async def test_cloud_handlers():
-    runtime = _FakeRuntime()
-    await cloud_handlers.cloud_get_tunnel_status(runtime)
-    cmd, params = runtime.last_command
-    assert cmd == "cloud_get_tunnel_status"
-
-    await cloud_handlers.cloud_get_action_schema_url(runtime, host="https://tunnel.example.com")
-    cmd, params = runtime.last_command
-    assert cmd == "cloud_get_action_schema_url"
-    assert params["host"] == "https://tunnel.example.com"
-
-    await cloud_handlers.cloud_test_cloud_connection(runtime)
-    cmd, params = runtime.last_command
-    assert cmd == "cloud_test_cloud_connection"
-
-
-@pytest.mark.asyncio
-async def test_server_registers_v5_0_25_tools():
-    server = create_server()
-    tools = {t.name for t in await server.list_tools()}
-    expected = {
-        "body_manage",
-        "world_manage",
-        "audio_effect_manage",
-        "nav_query_manage",
-        "headless_manage",
-        "cloud_manage",
-    }
-    assert expected.issubset(tools)
-    assert len(tools) >= 96

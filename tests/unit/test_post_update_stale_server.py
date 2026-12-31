@@ -14,7 +14,7 @@ from godot_ai.transport.capability import record_path
 from tests.unit._gdscript_text import get_func_block
 
 ROOT = Path(__file__).resolve().parents[2]
-PLUGIN = ROOT / "plugin" / "addons" / "godot_ai"
+PLUGIN = ROOT / "addons" / "godot_ai"
 LIFECYCLE = PLUGIN / "utils" / "server_lifecycle.gd"
 PORT_RESOLVER = PLUGIN / "utils" / "port_resolver.gd"
 STALE_SERVER_SMOKE = ROOT / "script" / "ci-stale-server-smoke"
@@ -97,9 +97,11 @@ def test_lifecycle_worker_uses_the_main_thread_capability_path_snapshot() -> Non
     path_capture = (
         'resolved_policy["capability_path"] = TransportCapability.path_for_http_port(http_port)'
     )
-    assert activation.index("ClientConfigurator.capture_endpoint_policy()") < activation.index(
-        'var http_port := int(resolved_policy.http_port)'
-    ) < activation.index(path_capture)
+    assert (
+        activation.index("ClientConfigurator.capture_endpoint_policy()")
+        < activation.index("var http_port := int(resolved_policy.http_port)")
+        < activation.index(path_capture)
+    )
     assert activation.index(path_capture) < activation.index(
         "_set_endpoint_policy(resolved_policy)"
     )
@@ -219,9 +221,11 @@ def test_root_starts_only_after_lifecycle_configuration() -> None:
     release = get_func_block(plugin, "func _release_normal_startup() -> void:")
     activation = get_func_block(plugin, "func _activate_startup_endpoints() -> void:")
     assert compose.index("add_control_to_dock(") < compose.index("_activate_startup_endpoints()")
-    assert activation.index("_set_endpoint_policy(resolved_policy)") < activation.index(
-        "_lifecycle.configure(_capture_lifecycle_plan())"
-    ) < activation.index("_begin_startup_release()")
+    assert (
+        activation.index("_set_endpoint_policy(resolved_policy)")
+        < activation.index("_lifecycle.configure(_capture_lifecycle_plan())")
+        < activation.index("_begin_startup_release()")
+    )
     assert "_begin_startup_release()" not in compose
     assert "_start_server()" not in compose
     assert "_start_server()" not in activation

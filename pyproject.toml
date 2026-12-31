@@ -39,26 +39,29 @@ dependencies = [
     # boundaries float underneath it, so every behavior-defining distribution
     # is exact and checked again at process startup. Dependency upgrades are a
     # reviewed release change, not a resolver-time event.
-    "fastmcp==3.4.7",
+    "fastmcp==4.2.12",
     # attach/proxy.py uses AnyIO's stream exceptions directly. Keep that
     # contract explicit instead of inheriting FastMCP's transitive choice.
-    "anyio==4.14.2",
-    "mcp==1.29.1",
-    "websockets==17.1",
-    "pydantic==2.13.5",
+    "anyio==4.17.0",
+    "mcp==2.4.1",
+    "websockets==17.4",
+    "pydantic==2.14.4",
     # The attach bridge uses AsyncClient, transport errors, and granular
     # connect/read/write/pool timeouts directly. Do not rely on FastMCP's
     # transitive installation for this public runtime dependency.
-    "httpx==0.28.1",
+    "httpx==0.29.0",
+    # FastMCP 4 and the MCP 2 SDK speak httpx2; the attach bridge hands them
+    # its own AsyncClient and classifies its exceptions.
+    "httpx2==2.18.4",
     # asgi.py imports these directly; declare them instead of relying on
     # them arriving transitively through fastmcp (audit backlog).
-    "uvicorn==0.52.4",
+    "uvicorn==0.58.0",
     # Starlette < 0.40.0 is affected by CVE-2024-47874 (multipart/form-data
     # denial of service). A normal install resolves far above this (fastmcp's
     # own floor is starlette>=1.0.1), but this package's declared floor is
     # what a *constrained* resolve is allowed to pick, so it must not name a
     # version with a known advisory against it.
-    "starlette==1.6.0",
+    "starlette==1.11.2",
     # BoundedH11Protocol inherits Uvicorn's h11 implementation directly.
     "h11==0.16.0",
 ]
@@ -71,36 +74,34 @@ Documentation = "https://github.com/bebabinlarsson-blip/Godot-MCP#readme"
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0",
-    "pytest-asyncio>=0.24",
-    "pytest-cov>=6.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
     # CI runs the suite across every runner core; the suite is safe under
     # xdist because integration fixtures allocate free ports per test.
-    "pytest-xdist>=3.5",
-    "hypothesis>=6.0",
-    "ruff>=0.8",
+    "pytest-xdist>=3.9.0",
+    "hypothesis>=6.179.0",
+    "ruff>=0.17.8",
     # Used by script/ci-game-capture-smoke to decode PNG frames from the
     # running game and assert the expected colored quadrants are present.
-    "pillow>=10.0",
+    "pillow>=13.0.0",
     # Reviewed harness only: identity-bound release resource measurements.
     "psutil==7.2.2",
     # The closed-editor installer (script/v4-release) verifies release
     # signatures with it. release_verify imports it lazily, so the server
     # package never loads it at runtime.
-    "cryptography>=42",
+    "cryptography>=51.0.1",
 ]
 build = [
-    "build==1.6.0",
-    "pyinstaller==6.22.2",
+    "build==1.6.1",
+    "pyinstaller==6.22.3",
 ]
 
 [project.scripts]
 godot-ai = "godot_ai:main"
-godot-omni = "godot_omni.cli:main"
-godot-mcp = "godot_omni.cli:main"
 
 [build-system]
-requires = ["setuptools==84.0.0"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
@@ -122,6 +123,3 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W"]
-
-[tool.ruff.lint.per-file-ignores]
-"src/godot_omni/**" = ["E501"]

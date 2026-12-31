@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
@@ -218,7 +218,7 @@ async def test_cold_start_discovers_tools_and_explains_how_to_open_editor(
             names = {tool.name for tool in tools}
             assert {"editor_state", "test_run", "session_manage"} <= names
 
-            async with httpx.AsyncClient(timeout=5, trust_env=False) as http:
+            async with httpx2.AsyncClient(timeout=5, trust_env=False) as http:
                 status = (
                     await http.get(
                         f"http://127.0.0.1:{http_port}/godot-ai/status",
@@ -251,7 +251,7 @@ async def test_cold_start_discovers_tools_and_explains_how_to_open_editor(
 
             recovered_tools = await client.list_tools()
             assert {tool.name for tool in recovered_tools} == names
-            async with httpx.AsyncClient(timeout=5, trust_env=False) as http:
+            async with httpx2.AsyncClient(timeout=5, trust_env=False) as http:
                 recovered_status = (
                     await http.get(
                         f"http://127.0.0.1:{http_port}/godot-ai/status",
@@ -439,22 +439,22 @@ mcp.run(transport="streamable-http", host="127.0.0.1", port=int(sys.argv[1]), sh
         stdout=backend_log,
         stderr=backend_log,
     )
-    original = httpx.AsyncHTTPTransport.handle_async_request
+    original = httpx2.AsyncHTTPTransport.handle_async_request
     armed = False
     refused = 0
 
-    async def fail_first_tool_connect(self, request: httpx.Request) -> httpx.Response:
+    async def fail_first_tool_connect(self, request: httpx2.Request) -> httpx2.Response:
         nonlocal refused
         if armed and refused == 0 and failure_phase.encode() in request.content:
             refused += 1
             error_type = (
-                httpx.ConnectError if failure_name == "connect_error" else httpx.ConnectTimeout
+                httpx2.ConnectError if failure_name == "connect_error" else httpx2.ConnectTimeout
             )
             raise error_type("synthetic pre-dispatch failure", request=request)
         return await original(self, request)
 
     monkeypatch.setattr(
-        httpx.AsyncHTTPTransport,
+        httpx2.AsyncHTTPTransport,
         "handle_async_request",
         fail_first_tool_connect,
     )

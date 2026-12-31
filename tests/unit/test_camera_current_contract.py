@@ -6,7 +6,7 @@ from pathlib import Path
 
 from tests.unit._gdscript_text import get_func_block
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "plugin" / "addons" / "godot_ai"
+PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "addons" / "godot_ai"
 CAMERA_HANDLER_PATH = PLUGIN_ROOT / "handlers" / "camera_handler.gd"
 
 

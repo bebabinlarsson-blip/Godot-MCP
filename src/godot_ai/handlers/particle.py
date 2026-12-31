@@ -109,4 +109,3 @@ async def particle_spawn_preset_2d(
     if name:
         params["name"] = name
     return await runtime.send_command("particle_spawn_preset_2d", params)
-

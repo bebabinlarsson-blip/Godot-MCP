@@ -106,8 +106,7 @@ def test_handlers_share_one_write_and_one_settle_implementation() -> None:
             "_connection explicitly (no instance-state capture)."
         )
         assert "FileAccess.open(path, FileAccess.WRITE)" not in source, (
-            f"{name} must not keep a private text-write path alongside the "
-            "shared helper (#714)."
+            f"{name} must not keep a private text-write path alongside the shared helper (#714)."
         )
 
 
@@ -216,9 +215,9 @@ def test_finish_text_write_deferred_is_static() -> None:
         "the response."
     )
     # And the connection must be passed in explicitly, not pulled from self.
-    signature = get_func_block(
-        source, "static func finish_text_write_deferred("
-    ).split(") ->", 1)[0]
+    signature = get_func_block(source, "static func finish_text_write_deferred(").split(") ->", 1)[
+        0
+    ]
     assert "connection" in signature and "_connection" not in signature, (
         "The static function must take the connection as an explicit "
         "parameter — referencing self._connection would re-introduce the "
@@ -242,8 +241,7 @@ def test_plugin_gd_passes_connection_to_handlers() -> None:
     source = PLUGIN_GD.read_text(encoding="utf-8")
 
     assert (
-        'register_lazy_handler("script", HANDLERS_DIR + "script_handler.gd", '
-        "[undo, _connection])"
+        'register_lazy_handler("script", HANDLERS_DIR + "script_handler.gd", [undo, _connection])'
     ) in source, (
         "plugin.gd must register the script handler with the connection in "
         "its lazy ctor args (#736) so the deferred-reply path is reachable "
@@ -251,8 +249,7 @@ def test_plugin_gd_passes_connection_to_handlers() -> None:
         "synchronous reply and #261 returns."
     )
     assert (
-        'register_lazy_handler("filesystem", '
-        'HANDLERS_DIR + "filesystem_handler.gd", [_connection])'
+        'register_lazy_handler("filesystem", HANDLERS_DIR + "filesystem_handler.gd", [_connection])'
     ) in source, (
         "plugin.gd must register the filesystem handler with the connection "
         "in its lazy ctor args (#736) so write_file's fresh-.gd deferral is "

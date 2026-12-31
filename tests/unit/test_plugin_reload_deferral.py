@@ -17,7 +17,7 @@ from pathlib import Path
 from tests.unit._gdscript_text import get_func_block
 
 ROOT = Path(__file__).resolve().parents[2]
-PLUGIN_GD = ROOT / "plugin" / "addons" / "godot_ai" / "plugin.gd"
+PLUGIN_GD = ROOT / "addons" / "godot_ai" / "plugin.gd"
 DEFERRED_STATIC_RELOAD = "PluginReload.reload_enabled_plugin.call_deferred()"
 
 

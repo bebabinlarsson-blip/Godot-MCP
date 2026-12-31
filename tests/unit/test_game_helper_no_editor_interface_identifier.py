@@ -29,7 +29,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "plugin" / "addons" / "godot_ai"
+PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "addons" / "godot_ai"
 GAME_HELPER = PLUGIN_ROOT / "runtime" / "game_helper.gd"
 
 

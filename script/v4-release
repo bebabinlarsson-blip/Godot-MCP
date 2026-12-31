@@ -166,7 +166,7 @@ def _snapshot_commit(repo: Path, source: str, version: str) -> list[tuple[str, b
     snapshot = _snapshot_git_directory(
         repo,
         source,
-        f"plugin/{PLUGIN_PREFIX}".rstrip("/"),
+        PLUGIN_PREFIX.rstrip("/"),
         PLUGIN_PREFIX,
         "source tree",
     )
@@ -257,11 +257,11 @@ def _snapshot_installer_scripts(
         seen.add(archive_path)
         if len(seen) > MIGRATION_INSTALLER_MAX_FILES:
             _fail(context, "script dependency closure exceeds the capsule bound")
-        data = _git_blob(repo, source, f"plugin/{archive_path}", context)
+        data = _git_blob(repo, source, archive_path, context)
         if data is None:
             _fail(context, f"required script is missing from the source commit: {archive_path}")
         snapshot.append((archive_path, data))
-        sidecar = _git_blob(repo, source, f"plugin/{archive_path}.uid", context)
+        sidecar = _git_blob(repo, source, f"{archive_path}.uid", context)
         if sidecar is not None:
             snapshot.append((f"{archive_path}.uid", sidecar))
         pending.extend(
@@ -723,7 +723,7 @@ def package_release(
 ) -> tuple[Path, Path]:
     _identity(REPOSITORY, channel, tag, version, source_commit)
     repo_root, output_dir = repo_root.resolve(), output_dir.resolve()
-    plugin_root = repo_root / "plugin/addons/godot_ai"
+    plugin_root = repo_root / "addons/godot_ai"
     if output_dir == plugin_root or plugin_root in output_dir.parents:
         _fail("output", "must be outside the plugin tree")
     _validate_source(repo_root, tag, source_commit, version)

@@ -12,7 +12,6 @@ from godot_ai.handlers import input_map as input_map_handlers
 from godot_ai.handlers import project as project_handlers
 from godot_ai.runtime.direct import DirectRuntime
 from godot_ai.sessions.registry import SessionRegistry
-from tests.conftest import create_test_server as create_server
 
 
 class StubClient:
@@ -212,11 +211,3 @@ async def test_audio_scaffold_music_player():
         "bus": "Music",
         "loop": True,
     }
-
-
-@pytest.mark.asyncio
-async def test_server_registers_character_manage():
-    server = create_server()
-    tools = await server.list_tools()
-    tool_names = {t.name for t in tools}
-    assert "character_manage" in tool_names

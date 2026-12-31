@@ -117,7 +117,7 @@ untouched - routing applies to single-image captures.
 
 ## Developer notes
 
-- `plugin/addons/godot_ai/vision_routing.gd` - routing core, per-provider
+- `addons/godot_ai/vision_routing.gd` - routing core, per-provider
   workers (OpenAI chat-completions + Gemini generateContent dialects),
   encrypted key storage, per-provider model id, UI construction. The
   `PROVIDERS` constant curates everything repo-owned (label, dialect,

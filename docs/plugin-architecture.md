@@ -74,7 +74,7 @@ should be described honestly rather than calling a large owner a thin facade.
 ## Plugin File Structure
 
 ```text
-plugin/addons/godot_ai/
+addons/godot_ai/
 ├── plugin.cfg
 ├── plugin.gd                    ## EditorPlugin lifecycle, handler registration
 ├── connection.gd                ## WebSocket client + send_deferred_response
@@ -340,12 +340,12 @@ The plugin does this over Godot's editor-debugger channel — the same
 channel Godot itself uses for the Remote scene tree, profiler, and
 live-edit — via three cooperating pieces:
 
-- `plugin/addons/godot_ai/debugger/mcp_debugger_plugin.gd` — an
+- `addons/godot_ai/debugger/mcp_debugger_plugin.gd` — an
   `EditorDebuggerPlugin` that registers on `_enter_tree`. `_has_capture`
   claims the `"mcp"` prefix. `_capture` routes the replies that come back
   from the game: `mcp:hello` (boot beacon), `mcp:screenshot_response`,
   `mcp:screenshot_error`.
-- `plugin/addons/godot_ai/runtime/game_helper.gd` — an autoload the plugin
+- `addons/godot_ai/runtime/game_helper.gd` — an autoload the plugin
   registers as `_mcp_game_helper` via direct `ProjectSettings.set_setting`
   + `save()` on `_enter_tree` (the `EditorPlugin.add_autoload_singleton`
   convenience method only mutates in-memory settings and doesn't persist

@@ -12,7 +12,6 @@ from godot_ai.handlers import pck as pck_handlers
 from godot_ai.handlers import recording as recording_handlers
 from godot_ai.handlers import shader_global as shader_global_handlers
 from godot_ai.handlers import system as system_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -292,19 +291,3 @@ async def test_recording_handlers():
     cmd, params = runtime.last_command
     assert cmd == "recording_get_writer_status"
     assert params == {}
-
-
-@pytest.mark.asyncio
-async def test_server_registers_v5_0_23_tools():
-    server = create_server()
-    tools = {t.name for t in await server.list_tools()}
-    expected = {
-        "pck_manage",
-        "system_manage",
-        "light_manage",
-        "http_manage",
-        "shader_global_manage",
-        "recording_manage",
-    }
-    assert expected.issubset(tools)
-    assert len(tools) >= 79

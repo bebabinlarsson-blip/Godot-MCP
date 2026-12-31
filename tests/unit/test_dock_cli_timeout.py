@@ -271,9 +271,9 @@ def test_mcp_mutations_share_the_owner_and_have_end_to_end_deferred_headroom() -
     handler_source = (PLUGIN_ROOT / "handlers" / "client_handler.gd").read_text(encoding="utf-8")
     owner_source = (PLUGIN_ROOT / "utils" / "client_job_owner.gd").read_text(encoding="utf-8")
     plugin_source = (PLUGIN_ROOT / "plugin.gd").read_text(encoding="utf-8")
-    python_handler = (
-        REPO_ROOT / "src" / "godot_ai" / "handlers" / "client.py"
-    ).read_text(encoding="utf-8")
+    python_handler = (REPO_ROOT / "src" / "godot_ai" / "handlers" / "client.py").read_text(
+        encoding="utf-8"
+    )
     batch_source = (PLUGIN_ROOT / "handlers" / "batch_handler.gd").read_text(encoding="utf-8")
     request = get_func_block(handler_source, "func _request_client_action(")
     finalize = get_func_block(owner_source, "func _finalize_action(")
@@ -361,7 +361,7 @@ def test_composition_and_post_update_barriers_precede_every_normal_start_effect(
         'if not bool(override.get("ok", false)):',
         "ClientConfigurator.capture_endpoint_policy()",
         "_resolve_ws_port(",
-        '_set_endpoint_policy(resolved_policy)',
+        "_set_endpoint_policy(resolved_policy)",
         "ClientConfigurator.warm_env_snapshot(_endpoint_policy)",
         "_lifecycle.configure(_capture_lifecycle_plan())",
         "_begin_startup_release()",

@@ -17,7 +17,7 @@ Ops:
   * get_preset_info(preset_name)
         Inspect detailed build settings and options for a specific preset.
 
-  * run_export(preset_name, output_path="", debug=false)
+  * run_export(preset_name, output_path="", debug=false, timeout_sec=600)
         Execute a headless project export via Godot CLI.
 """
 

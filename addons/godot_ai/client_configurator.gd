@@ -1700,7 +1700,7 @@ static func is_dev_checkout() -> bool:
 
 
 ## Data-safety check for self-install: is `res://addons/godot_ai` a symbolic
-## link? In a dev checkout this points at the canonical `plugin/` source
+## link? In a dev checkout this points at the canonical `addons/` source
 ## tree, and writing files into it would clobber tracked source. This check
 ## is independent of `is_dev_checkout()` so a forced-user mode override
 ## still cannot extract a release zip over the symlink.
@@ -2146,7 +2146,7 @@ static func _find_venv_python_in(start_dir: String) -> String:
 	var python_name := "python" if OS.get_name() != "Windows" else "python.exe"
 	var venv_dir := ".venv/bin/" if OS.get_name() != "Windows" else ".venv/Scripts/"
 	## 8 hops: game project roots are shallow; junctioned plugins sit at
-	## <repo>/plugin/addons/godot_ai (4) and nested worktrees may be deeper.
+	## <repo>/test_project/addons/godot_ai (4) and nested worktrees may be deeper.
 	for i in 8:
 		var venv_path := dir.path_join(venv_dir + python_name)
 		if FileAccess.file_exists(venv_path) and DirAccess.dir_exists_absolute(dir.path_join("src/godot_ai")):

@@ -8,9 +8,9 @@ result collection), invoked via the `test_run` MCP tool. It runs against
 [Testing your own game](#testing-your-own-game)).
 
 Sources of truth:
-[`test_suite.gd`](../plugin/addons/godot_ai/testing/test_suite.gd) (API),
-[`test_runner.gd`](../plugin/addons/godot_ai/testing/test_runner.gd) (runner),
-[`test_handler.gd`](../plugin/addons/godot_ai/handlers/test_handler.gd)
+[`test_suite.gd`](../addons/godot_ai/testing/test_suite.gd) (API),
+[`test_runner.gd`](../addons/godot_ai/testing/test_runner.gd) (runner),
+[`test_handler.gd`](../addons/godot_ai/handlers/test_handler.gd)
 (discovery), [`tools/testing.py`](../src/godot_ai/tools/testing.py) (MCP
 surface). CI policy and test-layer strategy live in
 [testing-strategy.md](testing-strategy.md); test-hygiene rules for

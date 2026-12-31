@@ -16,7 +16,7 @@ from tests.integration._self_update_fixture import (
 
 pytestmark = pytest.mark.editor
 
-DRIVER = '''@tool
+DRIVER = """@tool
 extends Node
 const Config := preload("res://addons/godot_ai/client_configurator.gd")
 const Reservation := preload("res://addons/godot_ai/utils/windows_port_reservation.gd")
@@ -109,7 +109,7 @@ func run() -> void:
     var file := FileAccess.open("res://result.json", FileAccess.WRITE)
     file.store_string(JSON.stringify({"checks": checks, "failures": failures}))
     get_tree().quit()
-'''
+"""
 
 
 def test_optional_v4_endpoint_pair_preserves_legacy_and_refuses_malformed(tmp_path: Path) -> None:
@@ -118,12 +118,15 @@ def test_optional_v4_endpoint_pair_preserves_legacy_and_refuses_malformed(tmp_pa
     shutil.copytree(PLUGIN_ROOT, project / "addons" / "godot_ai")
     (project / "project.godot").write_text(
         'config_version=5\n[application]\nconfig/name="Endpoint settings test"\n'
-        '[autoload]\nEndpointDriver="*res://driver.gd"\n', encoding="utf-8",
+        '[autoload]\nEndpointDriver="*res://driver.gd"\n',
+        encoding="utf-8",
     )
     (project / "driver.gd").write_text(DRIVER, encoding="utf-8")
     environment = {
-        "APPDATA": str(tmp_path / "roaming"), "LOCALAPPDATA": str(tmp_path / "local"),
-        "XDG_CONFIG_HOME": str(tmp_path / "config"), "HOME": str(tmp_path / "home"),
+        "APPDATA": str(tmp_path / "roaming"),
+        "LOCALAPPDATA": str(tmp_path / "local"),
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),
+        "HOME": str(tmp_path / "home"),
         "GODOT_AI_DISABLE_TELEMETRY": "true",
     }
     for key in ("APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "HOME"):
@@ -133,10 +136,13 @@ def test_optional_v4_endpoint_pair_preserves_legacy_and_refuses_malformed(tmp_pa
         ws_socket.bind(("127.0.0.1", 0))
         http_socket.listen()
         ws_socket.listen()
-        environment.update(OLD_HTTP_PORT=str(http_socket.getsockname()[1]),
-                           OLD_WS_PORT=str(ws_socket.getsockname()[1]))
-        log = run_godot_editor(project, godot, allow_headless=False, timeout=90,
-                               environment=environment)
+        environment.update(
+            OLD_HTTP_PORT=str(http_socket.getsockname()[1]),
+            OLD_WS_PORT=str(ws_socket.getsockname()[1]),
+        )
+        log = run_godot_editor(
+            project, godot, allow_headless=False, timeout=90, environment=environment
+        )
     assert "SCRIPT ERROR:" not in log
     result = json.loads((project / "result.json").read_text(encoding="utf-8"))
     assert result["failures"] == [], result
@@ -144,11 +150,14 @@ def test_optional_v4_endpoint_pair_preserves_legacy_and_refuses_malformed(tmp_pa
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows reservation query")
-@pytest.mark.parametrize("query_fails,bindable", [
-    pytest.param(False, True, id="reserved-range"),
-    pytest.param(True, False, id="failed-query-occupied"),
-    pytest.param(True, True, id="failed-query-two-free"),
-])
+@pytest.mark.parametrize(
+    "query_fails,bindable",
+    [
+        pytest.param(False, True, id="reserved-range"),
+        pytest.param(True, False, id="failed-query-occupied"),
+        pytest.param(True, True, id="failed-query-two-free"),
+    ],
+)
 def test_major_upgrade_skips_reserved_ranges_without_repeated_failed_queries(
     tmp_path: Path,
     query_fails: bool,
@@ -244,9 +253,11 @@ def test_client_port_getters_resolve_absent_valid_and_malformed_v4_settings(tmp_
     project = tmp_path / "client-port-settings"
     shutil.copytree(PLUGIN_ROOT, project / "addons/godot_ai")
     (project / "project.godot").write_text(
-        'config_version=5\n[autoload]\nDriver="*res://driver.gd"\n', encoding="utf-8",
+        'config_version=5\n[autoload]\nDriver="*res://driver.gd"\n',
+        encoding="utf-8",
     )
-    (project / "driver.gd").write_text('''@tool
+    (project / "driver.gd").write_text(
+        """@tool
 extends Node
 const Config = preload("res://addons/godot_ai/client_configurator.gd")
 func _ready() -> void:
@@ -269,14 +280,19 @@ func run() -> void:
     file.store_string(JSON.stringify(rows))
     file.close()
     get_tree().quit()
-''', encoding="utf-8")
+""",
+        encoding="utf-8",
+    )
     environment = {"GODOT_AI_DISABLE_TELEMETRY": "true"}
     for key in ("APPDATA", "LOCALAPPDATA", "HOME", "XDG_CONFIG_HOME"):
         directory = tmp_path / key.lower()
         directory.mkdir()
         environment[key] = str(directory)
     log = run_godot_editor(
-        project, godot_bin_or_skip(), allow_headless=True, environment=environment,
+        project,
+        godot_bin_or_skip(),
+        allow_headless=True,
+        environment=environment,
     )
     assert "SCRIPT ERROR" not in log, log
     rows = json.loads((project / "result.json").read_bytes())
@@ -284,9 +300,13 @@ func run() -> void:
     assert rows[0] == {"seed": None, "present": False, "http_port": 18200, "ws_port": 19200}
     assert rows[1] == {
         "seed": {"http_port": 18231, "ws_port": 19231},
-        "present": True, "http_port": 18231, "ws_port": 19231,
+        "present": True,
+        "http_port": 18231,
+        "ws_port": 19231,
     }
     assert rows[2] == {
         "seed": {"http_port": "malformed", "nested": [1, 2]},
-        "present": True, "http_port": 0, "ws_port": 0,
+        "present": True,
+        "http_port": 0,
+        "ws_port": 0,
     }

@@ -33,7 +33,7 @@ func create_system_font(params: Dictionary) -> Dictionary:
 			save_path = "res://" + save_path
 		var err := ResourceSaver.save(font, save_path)
 		if err != OK:
-			return {"error": "Failed to save SystemFont to: %s" % save_path, "code": ErrorCodes.INTERNAL_ERROR}
+			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save SystemFont to: %s" % save_path)
 
 	return {
 		"success": true,
@@ -50,16 +50,16 @@ func create_font_variation(params: Dictionary) -> Dictionary:
 	var save_path: String = params.get("save_path", "")
 
 	if base_font_path.is_empty():
-		return {"error": "base_font_path is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "base_font_path is required")
 	if not base_font_path.begins_with("res://"):
 		base_font_path = "res://" + base_font_path
 
 	if not ResourceLoader.exists(base_font_path):
-		return {"error": "Base font file not found: %s" % base_font_path, "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Base font file not found: %s" % base_font_path)
 
 	var base_font = load(base_font_path)
 	if not base_font is Font:
-		return {"error": "Resource is not a Font: %s" % base_font_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Resource is not a Font: %s" % base_font_path)
 
 	var variation := FontVariation.new()
 	variation.base_font = base_font
@@ -70,7 +70,7 @@ func create_font_variation(params: Dictionary) -> Dictionary:
 			save_path = "res://" + save_path
 		var err := ResourceSaver.save(variation, save_path)
 		if err != OK:
-			return {"error": "Failed to save FontVariation to: %s" % save_path, "code": ErrorCodes.INTERNAL_ERROR}
+			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save FontVariation to: %s" % save_path)
 
 	return {
 		"success": true,
@@ -111,7 +111,7 @@ func create_label_settings(params: Dictionary) -> Dictionary:
 			save_path = "res://" + save_path
 		var err := ResourceSaver.save(settings, save_path)
 		if err != OK:
-			return {"error": "Failed to save LabelSettings to: %s" % save_path, "code": ErrorCodes.INTERNAL_ERROR}
+			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save LabelSettings to: %s" % save_path)
 
 	return {
 		"success": true,
@@ -123,16 +123,16 @@ func create_label_settings(params: Dictionary) -> Dictionary:
 func get_font_info(params: Dictionary) -> Dictionary:
 	var font_path: String = params.get("font_path", "")
 	if font_path.is_empty():
-		return {"error": "font_path is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "font_path is required")
 	if not font_path.begins_with("res://"):
 		font_path = "res://" + font_path
 
 	if not ResourceLoader.exists(font_path):
-		return {"error": "Font file not found: %s" % font_path, "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Font file not found: %s" % font_path)
 
 	var res = load(font_path)
 	if not res is Font:
-		return {"error": "Resource is not a Font: %s" % font_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Resource is not a Font: %s" % font_path)
 
 	var font: Font = res
 	return {

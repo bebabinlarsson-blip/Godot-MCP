@@ -374,9 +374,7 @@ async def test_advisory_lock_wraps_open_failure(
     }
 
 
-def test_advisory_lock_wraps_seek_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_advisory_lock_wraps_seek_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     class FailingHandle:
         closed = False
 
@@ -489,8 +487,13 @@ asyncio.run(main())
 """
     holder = subprocess.Popen(
         [
-            sys.executable, "-c", script, str(lock_path), str(ready_path),
-            str(release_path), "empty" if empty_file else "normal",
+            sys.executable,
+            "-c",
+            script,
+            str(lock_path),
+            str(ready_path),
+            str(release_path),
+            "empty" if empty_file else "normal",
         ],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,

@@ -26,8 +26,9 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from fastmcp.tools import Tool
-from fastmcp.tools.tool import ToolResult
 from pydantic import PrivateAttr
+
+from godot_ai.fastmcp_compat import ToolResult
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -118,9 +119,7 @@ class PromotedToolRegistrar:
         schemas_by_name: dict[str, list] = {}
         for _session_id, definition in self._service.iter_all_definitions():
             if definition.promoted and definition.enabled:
-                schemas_by_name.setdefault(definition.name, []).append(
-                    definition.params_schema
-                )
+                schemas_by_name.setdefault(definition.name, []).append(definition.params_schema)
         conflicted = frozenset(
             name
             for name, schemas in schemas_by_name.items()

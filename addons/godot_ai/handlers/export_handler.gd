@@ -102,30 +102,14 @@ func get_preset_info(params: Dictionary) -> Dictionary:
 
 
 func run_export(params: Dictionary) -> Dictionary:
-	var preset_name: String = params.get("preset_name", "")
+	var preset_name: String = params.get("preset_name", params.get("preset", ""))
 	if preset_name.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "preset_name must be specified")
-
 	var output_path: String = params.get("output_path", "")
-	var is_debug: bool = bool(params.get("debug", false))
-
-	var export_mode := "--export-debug" if is_debug else "--export-release"
-	var godot_bin := OS.get_executable_path()
-
-	var args := ["--headless", export_mode, preset_name]
+	var is_debug: bool = bool(params.get("debug", params.get("is_debug", false)))
+	var args := PackedStringArray(["--export-debug" if is_debug else "--export-release", preset_name])
 	if not output_path.is_empty():
 		args.append(output_path)
-
-	var output_lines: Array = []
-	var exit_code := OS.execute(godot_bin, args, output_lines, true)
-
-	return {
-		"data": {
-			"preset_name": preset_name,
-			"output_path": output_path,
-			"is_debug": is_debug,
-			"exit_code": exit_code,
-			"output": "".join(output_lines),
-			"command": "%s %s" % [godot_bin, " ".join(args)],
-		}
-	}
+	return _run_godot_deferred(_connection, params, args, float(params.get("timeout_sec", 600.0)), {
+		"preset_name": preset_name, "output_path": output_path, "is_debug": is_debug,
+	})

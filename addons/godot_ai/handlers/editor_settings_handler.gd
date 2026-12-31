@@ -17,14 +17,14 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 func get_setting(params: Dictionary) -> Dictionary:
 	var setting_name: String = params.get("setting_name", "")
 	if setting_name.is_empty():
-		return {"error": "setting_name is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "setting_name is required")
 
 	var settings := EditorInterface.get_editor_settings()
 	if settings == null:
-		return {"error": "EditorSettings not available", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "EditorSettings not available")
 
 	if not settings.has_setting(setting_name):
-		return {"error": "Setting not found: %s" % setting_name, "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Setting not found: %s" % setting_name)
 
 	return {
 		"success": true,
@@ -36,11 +36,11 @@ func get_setting(params: Dictionary) -> Dictionary:
 func set_setting(params: Dictionary) -> Dictionary:
 	var setting_name: String = params.get("setting_name", "")
 	if setting_name.is_empty() or not params.has("value"):
-		return {"error": "setting_name and value are required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "setting_name and value are required")
 
 	var settings := EditorInterface.get_editor_settings()
 	if settings == null:
-		return {"error": "EditorSettings not available", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "EditorSettings not available")
 
 	settings.set_setting(setting_name, params["value"])
 	return {
@@ -54,7 +54,7 @@ func list_settings(params: Dictionary) -> Dictionary:
 	var prefix: String = params.get("prefix", "")
 	var settings := EditorInterface.get_editor_settings()
 	if settings == null:
-		return {"error": "EditorSettings not available", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "EditorSettings not available")
 
 	var matching_keys: Array = []
 	for p in settings.get_property_list():
@@ -73,7 +73,7 @@ func list_settings(params: Dictionary) -> Dictionary:
 func get_editor_paths(params: Dictionary) -> Dictionary:
 	var paths := EditorInterface.get_editor_paths()
 	if paths == null:
-		return {"error": "EditorPaths not available", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "EditorPaths not available")
 
 	return {
 		"success": true,

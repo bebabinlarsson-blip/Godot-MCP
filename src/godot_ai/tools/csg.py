@@ -39,7 +39,7 @@ def register_csg_tools(mcp: FastMCP) -> None:
         tool_name="csg_manage",
         description=_DESCRIPTION,
         ops={
-            "csg_create":        csg_handlers.csg_create,
+            "csg_create": csg_handlers.csg_create,
             "csg_set_operation": csg_handlers.csg_set_operation,
         },
     )

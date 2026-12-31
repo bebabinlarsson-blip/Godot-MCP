@@ -82,7 +82,7 @@ def _seed_installer_scripts(plugin: Path) -> None:
         if relative in seen:
             continue
         seen.add(relative)
-        source = ROOT / "plugin/addons/godot_ai" / relative
+        source = ROOT / "addons/godot_ai" / relative
         target = plugin / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.is_file():
@@ -99,7 +99,7 @@ def _seed_installer_scripts(plugin: Path) -> None:
 
 def _repository(root: Path, public_key: str) -> tuple[Path, str]:
     repo = root / "repo"
-    plugin = repo / "plugin/addons/godot_ai"
+    plugin = repo / "addons/godot_ai"
     (plugin / "utils").mkdir(parents=True)
     (plugin / "plugin.cfg").write_text('[plugin]\nversion="4.0.0"\n', encoding="utf-8")
     (plugin / "plugin.gd").write_text("@tool\nextends EditorPlugin\n", encoding="utf-8")
@@ -107,7 +107,7 @@ def _repository(root: Path, public_key: str) -> tuple[Path, str]:
         f'const RELEASE_SIGNING_PUBLIC_KEY_PEM := """{public_key}"""\n', encoding="utf-8"
     )
     shutil.copyfile(
-        ROOT / "plugin/addons/godot_ai/utils/uv_resolution_policy.gd",
+        ROOT / "addons/godot_ai/utils/uv_resolution_policy.gd",
         plugin / "utils/uv_resolution_policy.gd",
     )
     _seed_installer_scripts(plugin)
@@ -125,12 +125,15 @@ def _repository(root: Path, public_key: str) -> tuple[Path, str]:
     (plugin / "plugin.gd").write_text(
         "@tool\nextends EditorPlugin\n## final v3\n", encoding="utf-8"
     )
+    v3_plugin = repo / v4_release.V3_FALLBACK_SOURCE
+    shutil.copytree(plugin, v3_plugin)
     _run("git", "add", "plugin", cwd=repo)
     _run("git", "commit", "-q", "-m", "final v3", cwd=repo)
     _run("git", "tag", v4_release.FINAL_V3_REF, cwd=repo)
+    _run("git", "rm", "-rfq", "plugin", cwd=repo)
     (plugin / "plugin.cfg").write_bytes(v4_config)
     (plugin / "plugin.gd").write_bytes(v4_script)
-    _run("git", "add", "plugin", "migration_bridge", "pyproject.toml", cwd=repo)
+    _run("git", "add", "addons", "migration_bridge", "pyproject.toml", cwd=repo)
     _run("git", "commit", "-q", "-m", "fixture", cwd=repo)
     source = _run("git", "rev-parse", "HEAD", cwd=repo).decode().strip()
     _run("git", "tag", "v4.0.0", cwd=repo)
@@ -138,7 +141,7 @@ def _repository(root: Path, public_key: str) -> tuple[Path, str]:
 
 
 def test_standalone_key_matches_the_pre_v4_updater_key():
-    source = ROOT / "plugin/addons/godot_ai/utils/update_manager.gd"
+    source = ROOT / "addons/godot_ai/utils/update_manager.gd"
     v4_release._validate_embedded_public_key(source.read_bytes())
     assert (
         v4_release.PUBLIC_KEY_SPKI_SHA256
@@ -149,19 +152,19 @@ def test_standalone_key_matches_the_pre_v4_updater_key():
 
 
 def test_standalone_key_validation_accepts_a_crlf_checkout():
-    source = ROOT / "plugin/addons/godot_ai/utils/update_manager.gd"
+    source = ROOT / "addons/godot_ai/utils/update_manager.gd"
     lf_source = source.read_bytes().replace(b"\r\n", b"\n")
     v4_release._validate_embedded_public_key(lf_source.replace(b"\n", b"\r\n"))
 
 
 def test_standalone_key_validation_rejects_ambiguous_line_endings():
-    source = ROOT / "plugin/addons/godot_ai/utils/update_manager.gd"
+    source = ROOT / "addons/godot_ai/utils/update_manager.gd"
     with pytest.raises(v4_release.ReleaseError, match="unsupported line endings"):
         v4_release._validate_embedded_public_key(source.read_bytes().replace(b"\n", b"\r"))
 
 
 def test_release_packager_enforces_the_signed_plugin_uv_trust_root():
-    source = ROOT / "plugin/addons/godot_ai/utils/uv_resolution_policy.gd"
+    source = ROOT / "addons/godot_ai/utils/uv_resolution_policy.gd"
     v4_release._validate_uv_resolution_policy(source.read_bytes())
     counterfeit = source.read_text(encoding="utf-8").replace(
         'const PUBLIC_INDEX := "https://pypi.org/simple"',
@@ -338,7 +341,7 @@ def test_release_set_adds_one_deterministic_signed_v3_migration_capsule(signed_r
             # Compare with the committed blob, not the working tree: a Windows
             # checkout with autocrlf carries CRLF copies of LF blobs.
             committed = v4_release._git_blob(
-                signed_release["repo"], signed_release["source"], f"plugin/{member}", "test"
+                signed_release["repo"], signed_release["source"], member, "test"
             )
             assert package.read(member) == committed
         assert not any(name.endswith("bridge_exec.gd") for name in names)
@@ -423,7 +426,7 @@ def test_release_limits_match_every_self_update_acceptor():
     assert v4_release.MAX_ARCHIVE_SIZE == 64 * 1024 * 1024
     assert v4_release.MAX_TREE_SIZE == v4_release.MAX_ARCHIVE_SIZE
     assert v4_release.MAX_MANIFEST_SIZE == 1024 * 1024
-    manager = (ROOT / "plugin/addons/godot_ai/utils/update_manager.gd").read_text(encoding="utf-8")
+    manager = (ROOT / "addons/godot_ai/utils/update_manager.gd").read_text(encoding="utf-8")
     assert "const MAX_ARCHIVE_SIZE_BYTES := 64 * 1024 * 1024" in manager
     assert "const MAX_MANIFEST_SIZE_BYTES := 1024 * 1024" in manager
     assert "ASSET_NAME: MAX_ARCHIVE_SIZE_BYTES" in manager
@@ -763,7 +766,7 @@ def test_build_refuses_linked_plugin_content(signed_release, tmp_path):
         "update-index",
         "--add",
         "--cacheinfo",
-        f"120000,{blob},plugin/addons/godot_ai/untracked.gd",
+        f"120000,{blob},addons/godot_ai/untracked.gd",
         cwd=repo,
     )
     _run("git", "commit", "-q", "-m", "linked fixture", cwd=repo)
@@ -785,13 +788,13 @@ def test_package_reads_exact_commit_and_ignores_all_workspace_bytes(signed_relea
     committed = _run(
         "git",
         "show",
-        f"{signed_release['source']}:plugin/addons/godot_ai/plugin.gd",
+        f"{signed_release['source']}:addons/godot_ai/plugin.gd",
         cwd=repo,
     )
-    (repo / ".git/info/exclude").write_text("plugin/addons/godot_ai/ignored.gd\n")
-    (repo / "plugin/addons/godot_ai/plugin.gd").write_text("workspace mutation\n")
-    (repo / "plugin/addons/godot_ai/untracked.gd").write_text("extends RefCounted\n")
-    (repo / "plugin/addons/godot_ai/ignored.gd").write_text("ignored bytes\n")
+    (repo / ".git/info/exclude").write_text("addons/godot_ai/ignored.gd\n")
+    (repo / "addons/godot_ai/plugin.gd").write_text("workspace mutation\n")
+    (repo / "addons/godot_ai/untracked.gd").write_text("extends RefCounted\n")
+    (repo / "addons/godot_ai/ignored.gd").write_text("ignored bytes\n")
     (repo / "pyproject.toml").write_text('[project]\nversion="9.9.9"\n', encoding="utf-8")
 
     archive, _manifest = v4_release.package_release(
@@ -863,11 +866,11 @@ def test_workspace_mutation_after_source_check_cannot_enter_package(
 ):
     repo = tmp_path / "repo"
     shutil.copytree(signed_release["repo"], repo)
-    plugin = repo / "plugin/addons/godot_ai/plugin.gd"
+    plugin = repo / "addons/godot_ai/plugin.gd"
     committed = _run(
         "git",
         "show",
-        f"{signed_release['source']}:plugin/addons/godot_ai/plugin.gd",
+        f"{signed_release['source']}:addons/godot_ai/plugin.gd",
         cwd=repo,
     )
     validate = v4_release._validate_source

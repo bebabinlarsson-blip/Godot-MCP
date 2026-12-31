@@ -53,9 +53,7 @@ async def skeleton_scaffold_bone_attachment(
         "bone_name": bone_name,
         "name": name,
     }
-    return await runtime.send_command(
-        "skeleton_scaffold_bone_attachment", params, timeout=10.0
-    )
+    return await runtime.send_command("skeleton_scaffold_bone_attachment", params, timeout=10.0)
 
 
 async def skeleton_scaffold_ragdoll(

@@ -813,7 +813,7 @@ func _effect_probe(payload: Dictionary) -> Dictionary:
 		var ws_port := int(live.get("ws_port", 0))
 		if _server_status_compatibility(version, expected_version, ws_port, expected_ws_port).get("compatible", false):
 			if disposition == "owned" and (
-				not PortResolver.find_all_pids_on_port(port).has(int(grant.process_id()))
+				not _serves_port(port, int(grant.process_id()), live)
 				or not grant.matches(int(grant.process_id()), PortResolver.process_fingerprint(int(grant.process_id())))
 			):
 				return _blocked_probe_result("process_authority_mismatch", port, live, false,
@@ -1062,7 +1062,7 @@ func _effect_prove(payload: Dictionary) -> Dictionary:
 	var pid := PortResolver.read_pid_file(str(payload.get("pid_file", "")))
 	if pid <= 1:
 		return {"pending": true, "reason": "pid_file"}
-	if not PortResolver.find_all_pids_on_port(port).has(pid):
+	if not _serves_port(port, pid, live):
 		return {"pending": true, "reason": "listener_pid"}
 	if first_snapshot == null or pid != hinted_pid:
 		first_snapshot = (
@@ -1088,7 +1088,7 @@ func _effect_prove(payload: Dictionary) -> Dictionary:
 		return {"pending": true, "reason": "identity_unavailable"}
 	if (
 		PortResolver.read_pid_file(str(payload.get("pid_file", ""))) != pid
-		or not PortResolver.find_all_pids_on_port(port).has(pid)
+		or not _serves_port(port, pid, final_live)
 		or not PortResolver.process_descends_from(pid, launch_pid, final_snapshot)
 		or not PortResolver.pid_cmdline_is_godot_ai(pid, final_snapshot)
 		or PortResolver.process_fingerprint(pid, final_snapshot) != fingerprint
@@ -1303,7 +1303,6 @@ func _launched_server_kill_grant(payload: Dictionary, launch_pid: int) -> Dictio
 		server_pid <= 1
 		or server_pid == launch_pid
 		or not PortResolver.process_descends_from(server_pid, launch_pid)
-		or not PortResolver.find_all_pids_on_port(port).has(server_pid)
 	):
 		return {}
 	var capability := _read_capability(port)
@@ -1315,7 +1314,7 @@ func _launched_server_kill_grant(payload: Dictionary, launch_pid: int) -> Dictio
 	var live := _probe_with_capability(
 		port, capability, int(payload.get("timeout_ms", DEFAULT_PROBE_TIMEOUT_MS))
 	)
-	if not _authenticated_status_matches_record(live, capability):
+	if not _authenticated_status_matches_record(live, capability) or not _serves_port(port, server_pid, live):
 		return {}
 	var exact := PortResolver.capture_process_kill_grant(server_pid, true)
 	if exact.is_empty():
@@ -1323,7 +1322,7 @@ func _launched_server_kill_grant(payload: Dictionary, launch_pid: int) -> Dictio
 	if (
 		PortResolver.read_pid_file(str(payload.get("pid_file", ""))) != server_pid
 		or not PortResolver.process_descends_from(server_pid, launch_pid)
-		or not PortResolver.find_all_pids_on_port(port).has(server_pid)
+		or not _serves_port(port, server_pid, live)
 		or PortResolver.process_fingerprint(server_pid) != str(exact.fingerprint)
 	):
 		return {}
@@ -1400,16 +1399,15 @@ static func _probe_with_capability(port: int, capability: Dictionary, timeout_ms
 		result.error = "missing_capability"
 		return result
 	## Windows can otherwise spend the whole connect deadline on an unbound
-	## loopback port. This is only an unreachable probe; callers still check
-	## occupancy and prove any later listener before using it.
-	if OS.get_name() == "Windows" and PortResolver.can_bind_local_port(port):
-		## A wildcard listener may already own this port even when Windows lets
-		## a second loopback-only TCPServer bind succeed (SO_REUSEADDR). Confirm
-		## the full listener table before calling it unbound; godot-ai binds
-		## 0.0.0.0 when remote access is enabled.
-		if not PortResolver.is_port_in_use_via_scrape(port):
-			result.error = "port_unbound"
-			return result
+	## loopback port. A wildcard listener can coexist with a loopback bind, so
+	## a successful bind alone does not prove the port is unbound.
+	if (
+		OS.get_name() == "Windows"
+		and PortResolver.can_bind_local_port(port)
+		and not PortResolver.accepts_loopback_connection(port)
+	):
+		result.error = "port_unbound"
+		return result
 	var client := HTTPClient.new()
 	var error := client.connect_to_host("127.0.0.1", port)
 	if error != OK:
@@ -1472,6 +1470,7 @@ static func project_status_payload(parsed: Dictionary) -> Dictionary:
 		"ws_port": int(parsed.get("ws_port", 0)),
 		"instance_id": str(parsed.get("instance_id", "")),
 		"package_path": str(parsed.get("package_path", "")),
+		"pid": int(parsed.get("pid", 0)),
 	}
 	var leases: Variant = parsed.get("active_lease_count")
 	if leases is int or leases is float:
@@ -1482,6 +1481,16 @@ static func project_status_payload(parsed: Dictionary) -> Dictionary:
 	if telemetry is bool:
 		projected.telemetry_enabled = telemetry
 	return projected
+
+
+## Whether `pid` is the process behind the authenticated endpoint. Pass only a
+## `live` status that matched the private capability record: its PID then comes
+## from the listener itself and needs no OS port scrape. It never replaces the
+## lineage, brand and fingerprint checks that authorize a kill.
+static func _serves_port(port: int, pid: int, live: Dictionary) -> bool:
+	if pid > 1 and int(live.get("pid", 0)) == pid:
+		return true
+	return PortResolver.find_all_pids_on_port(port).has(pid)
 
 
 static func _authenticated_status_matches_record(live: Dictionary, capability: Dictionary) -> bool:
@@ -1609,7 +1618,6 @@ static func _server_flags(plan: Dictionary) -> Array[String]:
 		"--port", str(plan.http_port),
 		"--ws-port", str(plan.ws_port),
 		"--pid-file", str(plan.get("pid_file", "")),
-		"--allow-remote",
 	]
 	var startup_report := str(plan.get("startup_report", ""))
 	if not startup_report.is_empty():

@@ -12,6 +12,7 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
+from godot_ai.attach.ensure import LOOPBACK_TLS
 from godot_ai.transport.capability import validate_capability
 
 DEFAULT_LEASE_TTL_SECONDS = 30.0
@@ -313,10 +314,9 @@ class LeaseClient:
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
-            headers={
-                "Authorization": f"Bearer {validate_capability(self._capability_provider())}"
-            },
+            headers={"Authorization": f"Bearer {validate_capability(self._capability_provider())}"},
             timeout=self._request_timeout,
             transport=self._transport,
             trust_env=False,
+            verify=LOOPBACK_TLS,
         )

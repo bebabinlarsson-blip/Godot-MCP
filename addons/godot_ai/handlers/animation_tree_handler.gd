@@ -14,39 +14,15 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func scaffold_state_machine(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var at := AnimationTree.new()
 	at.name = params.get("node_name", "AnimationTree")
@@ -57,12 +33,12 @@ func scaffold_state_machine(params: Dictionary) -> Dictionary:
 	if not anim_player.is_empty():
 		at.anim_player = NodePath(anim_player)
 
-	parent.add_child(at)
-	at.owner = scene_root
+	_add_to_scene(parent, at, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(at.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(at),
 		"root_type": "AnimationNodeStateMachine"
 	}
 
@@ -70,21 +46,21 @@ func scaffold_state_machine(params: Dictionary) -> Dictionary:
 func add_state(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var tree_path: String = params.get("tree_path", "")
-	var tree_node: Node = _resolve_node(scene_root, tree_path)
+	var tree_node: Node = _find_scene_node(scene_root, tree_path)
 	if not tree_node is AnimationTree:
-		return {"error": "Target node is not an AnimationTree: %s" % tree_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Target node is not an AnimationTree: %s" % tree_path)
 
 	var at: AnimationTree = tree_node
 	if not at.tree_root is AnimationNodeStateMachine:
-		return {"error": "AnimationTree root is not an AnimationNodeStateMachine", "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "AnimationTree root is not an AnimationNodeStateMachine")
 
 	var sm: AnimationNodeStateMachine = at.tree_root
 	var state_name: String = params.get("state_name", "")
 	if state_name.is_empty():
-		return {"error": "state_name is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "state_name is required")
 
 	var anim_name: String = params.get("animation_name", "")
 	var node_anim := AnimationNodeAnimation.new()
@@ -109,16 +85,16 @@ func add_state(params: Dictionary) -> Dictionary:
 func add_transition(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var tree_path: String = params.get("tree_path", "")
-	var tree_node: Node = _resolve_node(scene_root, tree_path)
+	var tree_node: Node = _find_scene_node(scene_root, tree_path)
 	if not tree_node is AnimationTree:
-		return {"error": "Target node is not an AnimationTree: %s" % tree_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Target node is not an AnimationTree: %s" % tree_path)
 
 	var at: AnimationTree = tree_node
 	if not at.tree_root is AnimationNodeStateMachine:
-		return {"error": "AnimationTree root is not an AnimationNodeStateMachine", "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "AnimationTree root is not an AnimationNodeStateMachine")
 
 	var sm: AnimationNodeStateMachine = at.tree_root
 	var from_state: String = params.get("from_state", "")
@@ -126,7 +102,7 @@ func add_transition(params: Dictionary) -> Dictionary:
 	var auto_advance: bool = params.get("auto_advance", false)
 
 	if from_state.is_empty() or to_state.is_empty():
-		return {"error": "from_state and to_state are required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "from_state and to_state are required")
 
 	var tr := AnimationNodeStateMachineTransition.new()
 	tr.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO if auto_advance else AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED
@@ -144,12 +120,12 @@ func add_transition(params: Dictionary) -> Dictionary:
 func scaffold_blend_tree(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent: Node = _resolve_node(scene_root, parent_path)
+	var parent: Node = _find_scene_node(scene_root, parent_path)
 	if parent == null:
-		return {"error": "Parent node not found: %s" % parent_path, "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
 	var at := AnimationTree.new()
 	at.name = params.get("node_name", "AnimationTreeBlend")
@@ -160,12 +136,12 @@ func scaffold_blend_tree(params: Dictionary) -> Dictionary:
 	if not anim_player.is_empty():
 		at.anim_player = NodePath(anim_player)
 
-	parent.add_child(at)
-	at.owner = scene_root
+	_add_to_scene(parent, at, scene_root)
 
 	return {
 		"success": true,
-		"node_path": str(at.get_path()),
+		"undoable": true,
+		"node_path": _scene_path(at),
 		"root_type": "AnimationNodeBlendTree"
 	}
 
@@ -173,12 +149,12 @@ func scaffold_blend_tree(params: Dictionary) -> Dictionary:
 func get_tree_info(params: Dictionary) -> Dictionary:
 	var scene_root := _get_scene_root()
 	if scene_root == null:
-		return {"error": "No edited scene root available", "code": ErrorCodes.NODE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "No edited scene root available")
 
 	var tree_path: String = params.get("tree_path", "")
-	var tree_node: Node = _resolve_node(scene_root, tree_path)
+	var tree_node: Node = _find_scene_node(scene_root, tree_path)
 	if not tree_node is AnimationTree:
-		return {"error": "Target node is not an AnimationTree: %s" % tree_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Target node is not an AnimationTree: %s" % tree_path)
 
 	var at: AnimationTree = tree_node
 	var root_class := ""

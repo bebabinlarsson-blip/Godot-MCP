@@ -357,4 +357,3 @@ async def test_game_simulate_input():
     assert steps[1]["action"] == "move_right"
     assert steps[1]["pressed"] is False
     assert steps[1]["at_frame"] == 60
-

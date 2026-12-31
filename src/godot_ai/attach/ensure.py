@@ -9,6 +9,7 @@ import json
 import os
 import re
 import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -54,6 +55,10 @@ REPLACEMENT_GRACE_SECONDS = 5.0
 DEFAULT_PROBE_TIMEOUT_SECONDS = 1.0
 MAX_STATUS_RESPONSE_BYTES = 64 * 1024
 RUNTIME_DIR_ENV = "GODOT_AI_RUNTIME_DIR"
+# The backend is plain HTTP on loopback. An HTTP client otherwise loads the CA
+# bundle each time it is built (about 20 ms). This context trusts no
+# certificate, so an https URL here fails instead of going unverified.
+LOOPBACK_TLS = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 
 class ProcessHandle(Protocol):
@@ -339,7 +344,9 @@ async def probe_backend(
     capability = pinned or record.http
     try:
         async with asyncio.timeout(timeout):
-            async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+            async with httpx.AsyncClient(
+                timeout=timeout, trust_env=False, verify=LOOPBACK_TLS
+            ) as client:
                 for attempt in range(2):
                     try:
                         response, body = await _bounded_status_request(

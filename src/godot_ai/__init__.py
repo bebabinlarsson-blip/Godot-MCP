@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import errno
-import json
 import os
 import socket
 import sys
@@ -172,38 +171,6 @@ def _wait_for_port_seconds() -> float:
         return 0.0
 
 
-def _add_tunnel_argument(parser: argparse.ArgumentParser) -> None:
-    """Add the legacy server-mode tunnel option with the shared provider default."""
-    from godot_ai.transport.tunnel import DEFAULT_TUNNEL_PROVIDER
-
-    parser.add_argument(
-        "--tunnel",
-        nargs="?",
-        const=DEFAULT_TUNNEL_PROVIDER,
-        choices=[
-            "cloudflare",
-            "cloudflare-named",
-            "tailscale-funnel",
-            "serveo",
-            "ngrok",
-            "ssh",
-            "pinggy",
-            "localhost.run",
-            "manual",
-        ],
-        default=None,
-        help=(
-            "Start automated public HTTPS tunnel for remote cloud access "
-            f"(default: {DEFAULT_TUNNEL_PROVIDER}; anonymous URLs can change after reconnect)."
-        ),
-    )
-
-
-def _uses_automatic_tunnel(provider: str | None) -> bool:
-    """Whether a provider selection should bind the server for a public tunnel."""
-    return provider not in (None, "manual")
-
-
 def main(argv: Sequence[str] | None = None) -> None:
     from godot_ai.runtime_dependencies import verify_runtime_dependencies
 
@@ -214,69 +181,6 @@ def main(argv: Sequence[str] | None = None) -> None:
 
         attach_main(effective_argv[1:])
         return
-
-    if effective_argv[:1] == ["tunnel"]:
-        from godot_ai.transport.tunnel import (
-            DEFAULT_TUNNEL_PROVIDER,
-            diagnose_named_tunnel,
-            run_tunnel_forever,
-        )
-
-        if effective_argv[1:2] == ["doctor"]:
-            doctor_parser = argparse.ArgumentParser(prog="godot-ai tunnel doctor")
-            doctor_parser.add_argument("--port", type=int, default=8000)
-            doctor_parser.add_argument("--local-only", action="store_true")
-            doctor_args = doctor_parser.parse_args(effective_argv[2:])
-            report = diagnose_named_tunnel(doctor_args.port, not doctor_args.local_only)
-            print(json.dumps(report, indent=2))
-            if not report["ready"]:
-                raise SystemExit(1)
-            return
-
-        tunnel_parser = argparse.ArgumentParser(
-            prog="godot-ai tunnel",
-            description="Start public cloud tunnel for remote ChatGPT access",
-        )
-        tunnel_parser.add_argument(
-            "--port",
-            type=int,
-            default=8000,
-            help="Local port to tunnel (default: 8000)",
-        )
-        tunnel_parser.add_argument(
-            "--provider",
-            choices=[
-                "localhost.run",
-                "serveo",
-                "cloudflare",
-                "cloudflare-named",
-                "tailscale-funnel",
-                "ngrok",
-                "ssh",
-                "pinggy",
-            ],
-            default=DEFAULT_TUNNEL_PROVIDER,
-            help=(
-                f"Tunnel provider (default: {DEFAULT_TUNNEL_PROVIDER}; anonymous "
-                "URLs may change after reconnect. Use cloudflare-named for a "
-                "Cloudflare hostname configured in your account, or "
-                "tailscale-funnel for a stable free *.ts.net address.)"
-            ),
-        )
-        t_args = tunnel_parser.parse_args(effective_argv[1:])
-
-        def _on_connect(info):
-            print("==================================================================", flush=True)
-            print(f"GODOT AI PUBLIC HTTPS ACCESS READY ({info.provider})", flush=True)
-            print(f"Public Link: {info.public_url}", flush=True)
-            print(f"OpenAPI Schema: {info.openapi_url}", flush=True)
-            print("Share this public endpoint with your configured MCP client", flush=True)
-            print("==================================================================", flush=True)
-
-        run_tunnel_forever(t_args.port, t_args.provider, on_connect=_on_connect)
-        return
-
-    from godot_ai.transport.tunnel import DEFAULT_TUNNEL_PROVIDER
 
     parser = argparse.ArgumentParser(
         description="Godot AI server",
@@ -353,8 +257,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "(unforgeable) falling inside these networks ONLY — the Host header "
             "is range-checked too but is not the authority, and browser Origin "
             "/ Sec-Fetch-Site checks stay on. Omit for the default loopback-only "
-            "behavior. Prefer an SSH tunnel / Tailscale on untrusted networks; "
-            "only name ranges you trust."
+            "behavior. Only name ranges you trust."
         ),
     )
     parser.add_argument(
@@ -368,69 +271,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "a client's hard tool-count cap (Antigravity limits to 100)."
         ),
     )
-    _add_tunnel_argument(parser)
-    parser.add_argument(
-        "--auth-token",
-        default=None,
-        help="Bearer token for REST gateway and cloud tunnel endpoints.",
-    )
-    parser.add_argument(
-        "--allow-remote",
-        action="store_true",
-        help="Allow connections from outside localhost (e.g. cloud tunnels or internet).",
-    )
     args = parser.parse_args(effective_argv)
-
-    if args.auth_token:
-        os.environ["GODOT_AI_AUTH_TOKEN"] = args.auth_token
-
-    if args.tunnel and args.transport == "stdio":
-        args.transport = "streamable-http"
-
-    if getattr(args, "tunnel", None):
-        probe_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        probe_sock.settimeout(1.0)
-        server_already_running = False
-        try:
-            probe_sock.connect(("127.0.0.1", args.port))
-            probe_sock.close()
-            server_already_running = True
-        except OSError:
-            pass
-
-        if server_already_running:
-            if args.tunnel == "manual":
-                print(
-                    f"Godot AI server is already active on port {args.port}; "
-                    "configure your manual tunnel to forward to 127.0.0.1.",
-                    flush=True,
-                )
-                return
-
-            from godot_ai.transport.tunnel import run_tunnel_forever
-
-            print(
-                f"Godot AI server is already active on port {args.port} "
-                "(managed by Godot Editor).",
-                flush=True,
-            )
-            print("Starting public tunnel to forward to active server...", flush=True)
-
-            def _on_connect(info):
-                print("=" * 66, flush=True)
-                print(f"GODOT AI PUBLIC HTTPS ACCESS READY ({info.provider})", flush=True)
-                print(f"Public Link: {info.public_url}", flush=True)
-                print(f"OpenAPI Schema: {info.openapi_url}", flush=True)
-                print("Share this link with ChatGPT Web / Work Mode / Code Interpreter",
-                      flush=True)
-                print("=" * 66, flush=True)
-
-            run_tunnel_forever(
-                args.port,
-                args.tunnel or DEFAULT_TUNNEL_PROVIDER,
-                on_connect=_on_connect,
-            )
-            return
 
     from godot_ai.tools.domains import parse_exclude_list
 
@@ -499,23 +340,17 @@ def _serve(
 ) -> None:
     from godot_ai.transport.origin_guard import bind_host_for_networks
 
-    auto_tunnel = _uses_automatic_tunnel(getattr(args, "tunnel", None))
-    allow_remote = getattr(args, "allow_remote", False) or auto_tunnel
-    if (allow_host_networks or allow_remote) and args.transport in ("sse", "streamable-http"):
+    if allow_host_networks and args.transport in ("sse", "streamable-http"):
         import fastmcp
 
-        fastmcp.settings.host = (
-            "0.0.0.0" if allow_remote else bind_host_for_networks(allow_host_networks)
-        )
+        fastmcp.settings.host = bind_host_for_networks(allow_host_networks)
 
     ## #647: fail fast — with a recognizable message and exit code — when a
     ## foreign process holds a port we need, instead of uvicorn's opaque bind
     ## error (HTTP) or a half-ready HTTP process without its editor bridge.
     held_http = held_ws = None
     if args.transport in ("sse", "streamable-http"):
-        if allow_remote:
-            http_host = "0.0.0.0"
-        elif allow_host_networks:
+        if allow_host_networks:
             http_host = bind_host_for_networks(allow_host_networks)
         else:
             http_host = "127.0.0.1"
@@ -563,7 +398,6 @@ def _serve(
         owner_pid=owner_pid,
         allow_host_networks=allow_host_networks,
         ws_socket=held_ws,
-        allow_remote=getattr(args, "allow_remote", False) or auto_tunnel,
     )
 
     transport_kwargs = {}
@@ -580,26 +414,5 @@ def _serve(
         transport_kwargs["uvicorn_config"] = hardened_uvicorn_config(
             access_log=http_access_log_enabled()
         )
-
-    if auto_tunnel:
-        import threading
-
-        from godot_ai.transport.tunnel import DEFAULT_TUNNEL_PROVIDER, run_tunnel_forever
-
-        def _on_connect(info):
-            print("==================================================================", flush=True)
-            print(f"GODOT AI PUBLIC HTTPS ACCESS READY ({info.provider})", flush=True)
-            print(f"Public Link: {info.public_url}", flush=True)
-            print(f"OpenAPI Schema: {info.openapi_url}", flush=True)
-            print("Share this link with ChatGPT Web / Work Mode / Code Interpreter", flush=True)
-            print("==================================================================", flush=True)
-
-        tunnel_thread = threading.Thread(
-            target=run_tunnel_forever,
-            args=(args.port, args.tunnel or DEFAULT_TUNNEL_PROVIDER),
-            kwargs={"on_connect": _on_connect},
-            daemon=True,
-        )
-        tunnel_thread.start()
 
     server.run(transport=args.transport, **transport_kwargs)

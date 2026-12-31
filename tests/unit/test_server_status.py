@@ -1,4 +1,5 @@
 import asyncio
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -72,6 +73,7 @@ def test_status_route_reports_live_server_version():
     instance_id = payload.pop("instance_id")
     catalog_hash = payload.pop("tool_catalog_hash")
     telemetry_enabled = payload.pop("telemetry_enabled")
+    assert payload.pop("pid") == os.getpid()
     assert payload == {
         "name": "godot-ai",
         "server_version": __version__,

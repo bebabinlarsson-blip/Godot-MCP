@@ -64,26 +64,28 @@ func handle_input(_event: InputEvent) -> void:
 	var sm_code := """class_name StateMachine
 extends Node
 
+const BaseState := preload("state.gd")
+
 signal state_changed(old_state: String, new_state: String)
 
 @export var initial_state: NodePath
 
-var current_state: State = null
-var previous_state: State = null
+var current_state: BaseState = null
+var previous_state: BaseState = null
 var states: Dictionary = {}
 
 func _ready() -> void:
 	if owner != null:
 		await owner.ready
 	for child in get_children():
-		if child is State:
+		if child is BaseState:
 			var key: String = child.name.to_lower()
 			states[key] = child
 			child.state_machine = self
 			child.transitioned.connect(func(next_name: String, msg: Dictionary = {}): change_state(next_name, msg))
 	if not initial_state.is_empty():
 		var init_node = get_node_or_null(initial_state)
-		if init_node is State:
+		if init_node is BaseState:
 			current_state = init_node
 			current_state.enter()
 	elif not states.is_empty():
@@ -107,10 +109,10 @@ func change_state(target_state_name: String, msg: Dictionary = {}) -> void:
 	if not states.has(key):
 		push_warning("StateMachine: State '%s' does not exist." % target_state_name)
 		return
-	var new_state: State = states[key]
+	var new_state: BaseState = states[key]
 	if new_state == current_state:
 		return
-	var old_name := current_state.name if current_state else ""
+	var old_name: String = current_state.name if current_state else &""
 	if current_state:
 		current_state.exit()
 	previous_state = current_state
@@ -130,7 +132,7 @@ func change_state(target_state_name: String, msg: Dictionary = {}) -> void:
 			{
 				"name": "Idle",
 				"filename": "idle_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 func enter(_msg: Dictionary = {}) -> void:
 	pass
@@ -145,7 +147,7 @@ func update(_delta: float) -> void:
 			{
 				"name": "Move",
 				"filename": "move_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 func physics_update(_delta: float) -> void:
 	if Input.is_action_just_pressed("jump"):
@@ -160,7 +162,7 @@ func physics_update(_delta: float) -> void:
 			{
 				"name": "Jump",
 				"filename": "jump_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 func enter(_msg: Dictionary = {}) -> void:
 	pass
@@ -174,7 +176,7 @@ func physics_update(_delta: float) -> void:
 			{
 				"name": "Fall",
 				"filename": "fall_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 func physics_update(_delta: float) -> void:
 	var body = owner as CharacterBody2D
@@ -193,7 +195,7 @@ func physics_update(_delta: float) -> void:
 			state_configs.append({
 				"name": s_name,
 				"filename": s_file,
-				"code": """extends State
+				"code": """extends "state.gd"
 
 func enter(_msg: Dictionary = {}) -> void:
 	pass
@@ -213,7 +215,7 @@ func physics_update(_delta: float) -> void:
 			{
 				"name": "Idle",
 				"filename": "idle_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 @export var wander_timer: float = 2.0
 var _timer: float = 0.0
@@ -230,7 +232,7 @@ func update(delta: float) -> void:
 			{
 				"name": "Patrol",
 				"filename": "patrol_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 @export var patrol_duration: float = 3.0
 var _timer: float = 0.0
@@ -247,7 +249,7 @@ func update(delta: float) -> void:
 			{
 				"name": "Chase",
 				"filename": "chase_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 @export var attack_range: float = 40.0
 
@@ -259,7 +261,7 @@ func physics_update(_delta: float) -> void:
 			{
 				"name": "Attack",
 				"filename": "attack_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 @export var attack_duration: float = 0.6
 var _timer: float = 0.0
@@ -276,7 +278,7 @@ func update(delta: float) -> void:
 			{
 				"name": "Hurt",
 				"filename": "hurt_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 @export var recovery_time: float = 0.3
 var _timer: float = 0.0
@@ -293,7 +295,7 @@ func update(delta: float) -> void:
 			{
 				"name": "Dead",
 				"filename": "dead_state.gd",
-				"code": """extends State
+				"code": """extends "state.gd"
 
 func enter(_msg: Dictionary = {}) -> void:
 	var actor = owner
@@ -337,19 +339,13 @@ func enter(_msg: Dictionary = {}) -> void:
 					if st_script:
 						st_node.set_script(st_script)
 					sm_node.add_child(st_node)
-					st_node.owner = scene_root
 					if first_child_path.is_empty() and (initial_state_name.is_empty() or cfg["name"].to_lower() == initial_state_name.to_lower()):
 						first_child_path = NodePath(cfg["name"])
 
 				if not first_child_path.is_empty():
 					sm_node.set("initial_state", first_child_path)
 
-				_undo_redo.create_action("MCP: Scaffold StateMachine on '%s'" % target_node.name)
-				_undo_redo.add_do_method(target_node, "add_child", sm_node, true)
-				_undo_redo.add_do_method(sm_node, "set_owner", scene_root)
-				_undo_redo.add_do_reference(sm_node)
-				_undo_redo.add_undo_method(target_node, "remove_child", sm_node)
-				_undo_redo.commit_action()
+				_add_to_scene(target_node, sm_node, scene_root)
 
 				attached = true
 				sm_node_path = McpScenePath.from_node(sm_node, scene_root)
@@ -372,5 +368,10 @@ func enter(_msg: Dictionary = {}) -> void:
 			"states": state_names,
 			"attached_to_scene": attached,
 			"state_machine_node_path": sm_node_path,
+			"undoable": attached,
+			"reason": (
+				"Undo removes the nodes; the script files stay on disk"
+				if attached else "Only script files were written to disk"
+			),
 		}
 	}

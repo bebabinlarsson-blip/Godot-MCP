@@ -66,7 +66,7 @@ def test_port_isolation_preserves_reader_only_when_requested(
     tmp_path: Path, preserve: bool
 ) -> None:
     smoke = load_smoke_script()
-    addon = ROOT / "plugin" / "addons" / "godot_ai"
+    addon = ROOT / "addons" / "godot_ai"
     configurator = tmp_path / "client_configurator.gd"
     settings = tmp_path / "settings.gd"
     shutil.copyfile(addon / "client_configurator.gd", configurator)
@@ -174,7 +174,7 @@ def test_self_update_smoke_harness_prepares_fixture(tmp_path: Path) -> None:
     assert 'preflight.get("download_root", "")' in base_manager
     assert "_download_root = directory" in base_manager
     assert '"download_root": directory' in base_manager
-    production_manager = (ROOT / "plugin/addons/godot_ai/utils/update_manager.gd").read_text(
+    production_manager = (ROOT / "addons/godot_ai/utils/update_manager.gd").read_text(
         encoding="utf-8"
     )
 
@@ -1144,7 +1144,7 @@ def test_fixture_config_guard_executes_for_missing_wrong_and_expected_home(tmp_p
     if not godot:
         pytest.skip("Godot executable required to exercise the generated fixture guard")
     path = tmp_path / "configurator.gd"
-    shutil.copyfile(ROOT / "plugin/addons/godot_ai/client_configurator.gd", path)
+    shutil.copyfile(ROOT / "addons/godot_ai/client_configurator.gd", path)
     smoke.patch_isolated_client_launch(path, tmp_path / "client-sentinel")
     patched = path.read_text(encoding="utf-8")
     guard = _static_func_block(patched, "static func _self_update_smoke_config_error()")
@@ -1186,10 +1186,7 @@ func _initialize() -> void:
     assert "FIXTURE_CONFIG_GUARD_PASSED" in run.stdout
 
 
-
-def test_printed_manual_launcher_preserves_isolation_and_exact_argv(
-    tmp_path, monkeypatch, capsys
-):
+def test_printed_manual_launcher_preserves_isolation_and_exact_argv(tmp_path, monkeypatch, capsys):
     import runpy
 
     smoke = load_smoke_script()
@@ -1217,7 +1214,12 @@ def test_printed_manual_launcher_preserves_isolation_and_exact_argv(
         runpy.run_path(str(work / "launch-editor.py"), run_name="__main__")
     assert exited.value.code == 7
     assert captured["command"] == [
-        godot, "--editor", "--path", str(project), "--log-file", str(log)
+        godot,
+        "--editor",
+        "--path",
+        str(project),
+        "--log-file",
+        str(log),
     ]
     expected = smoke.godot_child_environment(project)
     assert all(captured["environment"][key] == value for key, value in expected.items())
@@ -1226,12 +1228,20 @@ def test_printed_manual_launcher_preserves_isolation_and_exact_argv(
     assert os.environ["CODEX_HOME"] == "host-must-not-be-used"
 
 
-@pytest.mark.parametrize("match_count,version,expected", [
-    (0, "4.0.5", "found 0"), (2, "4.0.5", "found 2"),
-    (1, "4.0.4", "updated plugin version '4.0.4'; expected server version '4.0.5'"),
-])
+@pytest.mark.parametrize(
+    "match_count,version,expected",
+    [
+        (0, "4.0.5", "found 0"),
+        (2, "4.0.5", "found 2"),
+        (1, "4.0.4", "updated plugin version '4.0.4'; expected server version '4.0.5'"),
+    ],
+)
 async def test_attached_agent_poll_errors_identify_mismatch(
-    tmp_path, monkeypatch, match_count, version, expected,
+    tmp_path,
+    monkeypatch,
+    match_count,
+    version,
+    expected,
 ):
     from types import SimpleNamespace
 
@@ -1239,14 +1249,15 @@ async def test_attached_agent_poll_errors_identify_mismatch(
 
     from tests.integration import _self_update_fixture as fixture
 
-    agent = fixture.AttachedAgent(tmp_path, 18000, 19000,
-                                  capability_dir=tmp_path, environment={})
+    agent = fixture.AttachedAgent(tmp_path, 18000, 19000, capability_dir=tmp_path, environment={})
     (tmp_path / fixture.PRE_INSTANCE_ID_FILE).write_text("nonce", encoding="utf-8")
     (tmp_path / fixture.POST_UPDATE_STATUS_FILE).write_text(
-        json.dumps({"server_version": "4.0.5"}), encoding="utf-8",
+        json.dumps({"server_version": "4.0.5"}),
+        encoding="utf-8",
     )
-    monkeypatch.setattr(fixture, "read_capabilities",
-                        lambda *_args: SimpleNamespace(instance_nonce="nonce"))
+    monkeypatch.setattr(
+        fixture, "read_capabilities", lambda *_args: SimpleNamespace(instance_nonce="nonce")
+    )
 
     class Client:
         def __init__(self, *_args, **_kwargs):
@@ -1262,10 +1273,14 @@ async def test_attached_agent_poll_errors_identify_mismatch(
             if name == "session_manage":
                 if match_count != 1:
                     agent._stop.set()
-                return SimpleNamespace(data={"sessions": [
-                    {"project_path": str(tmp_path), "session_id": f"fixture-{index}"}
-                    for index in range(match_count)
-                ]})
+                return SimpleNamespace(
+                    data={
+                        "sessions": [
+                            {"project_path": str(tmp_path), "session_id": f"fixture-{index}"}
+                            for index in range(match_count)
+                        ]
+                    }
+                )
             if name == "filesystem_manage":
                 agent._stop.set()
                 return SimpleNamespace(data={"content": f'[plugin]\nversion="{version}"\n'})

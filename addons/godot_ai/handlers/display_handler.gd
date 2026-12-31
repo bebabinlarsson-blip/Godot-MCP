@@ -15,30 +15,6 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func set_mode(params: Dictionary) -> Dictionary:
 	var mode_str: String = params.get("mode", "windowed").to_lower()
 	var mode := DisplayServer.WINDOW_MODE_WINDOWED
@@ -67,6 +43,8 @@ func set_mode(params: Dictionary) -> Dictionary:
 			"mode": mode_str,
 			"borderless": DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_BORDERLESS),
 			"always_on_top": DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP),
+			"undoable": false,
+			"reason": "Window and input state is not part of the scene",
 		}
 	}
 
@@ -135,7 +113,7 @@ func set_window_rect(params: Dictionary) -> Dictionary:
 			var cur_p := DisplayServer.window_get_position()
 			updated["position"] = [cur_p.x, cur_p.y]
 
-	return {"data": {"updated": updated}}
+	return {"data": {"updated": updated, "undoable": false, "reason": "Window and input state is not part of the scene"}}
 
 
 func set_vsync(params: Dictionary) -> Dictionary:
@@ -149,7 +127,7 @@ func set_vsync(params: Dictionary) -> Dictionary:
 		_: mode = DisplayServer.VSYNC_ENABLED
 
 	DisplayServer.window_set_vsync_mode(mode)
-	return {"data": {"vsync_mode": vsync_str}}
+	return {"data": {"vsync_mode": vsync_str, "undoable": false, "reason": "Window and input state is not part of the scene"}}
 
 
 func set_mouse_mode(params: Dictionary) -> Dictionary:
@@ -164,7 +142,7 @@ func set_mouse_mode(params: Dictionary) -> Dictionary:
 		_: mode = Input.MOUSE_MODE_VISIBLE
 
 	Input.set_mouse_mode(mode)
-	return {"data": {"mouse_mode": mode_str}}
+	return {"data": {"mouse_mode": mode_str, "undoable": false, "reason": "Window and input state is not part of the scene"}}
 
 
 func scaffold_subwindow(params: Dictionary) -> Dictionary:
@@ -173,7 +151,7 @@ func scaffold_subwindow(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "No active scene to scaffold subwindow in")
 
 	var parent_path: String = params.get("parent_path", "")
-	var parent := _resolve_node(scene_root, parent_path)
+	var parent := _find_scene_node(scene_root, parent_path)
 	if parent == null:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at %s" % parent_path)
 
@@ -205,24 +183,17 @@ func scaffold_subwindow(params: Dictionary) -> Dictionary:
 	win_node.transient = transient
 	win_node.exclusive = exclusive
 
-	if _undo_redo != null:
-		_undo_redo.create_action("Scaffold SubWindow " + win_name)
-		_undo_redo.add_do_method(parent, "add_child", win_node)
-		_undo_redo.add_do_property(win_node, "owner", scene_root)
-		_undo_redo.add_undo_method(parent, "remove_child", win_node)
-		_undo_redo.commit_action()
-	else:
-		parent.add_child(win_node)
-		win_node.owner = scene_root
+	_add_to_scene(parent, win_node, scene_root)
 
 	return {
 		"data": {
 			"window_name": str(win_node.name),
-			"window_path": str(win_node.get_path()),
+			"window_path": _scene_path(win_node),
 			"window_type": win_node.get_class(),
 			"title": title,
 			"size": [w, h],
 			"transient": transient,
 			"exclusive": exclusive,
+			"undoable": true,
 		}
 	}

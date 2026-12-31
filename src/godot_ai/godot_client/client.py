@@ -87,9 +87,7 @@ class GodotClient:
         self.ws_server = ws_server
         self._table = ws_server.registry
         self.default_hint_policy = (
-            _default_hint_policy_from_env()
-            if default_hint_policy is None
-            else default_hint_policy
+            _default_hint_policy_from_env() if default_hint_policy is None else default_hint_policy
         )
         if self.default_hint_policy not in _HINT_POLICIES:
             raise ValueError(f"Unknown diagnostic hint policy: {self.default_hint_policy!r}")
@@ -279,9 +277,7 @@ class GodotClient:
         if effective_hint_policy == "retain":
             return response.data
 
-        pending_new_errors, pending_new_warnings = self._table.consume_diagnostic_counts(
-            session_id
-        )
+        pending_new_errors, pending_new_warnings = self._table.consume_diagnostic_counts(session_id)
 
         if pending_new_errors > 0 or pending_new_warnings > 0:
             data = dict(response.data)

@@ -46,7 +46,6 @@ async def omni_execute_script(
     )
 
 
-
 async def reflection_call(
     runtime: DirectRuntime,
     target: Any,
@@ -132,7 +131,6 @@ async def reflection_instantiate(
     )
 
 
-
 async def ui_semantic_tree(
     runtime: DirectRuntime,
     max_depth: int = 8,
@@ -212,7 +210,7 @@ async def shader_create(
     """Create a new Shader (.gdshader) and optionally assign it as a ShaderMaterial to a node."""
     await require_writable_async(runtime)
     return await runtime.send_command(
-        "shader_create",
+        "omni_shader_create",
         {
             "shader_path": shader_path,
             "shader_type": shader_type,
@@ -235,7 +233,7 @@ async def mesh_create_primitive(
     """Create a 3D PrimitiveMesh (box, sphere, cylinder, plane, capsule, prism)."""
     await require_writable_async(runtime)
     return await runtime.send_command(
-        "mesh_create_primitive",
+        "omni_mesh_primitive",
         {
             "primitive_type": primitive_type,
             "node_name": node_name,
@@ -298,7 +296,6 @@ async def animation_preset_motion(
         },
         timeout=15.0,
     )
-
 
 
 async def mcp_ping(

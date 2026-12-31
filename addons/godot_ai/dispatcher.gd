@@ -329,8 +329,6 @@ func _dispatch(cmd: Dictionary) -> Dictionary:
 
 	var elapsed_ms: float = float(Time.get_ticks_msec() - start_ticks)
 	var bus_script: Variant = load("res://addons/godot_ai/utils/mcp_event_bus.gd")
-	if bus_script == null:
-		bus_script = load("res://addons/godot_omni/mcp_event_bus.gd")
 	if bus_script != null and bus_script.has_method("record_tool_call"):
 		bus_script.record_tool_call(command, raw_params, result, elapsed_ms)
 
@@ -361,7 +359,9 @@ static func _normalize_handler_result(raw_result: Variant) -> Dictionary:
 	if typeof(error_value) == TYPE_STRING:
 		var error_code := str(raw_result.get("code", ErrorCodes.INTERNAL_ERROR))
 		return ErrorCodes.make(error_code, str(error_value))
-	if typeof(raw_result.get("success")) == TYPE_BOOL:
+	## A crashed handler returns an empty dictionary, so any other plain
+	## dictionary is a real result that only lacks the envelope.
+	if not raw_result.is_empty() and error_value == null:
 		return {"data": raw_result}
 	return raw_result
 

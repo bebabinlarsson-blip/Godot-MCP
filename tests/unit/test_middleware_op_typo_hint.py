@@ -110,9 +110,7 @@ class TestHintOpTypoOnManage:
         except FastMCPValidationError as exc:
             fastmcp_exc = exc
         with pytest.raises(ToolError) as info:
-            await mw.on_call_tool(
-                _node_manage_typo_context(), await _raise_call_next(fastmcp_exc)
-            )
+            await mw.on_call_tool(_node_manage_typo_context(), await _raise_call_next(fastmcp_exc))
 
         _assert_get_children_hint(info.value)
 
@@ -129,9 +127,7 @@ class TestHintOpTypoOnManage:
             except FastMCPValidationError as exc:
                 fastmcp_exc = exc
         with pytest.raises(ToolError) as info:
-            await mw.on_call_tool(
-                _node_manage_typo_context(), await _raise_call_next(fastmcp_exc)
-            )
+            await mw.on_call_tool(_node_manage_typo_context(), await _raise_call_next(fastmcp_exc))
 
         _assert_get_children_hint(info.value)
 
@@ -148,9 +144,7 @@ class TestHintOpTypoOnManage:
 
         _assert_get_children_hint(info.value)
 
-    async def test_rewrites_tool_error_with_fastmcp_validation_cause(
-        self, register_node_manage
-    ):
+    async def test_rewrites_tool_error_with_fastmcp_validation_cause(self, register_node_manage):
         mw = HintOpTypoOnManage()
         pydantic_exc = _make_op_validation_error("get_childen", register_node_manage)
         try:
@@ -161,9 +155,7 @@ class TestHintOpTypoOnManage:
             except ToolError as exc:
                 tool_exc = exc
         with pytest.raises(ToolError) as info:
-            await mw.on_call_tool(
-                _node_manage_typo_context(), await _raise_call_next(tool_exc)
-            )
+            await mw.on_call_tool(_node_manage_typo_context(), await _raise_call_next(tool_exc))
 
         _assert_get_children_hint(info.value)
 
@@ -175,9 +167,7 @@ class TestHintOpTypoOnManage:
         except ToolError as exc:
             tool_exc = exc
         with pytest.raises(ToolError) as info:
-            await mw.on_call_tool(
-                _node_manage_typo_context(), await _raise_call_next(tool_exc)
-            )
+            await mw.on_call_tool(_node_manage_typo_context(), await _raise_call_next(tool_exc))
 
         _assert_get_children_hint(info.value)
 
@@ -192,15 +182,11 @@ class TestHintOpTypoOnManage:
             except ToolError as exc:
                 tool_exc = exc
         with pytest.raises(ToolError) as info:
-            await mw.on_call_tool(
-                _node_manage_typo_context(), await _raise_call_next(tool_exc)
-            )
+            await mw.on_call_tool(_node_manage_typo_context(), await _raise_call_next(tool_exc))
 
         _assert_get_children_hint(info.value)
 
-    async def test_rewrites_tool_error_with_fastmcp_validation_context(
-        self, register_node_manage
-    ):
+    async def test_rewrites_tool_error_with_fastmcp_validation_context(self, register_node_manage):
         mw = HintOpTypoOnManage()
         pydantic_exc = _make_op_validation_error("get_childen", register_node_manage)
         fastmcp_exc = FastMCPValidationError(str(pydantic_exc))
@@ -213,9 +199,7 @@ class TestHintOpTypoOnManage:
             except ToolError as exc:
                 tool_exc = exc
         with pytest.raises(ToolError) as info:
-            await mw.on_call_tool(
-                _node_manage_typo_context(), await _raise_call_next(tool_exc)
-            )
+            await mw.on_call_tool(_node_manage_typo_context(), await _raise_call_next(tool_exc))
 
         _assert_get_children_hint(info.value)
 

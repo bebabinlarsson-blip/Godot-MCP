@@ -78,7 +78,7 @@ def pair(tmp_path, signing_key, monkeypatch, pair_template):
 
 def _build_pair(root: Path, key: Path, public: str) -> tuple[Path, Path, str, str]:
     repo, _ = _repository(root, public)
-    readme = repo / "plugin/addons/godot_ai/README.md"
+    readme = repo / "addons/godot_ai/README.md"
     readme.write_text("runtime-inert documentation\n")
     # Source pair checks use the production canonical version line format.
     (repo / "pyproject.toml").write_text('[project]\nname = "godot-ai"\nversion = "4.0.0"\n')
@@ -88,7 +88,7 @@ def _build_pair(root: Path, key: Path, public: str) -> tuple[Path, Path, str, st
     _run("git", "tag", "-d", "v4.0.0", cwd=repo)
     _run("git", "tag", "v4.0.0", cwd=repo)
     readme.unlink()
-    for path in (repo / "pyproject.toml", repo / "plugin/addons/godot_ai/plugin.cfg"):
+    for path in (repo / "pyproject.toml", repo / "addons/godot_ai/plugin.cfg"):
         path.write_text(
             path.read_text(encoding="utf-8").replace("4.0.0", "4.0.1"), encoding="utf-8"
         )
@@ -259,7 +259,7 @@ def test_rejects_failed_or_wrong_workflow_runs(field, value):
 
 def test_b_may_not_hide_a_runtime_change(pair):
     repo, _, a, _ = pair
-    (repo / "plugin/addons/godot_ai/plugin.gd").write_text("@tool\nextends Node\n")
+    (repo / "addons/godot_ai/plugin.gd").write_text("@tool\nextends Node\n")
     _run("git", "add", ".", cwd=repo)
     _run("git", "commit", "--amend", "--no-edit", "-q", cwd=repo)
     b = _run("git", "rev-parse", "HEAD", cwd=repo).decode().strip()
@@ -1088,7 +1088,7 @@ BRIDGE_SCRIPTS = {
     "migration_fallback.gd",
     "plugin.gd",
 }
-UPDATER_SOURCE = support.ROOT / "plugin/addons/godot_ai/utils/update_manager.gd"
+UPDATER_SOURCE = support.ROOT / "addons/godot_ai/utils/update_manager.gd"
 PEM_BEGIN, PEM_END = b"-----BEGIN PUBLIC KEY-----", b"-----END PUBLIC KEY-----"
 # Any of these would mean the bridge left GDScript: a spawned process, uvx,
 # Python, an environment handoff, or a worker thread.
@@ -1145,7 +1145,7 @@ def test_capsule_embeds_the_installer_scripts_from_the_source_commit(pair):
         names = package.namelist()
         for relative in v4_release.MIGRATION_INSTALLER_SCRIPTS:
             member = f"{v4_release.PLUGIN_PREFIX}{relative}"
-            assert package.read(member) == _run("git", "show", f"{a}:plugin/{member}", cwd=repo)
+            assert package.read(member) == _run("git", "show", f"{a}:{member}", cwd=repo)
     assert not any("bridge_exec" in name for name in names)
     assert {f"{v4_release.PLUGIN_PREFIX}{name}" for name in BRIDGE_SCRIPTS} <= set(names)
 
@@ -1157,7 +1157,7 @@ def test_capsule_build_fails_when_an_installer_script_is_missing(
     key, public = signing_key
     _trust_fixture_key(monkeypatch, public)
     repo, _ = _repository(tmp_path, public)
-    (repo / "plugin/addons/godot_ai" / missing).unlink()
+    (repo / "addons/godot_ai" / missing).unlink()
     source = _commit_and_retag(repo, "drop installer script")
     with pytest.raises(v4_release.ReleaseError, match=re.escape(missing)):
         _build_set(repo, tmp_path / "out", key, source)
@@ -1168,7 +1168,7 @@ def test_capsule_carries_what_the_installer_preloads(tmp_path, signing_key, monk
     key, public = signing_key
     _trust_fixture_key(monkeypatch, public)
     repo, _ = _repository(tmp_path, public)
-    utils = repo / "plugin/addons/godot_ai/utils"
+    utils = repo / "addons/godot_ai/utils"
     installer = utils / "update_installer.gd"
     installer.write_text(
         installer.read_text(encoding="utf-8")

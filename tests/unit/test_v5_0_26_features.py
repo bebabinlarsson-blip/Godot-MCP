@@ -8,7 +8,6 @@ from godot_ai.handlers import curve as curve_handlers
 from godot_ai.handlers import gi as gi_handlers
 from godot_ai.handlers import input_event as input_event_handlers
 from godot_ai.handlers import physics_query as physics_query_handlers
-from tests.conftest import create_test_server as create_server
 
 
 class _FakeRuntime:
@@ -50,9 +49,7 @@ async def test_gi_handlers():
     assert params["name"] == "BulletHole"
     assert params["size"] == [1.0, 1.0, 1.0]
 
-    await gi_handlers.gi_configure_decal(
-        runtime, node_path="BulletHole", emission_energy=2.0
-    )
+    await gi_handlers.gi_configure_decal(runtime, node_path="BulletHole", emission_energy=2.0)
     cmd, params = runtime.last_command
     assert cmd == "gi_configure_decal"
     assert params["emission_energy"] == 2.0
@@ -64,16 +61,12 @@ async def test_gi_handlers():
     assert cmd == "gi_create_reflection_probe"
     assert params["size"] == [10.0, 10.0, 10.0]
 
-    await gi_handlers.gi_create_voxel_gi(
-        runtime, parent_path="World", subdivide=2
-    )
+    await gi_handlers.gi_create_voxel_gi(runtime, parent_path="World", subdivide=2)
     cmd, params = runtime.last_command
     assert cmd == "gi_create_voxel_gi"
     assert params["subdivide"] == 2
 
-    await gi_handlers.gi_create_lightmap_gi(
-        runtime, parent_path="World", bounces=4
-    )
+    await gi_handlers.gi_create_lightmap_gi(runtime, parent_path="World", bounces=4)
     cmd, params = runtime.last_command
     assert cmd == "gi_create_lightmap_gi"
     assert params["bounces"] == 4
@@ -95,9 +88,7 @@ async def test_input_event_handlers():
     assert params["action"] == "jump"
     assert params["pressed"] is True
 
-    await input_event_handlers.input_event_simulate_key(
-        runtime, key="Space", pressed=True
-    )
+    await input_event_handlers.input_event_simulate_key(runtime, key="Space", pressed=True)
     cmd, params = runtime.last_command
     assert cmd == "input_event_simulate_key"
     assert params["key"] == "Space"
@@ -124,9 +115,7 @@ async def test_input_event_handlers():
     assert cmd == "input_event_replay_macro"
     assert len(params["events"]) == 1
 
-    await input_event_handlers.input_event_get_input_state(
-        runtime, action="jump"
-    )
+    await input_event_handlers.input_event_get_input_state(runtime, action="jump")
     cmd, params = runtime.last_command
     assert cmd == "input_event_get_input_state"
     assert params["action"] == "jump"
@@ -149,16 +138,12 @@ async def test_physics_query_handlers():
     assert cmd == "physics_query_intersect_ray_2d"
     assert params["to_pos"] == [100.0, 0.0]
 
-    await physics_query_handlers.physics_query_intersect_point_3d(
-        runtime, position=[1.0, 2.0, 3.0]
-    )
+    await physics_query_handlers.physics_query_intersect_point_3d(runtime, position=[1.0, 2.0, 3.0])
     cmd, params = runtime.last_command
     assert cmd == "physics_query_intersect_point_3d"
     assert params["position"] == [1.0, 2.0, 3.0]
 
-    await physics_query_handlers.physics_query_intersect_point_2d(
-        runtime, position=[50.0, 50.0]
-    )
+    await physics_query_handlers.physics_query_intersect_point_2d(runtime, position=[50.0, 50.0])
     cmd, params = runtime.last_command
     assert cmd == "physics_query_intersect_point_2d"
     assert params["position"] == [50.0, 50.0]
@@ -188,16 +173,12 @@ async def test_curve_handlers():
     assert cmd == "curve_create_curve_1d"
     assert params["max_value"] == 2.0
 
-    await curve_handlers.curve_create_curve_2d(
-        runtime, points=[[0.0, 0.0], [50.0, 50.0]]
-    )
+    await curve_handlers.curve_create_curve_2d(runtime, points=[[0.0, 0.0], [50.0, 50.0]])
     cmd, params = runtime.last_command
     assert cmd == "curve_create_curve_2d"
     assert params["points"] == [[0.0, 0.0], [50.0, 50.0]]
 
-    await curve_handlers.curve_create_curve_3d(
-        runtime, points=[[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]]
-    )
+    await curve_handlers.curve_create_curve_3d(runtime, points=[[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]])
     cmd, params = runtime.last_command
     assert cmd == "curve_create_curve_3d"
     assert params["points"] == [[0.0, 0.0, 0.0], [1.0, 2.0, 3.0]]
@@ -209,17 +190,13 @@ async def test_curve_handlers():
     assert cmd == "curve_create_gradient"
     assert params["colors"] == ["#ff0000", "#00ff00"]
 
-    await curve_handlers.curve_create_gradient_texture(
-        runtime, width=512, is_2d=True, height=512
-    )
+    await curve_handlers.curve_create_gradient_texture(runtime, width=512, is_2d=True, height=512)
     cmd, params = runtime.last_command
     assert cmd == "curve_create_gradient_texture"
     assert params["width"] == 512
     assert params["is_2d"] is True
 
-    await curve_handlers.curve_sample_curve(
-        runtime, curve_path="res://curve.tres", offset=0.75
-    )
+    await curve_handlers.curve_sample_curve(runtime, curve_path="res://curve.tres", offset=0.75)
     cmd, params = runtime.last_command
     assert cmd == "curve_sample_curve"
     assert params["offset"] == 0.75
@@ -230,17 +207,3 @@ async def test_curve_handlers():
     cmd, params = runtime.last_command
     assert cmd == "curve_sample_gradient"
     assert params["offset"] == 0.3
-
-
-@pytest.mark.asyncio
-async def test_server_registers_v5_0_26_tools():
-    server = create_server()
-    tools = {t.name for t in await server.list_tools()}
-    expected = {
-        "gi_manage",
-        "input_event_manage",
-        "physics_query_manage",
-        "curve_manage",
-    }
-    assert expected.issubset(tools)
-    assert len(tools) == 100

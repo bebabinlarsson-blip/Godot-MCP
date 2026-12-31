@@ -59,7 +59,8 @@ Ops:
         be ordered by non-decreasing at_frame; frames (not ms) are the timing
         basis. Action-based input is focus-independent, so it works on a
         backgrounded game window. Cannot run inside batch_execute.
-  - simulate_input(action="", key="", duration=0.5, press=True, strength=1.0)
+  - simulate_input(action="", key="", duration=0.5, press=True, strength=1.0,
+                   settle_frames=5)
         Simulate hardware or action input with duration and automatic clean release.
         For actions, executes a timed sequence and releases after duration seconds.
   - input_state(actions=None)

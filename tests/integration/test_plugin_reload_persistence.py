@@ -16,7 +16,7 @@ from tests.integration._self_update_fixture import (
 ## from the iteration loop by `pytest -m "not editor"`.
 pytestmark = pytest.mark.editor
 
-PLUGIN = '''@tool
+PLUGIN = """@tool
 extends EditorPlugin
 
 func _enter_tree() -> void:
@@ -39,9 +39,9 @@ func _disable_plugin() -> void:
     if OS.get_environment("RELOAD_CASE") == "enable-failure":
         assert(DirAccess.rename_absolute(
             "res://addons/godot_ai/plugin.cfg", "res://saved-plugin") == OK)
-'''
+"""
 
-DRIVER = '''@tool
+DRIVER = """@tool
 extends Node
 
 const Reload := preload("res://plugin_reload.gd")
@@ -90,7 +90,7 @@ func _process(_delta: float) -> void:
     }))
     output.close()
     get_tree().quit(0)
-'''
+"""
 
 
 def _reload_project(tmp_path: Path, mode: str, driver: str = DRIVER) -> Path:
@@ -100,18 +100,21 @@ def _reload_project(tmp_path: Path, mode: str, driver: str = DRIVER) -> Path:
         addon.mkdir(parents=True)
         (addon / "plugin.cfg").write_text(
             f'[plugin]\nname="{name}"\ndescription="Reload test"\n'
-            'author="test"\nversion="1"\nscript="plugin.gd"\n', encoding="utf-8",
+            'author="test"\nversion="1"\nscript="plugin.gd"\n',
+            encoding="utf-8",
         )
         (addon / "plugin.gd").write_text(
-            PLUGIN if name == "godot_ai" else "@tool\nextends EditorPlugin\n", encoding="utf-8",
+            PLUGIN if name == "godot_ai" else "@tool\nextends EditorPlugin\n",
+            encoding="utf-8",
         )
     enabled = '"res://addons/companion/plugin.cfg"'
     if mode != "disabled":
         enabled += ', "res://addons/godot_ai/plugin.cfg"'
     (project / "project.godot").write_text(
         'config_version=5\n[application]\nconfig/name="Reload persistence test"\n'
-        f'[editor_plugins]\nenabled=PackedStringArray({enabled})\n'
-        '[autoload]\nReloadDriver="*res://driver.gd"\n', encoding="utf-8",
+        f"[editor_plugins]\nenabled=PackedStringArray({enabled})\n"
+        '[autoload]\nReloadDriver="*res://driver.gd"\n',
+        encoding="utf-8",
     )
     shutil.copyfile(PLUGIN_ROOT / "utils/plugin_reload.gd", project / "plugin_reload.gd")
     utils = project / "addons/godot_ai/utils"
@@ -126,7 +129,11 @@ def test_real_editor_reload_persists_only_after_enable_completes(tmp_path: Path,
     godot = godot_bin_or_skip()
     project = _reload_project(tmp_path, mode)
     log = run_godot_editor(
-        project, godot, allow_headless=False, timeout=60, environment={"RELOAD_CASE": mode},
+        project,
+        godot,
+        allow_headless=False,
+        timeout=60,
+        environment={"RELOAD_CASE": mode},
     )
     assert "SCRIPT ERROR:" not in log
     result = json.loads((project / "result.json").read_text(encoding="utf-8"))
@@ -140,7 +147,7 @@ def test_real_editor_reload_persists_only_after_enable_completes(tmp_path: Path,
         assert reopened == result
 
 
-SCAN_DRIVER = '''@tool
+SCAN_DRIVER = """@tool
 extends Node
 
 const Reload := preload("res://plugin_reload.gd")
@@ -264,20 +271,34 @@ func _exercise() -> void:
     result.close()
     _done = true
     get_tree().quit(0)
-'''
+"""
 
 
-@pytest.mark.parametrize("mode", [
-    "notification", "timeout", "stale", "duplicate", "cancel-direct",
-    "disabled-during-scan", "actual-scan", "native-timeout",
-])
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "notification",
+        "timeout",
+        "stale",
+        "duplicate",
+        "cancel-direct",
+        "disabled-during-scan",
+        "actual-scan",
+        "native-timeout",
+    ],
+)
 def test_real_editor_scan_completion_has_bounded_once_only_ownership(
-    tmp_path: Path, mode: str,
+    tmp_path: Path,
+    mode: str,
 ) -> None:
     godot = godot_bin_or_skip()
     project = _reload_project(tmp_path, mode, SCAN_DRIVER)
     log = run_godot_editor(
-        project, godot, allow_headless=False, timeout=60, environment={"RELOAD_CASE": mode},
+        project,
+        godot,
+        allow_headless=False,
+        timeout=60,
+        environment={"RELOAD_CASE": mode},
     )
     assert "SCRIPT ERROR:" not in log
     result = json.loads((project / "scan-result.json").read_text(encoding="utf-8"))

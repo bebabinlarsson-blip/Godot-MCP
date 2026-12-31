@@ -35,7 +35,7 @@ func create_visual_shader(params: Dictionary) -> Dictionary:
 			save_path = "res://" + save_path
 		var err := ResourceSaver.save(vs, save_path)
 		if err != OK:
-			return {"error": "Failed to save VisualShader to: %s" % save_path, "code": ErrorCodes.INTERNAL_ERROR}
+			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save VisualShader to: %s" % save_path)
 
 	return {
 		"success": true,
@@ -47,28 +47,28 @@ func create_visual_shader(params: Dictionary) -> Dictionary:
 func add_node(params: Dictionary) -> Dictionary:
 	var shader_path: String = params.get("shader_path", "")
 	var node_type: String = params.get("node_type", "VisualShaderNodeColorConstant")
-	var shader_type_enum: int = int(params.get("shader_type_enum", 0))
+	var shader_type_enum: int = int(params.get("shader_type_enum", 1))
 	var pos_array: Array = params.get("position", [0, 0])
 
 	if shader_path.is_empty():
-		return {"error": "shader_path is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "shader_path is required")
 	if not shader_path.begins_with("res://"):
 		shader_path = "res://" + shader_path
 
 	if not ResourceLoader.exists(shader_path):
-		return {"error": "Shader file not found: %s" % shader_path, "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Shader file not found: %s" % shader_path)
 
 	var res = load(shader_path)
 	if not res is VisualShader:
-		return {"error": "Resource is not a VisualShader: %s" % shader_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Resource is not a VisualShader: %s" % shader_path)
 
 	var vs: VisualShader = res
 	if not ClassDB.class_exists(node_type):
-		return {"error": "Unknown VisualShaderNode type: %s" % node_type, "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Unknown VisualShaderNode type: %s" % node_type)
 
 	var node_inst = ClassDB.instantiate(node_type)
 	if not node_inst is VisualShaderNode:
-		return {"error": "Class is not a VisualShaderNode: %s" % node_type, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Class is not a VisualShaderNode: %s" % node_type)
 
 	var id: int = vs.get_valid_node_id(shader_type_enum)
 	var pos := Vector2(0, 0)
@@ -78,7 +78,7 @@ func add_node(params: Dictionary) -> Dictionary:
 	vs.add_node(shader_type_enum, node_inst, pos, id)
 	var err := ResourceSaver.save(vs, shader_path)
 	if err != OK:
-		return {"error": "Failed to save updated VisualShader", "code": ErrorCodes.INTERNAL_ERROR}
+		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save updated VisualShader")
 
 	return {
 		"success": true,
@@ -90,32 +90,32 @@ func add_node(params: Dictionary) -> Dictionary:
 
 func connect_nodes(params: Dictionary) -> Dictionary:
 	var shader_path: String = params.get("shader_path", "")
-	var shader_type_enum: int = int(params.get("shader_type_enum", 0))
+	var shader_type_enum: int = int(params.get("shader_type_enum", 1))
 	var from_node: int = int(params.get("from_node", 0))
 	var from_port: int = int(params.get("from_port", 0))
 	var to_node: int = int(params.get("to_node", 0))
 	var to_port: int = int(params.get("to_port", 0))
 
 	if shader_path.is_empty():
-		return {"error": "shader_path is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "shader_path is required")
 	if not shader_path.begins_with("res://"):
 		shader_path = "res://" + shader_path
 
 	if not ResourceLoader.exists(shader_path):
-		return {"error": "Shader file not found: %s" % shader_path, "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Shader file not found: %s" % shader_path)
 
 	var res = load(shader_path)
 	if not res is VisualShader:
-		return {"error": "Resource is not a VisualShader: %s" % shader_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Resource is not a VisualShader: %s" % shader_path)
 
 	var vs: VisualShader = res
 	var err := vs.connect_nodes(shader_type_enum, from_node, from_port, to_node, to_port)
 	if err != OK:
-		return {"error": "Failed to connect nodes in VisualShader (code %d)" % err, "code": ErrorCodes.INTERNAL_ERROR}
+		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to connect nodes in VisualShader (code %d)" % err)
 
 	var save_err := ResourceSaver.save(vs, shader_path)
 	if save_err != OK:
-		return {"error": "Failed to save connected VisualShader", "code": ErrorCodes.INTERNAL_ERROR}
+		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save connected VisualShader")
 
 	return {
 		"success": true,
@@ -128,19 +128,19 @@ func connect_nodes(params: Dictionary) -> Dictionary:
 
 func get_graph(params: Dictionary) -> Dictionary:
 	var shader_path: String = params.get("shader_path", "")
-	var shader_type_enum: int = int(params.get("shader_type_enum", 0))
+	var shader_type_enum: int = int(params.get("shader_type_enum", 1))
 
 	if shader_path.is_empty():
-		return {"error": "shader_path is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "shader_path is required")
 	if not shader_path.begins_with("res://"):
 		shader_path = "res://" + shader_path
 
 	if not ResourceLoader.exists(shader_path):
-		return {"error": "Shader file not found: %s" % shader_path, "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Shader file not found: %s" % shader_path)
 
 	var res = load(shader_path)
 	if not res is VisualShader:
-		return {"error": "Resource is not a VisualShader: %s" % shader_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Resource is not a VisualShader: %s" % shader_path)
 
 	var vs: VisualShader = res
 	var node_ids: PackedInt32Array = vs.get_node_list(shader_type_enum)

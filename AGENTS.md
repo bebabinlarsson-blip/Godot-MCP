@@ -1,10 +1,5 @@
 # AGENTS.md - Godot AI
 
-> **Repo note (Godot MCP fork):** the canonical GDScript add-ons live in the
-> root `addons/godot_ai/` and `addons/godot_omni/` folders — the release
-> archives are built from them. Older references to `plugin/addons/` describe
-> a legacy mirror and are not authoritative for current installs or releases.
-
 This guide is for any AI assistant working in this repository. Keep Claude-specific files such as `.claude/CLAUDE.md` and `.claude/skills/*` as thin pointers to this shared guidance.
 
 ## PR activity monitoring

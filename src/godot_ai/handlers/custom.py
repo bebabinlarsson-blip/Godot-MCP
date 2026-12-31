@@ -40,9 +40,7 @@ async def custom_invoke(
             code="UNKNOWN_COMMAND",
             message=f"Custom tool '{tool_name}': no active Godot session to dispatch to",
         )
-    definition = service.get_tool(
-        tool_name, session_id=session_id, include_disabled=True
-    )
+    definition = service.get_tool(tool_name, session_id=session_id, include_disabled=True)
     if definition is None:
         raise GodotCommandError(
             code="UNKNOWN_COMMAND",

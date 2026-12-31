@@ -33,9 +33,9 @@ Ops:
                    collide_with_bodies=True, collide_with_areas=False)
         Query intersecting physics bodies and areas overlapping a 3D world coordinate.
 
-  * shapecast_scaffold(parent_path="", shape_type="sphere", radius=1.0,
-                       is_2d=False, sensor_name="ShapeCast", collision_mask=1)
-        Create a ShapeCast2D or ShapeCast3D node with the specified collision shape.
+  * shapecast_scaffold(parent_path="", shape_type="sphere", target_position=None,
+                       is_2d=False, sensor_name="ShapeCastSensor", collision_mask=1)
+        Create a ShapeCast2D or ShapeCast3D node that sweeps the shape to target_position.
 
   * set_layer_names(layer_type="2d_physics", layers={"1": "Environment", "2": "Player"})
         Set project-wide layer names (layer_type: 2d_physics | 3d_physics |

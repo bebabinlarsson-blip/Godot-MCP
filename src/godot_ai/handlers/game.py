@@ -292,6 +292,7 @@ async def game_simulate_input(
         if duration > 0.0 and press:
             await game_input_key(runtime, key=key, pressed=True)
             import asyncio
+
             await asyncio.sleep(duration)
             await game_input_key(runtime, key=key, pressed=False)
             return {"key": key, "duration": duration, "released": True, "pressed": False}
@@ -319,4 +320,3 @@ async def game_run_playtest_suite(
         },
         timeout=client_timeout,
     )
-

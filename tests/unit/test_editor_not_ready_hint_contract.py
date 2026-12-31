@@ -31,7 +31,7 @@ from pathlib import Path
 
 from godot_ai.protocol.errors import EditorNotReadySubCode
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "plugin" / "addons" / "godot_ai"
+PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "addons" / "godot_ai"
 
 
 def test_scene_path_no_scene_error_carries_editor_state_payload() -> None:

@@ -71,6 +71,7 @@ def _require_v4_release_target() -> None:
     if not version.startswith("4."):
         pytest.skip(f"v3-to-v4 release qualification applies only to a v4 target, got {version}")
 
+
 ## Needs a real Godot editor (GODOT_BIN); skipped without one and excluded
 ## from the iteration loop by `pytest -m "not editor"`.
 pytestmark = pytest.mark.editor
@@ -300,8 +301,12 @@ def _first_start_after_closed_install(
         timeout=240,
         environment=environment,
         live_probe=lambda: _selected_endpoint_tool_probe(
-            project, CLEAN_MAJOR_STATUS_FILE, capability_dir,
-            legacy_ports=(http_port, ws_port), migrated=not fresh, expected_version=target_version,
+            project,
+            CLEAN_MAJOR_STATUS_FILE,
+            capability_dir,
+            legacy_ports=(http_port, ws_port),
+            migrated=not fresh,
+            expected_version=target_version,
             resource_path="res://_test_clean_major_probe.txt",
             content="clean major authenticated write\n",
         ),
@@ -364,9 +369,15 @@ def _backend_source(version: str) -> str:
 
 
 def _selected_endpoint_tool_probe(
-    project: Path, status_file: str, capability_dir: Path, *,
-    legacy_ports: tuple[int, int], migrated: bool, expected_version: str,
-    resource_path: str, content: str,
+    project: Path,
+    status_file: str,
+    capability_dir: Path,
+    *,
+    legacy_ports: tuple[int, int],
+    migrated: bool,
+    expected_version: str,
+    resource_path: str,
+    content: str,
 ) -> None:
     receipt = json.loads((project / status_file).read_text(encoding="utf-8"))
     endpoint = receipt["_test_endpoint"]
@@ -381,8 +392,12 @@ def _selected_endpoint_tool_probe(
     assert receipt["server_version"] == expected_version, receipt
     assert receipt["ws_port"] == ports[1], receipt
     _authenticated_tool_probe(
-        ports[0], capability_dir, expected_project=project,
-        expected_instance=receipt["instance_id"], resource_path=resource_path, content=content,
+        ports[0],
+        capability_dir,
+        expected_project=project,
+        expected_instance=receipt["instance_id"],
+        resource_path=resource_path,
+        content=content,
     )
 
 
@@ -412,8 +427,11 @@ def _authenticated_tool_probe(
             while True:
                 sessions = await client.call_tool("session_manage", {"op": "list", "params": {}})
                 if expected_project is not None:
-                    matches = [row for row in sessions.data.get("sessions", [])
-                               if Path(row["project_path"]).resolve() == expected_project.resolve()]
+                    matches = [
+                        row
+                        for row in sessions.data.get("sessions", [])
+                        if Path(row["project_path"]).resolve() == expected_project.resolve()
+                    ]
                     assert len(matches) <= 1, "fixture project must have one editor session"
                     if matches:
                         routing = {"session_id": matches[0]["session_id"]}
@@ -583,10 +601,14 @@ def test_signed_update_loads_matching_live_server_in_same_editor(
     with AttachedAgent(
         project, http_port, ws_port, capability_dir=capability_dir, environment=environment
     ) as agent:
+
         def probe_updated_editor() -> None:
             _selected_endpoint_tool_probe(
-                project, POST_UPDATE_STATUS_FILE, capability_dir,
-                legacy_ports=(http_port, ws_port), migrated=False,
+                project,
+                POST_UPDATE_STATUS_FILE,
+                capability_dir,
+                legacy_ports=(http_port, ws_port),
+                migrated=False,
                 expected_version=next_version,
                 resource_path="res://_test_authenticated_tool_probe.txt",
                 content="signed self-update authenticated write\n",
@@ -634,8 +656,9 @@ def test_signed_update_loads_matching_live_server_in_same_editor(
     assert initial_editor["display"] == restarted_editor["display"]
     assert (initial_editor["display"] == "headless") is (not visible)
     assert (project / POST_UPDATE_COMPLETE_FILE).is_file()
-    assert ("SELF_UPDATE_TEST | loaded topology, dirty scene, selection and undo/redo preserved"
-            in log)
+    assert (
+        "SELF_UPDATE_TEST | loaded topology, dirty scene, selection and undo/redo preserved" in log
+    )
     assert f"MCP | update activation completed in editor PID {initial_editor['pid']}" in log
     assert_no_update_parse_errors(log)
     _assert_ordered(
@@ -900,8 +923,12 @@ func _process(_delta: float) -> void:
         environment=environment,
         require_same_editor=True,
         live_probe=lambda: _selected_endpoint_tool_probe(
-            project, POST_UPDATE_STATUS_FILE, capability_dir,
-            legacy_ports=(http_port, ws_port), migrated=True, expected_version=target_version,
+            project,
+            POST_UPDATE_STATUS_FILE,
+            capability_dir,
+            legacy_ports=(http_port, ws_port),
+            migrated=True,
+            expected_version=target_version,
             resource_path="res://_test_v3_bridge_probe.txt",
             content="v3 bridge authenticated write\n",
         ),

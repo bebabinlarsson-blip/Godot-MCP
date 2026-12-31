@@ -534,9 +534,7 @@ class TestRuntimeOptOutLatch:
         ## data dirs and the worker at startup, not the live answer.
         assert config.enabled is True
 
-    def test_latch_reports_only_the_first_transition(
-        self, clean_env, isolated_data_dir
-    ) -> None:
+    def test_latch_reports_only_the_first_transition(self, clean_env, isolated_data_dir) -> None:
         ## Every reconnect re-asserts, so without this the "opted out" log
         ## line would fire on every handshake for the rest of the process.
         assert tel.latch_runtime_opt_out() is True

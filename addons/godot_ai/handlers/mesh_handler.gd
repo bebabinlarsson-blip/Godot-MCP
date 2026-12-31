@@ -15,30 +15,6 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 	_connection = connection
 
 
-func _get_scene_root() -> Node:
-	if Engine.is_editor_hint():
-		var tree := Engine.get_main_loop() as SceneTree
-		if tree != null and Engine.has_singleton("EditorInterface"):
-			var editor_interface := Engine.get_singleton("EditorInterface")
-			if editor_interface.has_method("get_edited_scene_root"):
-				var root: Node = editor_interface.get_edited_scene_root()
-				if root != null:
-					return root
-		if tree != null and tree.edited_scene_root != null:
-			return tree.edited_scene_root
-		if tree != null and tree.current_scene != null:
-			return tree.current_scene
-		if tree != null and tree.root != null:
-			return tree.root
-	return null
-
-
-func _resolve_node(scene_root: Node, node_path: String) -> Node:
-	if node_path.is_empty():
-		return scene_root
-	return scene_root.get_node_or_null(NodePath(node_path))
-
-
 func generate_surface_mesh(params: Dictionary) -> Dictionary:
 	var st := SurfaceTool.new()
 	var prim_type_str: String = params.get("primitive_type", "TRIANGLES").to_upper()
@@ -111,17 +87,17 @@ func generate_surface_mesh(params: Dictionary) -> Dictionary:
 	var attached := false
 	var scene_root := _get_scene_root()
 	if not attach_to.is_empty() and scene_root != null:
-		var target := _resolve_node(scene_root, attach_to)
+		var target := _find_scene_node(scene_root, attach_to)
 		if target != null:
 			var mi := MeshInstance3D.new()
 			mi.name = "MeshInstance3D"
 			mi.mesh = mesh
-			target.add_child(mi)
-			mi.owner = scene_root
+			_add_to_scene(target, mi, scene_root)
 			attached = true
 
 	return {
 		"success": true,
+		"undoable": true,
 		"vertex_count": vertices.size(),
 		"surface_count": mesh.get_surface_count(),
 		"saved": saved,
@@ -138,19 +114,19 @@ func deform_mesh(params: Dictionary) -> Dictionary:
 	var save_path: String = params.get("save_path", "")
 
 	if mesh_path.is_empty():
-		return {"error": "mesh_path is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "mesh_path is required")
 
 	if not mesh_path.begins_with("res://"):
 		mesh_path = "res://" + mesh_path
 
 	var res := ResourceLoader.load(mesh_path)
 	if not (res is ArrayMesh):
-		return {"error": "Target resource is not an ArrayMesh: %s" % mesh_path, "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Target resource is not an ArrayMesh: %s" % mesh_path)
 
 	var mdt := MeshDataTool.new()
 	var err := mdt.create_from_surface(res, 0)
 	if err != OK:
-		return {"error": "Failed to create MeshDataTool from surface 0", "code": ErrorCodes.INTERNAL_ERROR}
+		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to create MeshDataTool from surface 0")
 
 	var vert_count := mdt.get_vertex_count()
 	for i in range(vert_count):
@@ -257,17 +233,17 @@ func create_primitive(params: Dictionary) -> Dictionary:
 	var attached := false
 	var scene_root := _get_scene_root()
 	if not attach_to.is_empty() and scene_root != null:
-		var target := _resolve_node(scene_root, attach_to)
+		var target := _find_scene_node(scene_root, attach_to)
 		if target != null:
 			var mi := MeshInstance3D.new()
 			mi.name = prim_type
 			mi.mesh = mesh
-			target.add_child(mi)
-			mi.owner = scene_root
+			_add_to_scene(target, mi, scene_root)
 			attached = true
 
 	return {
 		"success": true,
+		"undoable": true,
 		"primitive": prim_type,
 		"saved": saved,
 		"save_path": save_path if saved else "",
@@ -289,12 +265,12 @@ func get_mesh_info(params: Dictionary) -> Dictionary:
 	elif not node_path.is_empty():
 		var scene_root := _get_scene_root()
 		if scene_root != null:
-			var node := _resolve_node(scene_root, node_path)
+			var node := _find_scene_node(scene_root, node_path)
 			if node is MeshInstance3D and node.mesh != null:
 				mesh = node.mesh
 
 	if mesh == null:
-		return {"error": "Could not resolve a valid Mesh resource from parameters", "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Could not resolve a valid Mesh resource from parameters")
 
 	var aabb := mesh.get_aabb()
 	return {

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+
 from godot_ai.handlers import editor as editor_handlers
 from godot_ai.handlers import tilemap as tilemap_handlers
 from godot_ai.handlers import tileset as tileset_handlers
@@ -279,19 +281,17 @@ async def test_tileset_get_atlas_image_calls_send_command_with_default_max_size(
     }
 
 
-async def test_tileset_get_atlas_image_returns_result_unchanged():
+async def test_tileset_get_atlas_image_returns_image_block():
     expected = {
-        "data": {
-            "image_base64": (
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAA"
-                "AAMAASsJTYQAAAAASUVORK5CYII="
-            ),
-            "width": 1,
-            "height": 1,
-            "original_width": 1,
-            "original_height": 1,
-            "format": "png",
-        }
+        "image_base64": (
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAA"
+            "AAMAASsJTYQAAAAASUVORK5CYII="
+        ),
+        "width": 1,
+        "height": 1,
+        "original_width": 1,
+        "original_height": 1,
+        "format": "png",
     }
 
     class FixedClient(StubClient):
@@ -316,7 +316,8 @@ async def test_tileset_get_atlas_image_returns_result_unchanged():
         max_size=64,
     )
 
-    assert result is expected
+    assert "image_base64" not in result[0].text
+    assert result[1].data == base64.b64decode(expected["image_base64"])
 
 
 async def test_tileset_get_atlas_image_does_not_call_require_writable():
@@ -452,5 +453,3 @@ async def test_tilemap_get_cell_forwards_command_and_params():
         "map_x": 7,
         "map_y": 8,
     }
-
-

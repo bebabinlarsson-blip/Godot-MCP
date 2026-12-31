@@ -336,8 +336,8 @@ header works only until the next server start.
    `--add-host=host.docker.internal:host-gateway` on the container. From WSL2
    in the default NAT mode, the Windows host is the address in
    `/etc/resolv.conf`'s `nameserver` line; in mirrored networking mode it is
-   `localhost`. For another machine, use its name on a network you trust, or
-   a VPN such as Tailscale; do not expose the editor port itself.
+   `localhost`. For another machine, use its name on a network you trust; do not
+   expose the editor port itself.
 
 The bridge launched this way authenticates itself on every start, so a server
 restart needs no manual step, and neither does a Godot AI **update** within

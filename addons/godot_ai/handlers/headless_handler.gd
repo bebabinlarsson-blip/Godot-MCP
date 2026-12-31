@@ -31,91 +31,33 @@ func get_engine_info(params: Dictionary = {}) -> Dictionary:
 func run_script(params: Dictionary) -> Dictionary:
 	var script_path: String = params.get("script_path", "")
 	var inline_code: String = params.get("inline_code", "")
-
-	if script_path.is_empty() and inline_code.is_empty():
-		return {"error": "Must provide either script_path or inline_code", "code": ErrorCodes.INVALID_PARAMS}
-
-	if not script_path.is_empty():
-		var godot_bin := OS.get_executable_path()
-		var args := PackedStringArray(["--headless", "-s", script_path])
-		var output: Array = []
-		var exit_code := OS.execute(godot_bin, args, output, true)
-		return {
-			"success": exit_code == 0,
-			"exit_code": exit_code,
-			"output": "".join(output),
-			"script_path": script_path
-		}
-
-	# Run inline code dynamically
-	var script := GDScript.new()
-	script.source_code = (
-		"@tool\nextends RefCounted\nfunc run() -> Variant:\n"
-		+ "\t" + inline_code.replace("\n", "\n\t") + "\n"
+	if script_path.is_empty() == inline_code.is_empty():
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Provide either script_path or inline_code")
+	if script_path.is_empty():
+		# `--script` needs a file. A bare snippet becomes the body of _init().
+		if not inline_code.contains("extends "):
+			inline_code = "extends SceneTree\nfunc _init() -> void:\n\t%s\n\tquit()\n" % inline_code.replace("\n", "\n\t")
+		script_path = "user://godot_ai_inline_script.gd"
+		var file := FileAccess.open(script_path, FileAccess.WRITE)
+		if file == null:
+			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Could not write the temporary script")
+		file.store_string(inline_code)
+		file.close()
+		script_path = ProjectSettings.globalize_path(script_path)
+	elif not FileAccess.file_exists(script_path):
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Script not found: %s" % script_path)
+	return _run_godot_deferred(
+		_connection, params, PackedStringArray(["--script", script_path]),
+		float(params.get("timeout_sec", 60.0)), {"script_path": params.get("script_path", "")}
 	)
-	var err := script.reload()
-	if err != OK:
-		return {"error": "Failed to compile inline script: %d" % err, "code": ErrorCodes.INVALID_PARAMS}
-
-	var instance = script.new()
-	var result = null
-	if instance.has_method("run"):
-		result = instance.run()
-
-	return {
-		"success": true,
-		"result": result
-	}
 
 
 func run_headless_scene(params: Dictionary) -> Dictionary:
 	var scene_path: String = params.get("scene_path", "")
-	if scene_path.is_empty():
-		return {"error": "scene_path is required", "code": ErrorCodes.INVALID_PARAMS}
-
-	var godot_bin := OS.get_executable_path()
-	var args := PackedStringArray(["--headless", scene_path, "--quit-after", str(params.get("quit_after_frames", 60))])
-	var output: Array = []
-	var exit_code := OS.execute(godot_bin, args, output, true)
-
-	return {
-		"success": exit_code == 0,
-		"exit_code": exit_code,
-		"output": "".join(output),
-		"scene_path": scene_path
-	}
-
-
-func export_project_cli(params: Dictionary) -> Dictionary:
-	var preset: String = params.get("preset", "")
-	var output_path: String = params.get("output_path", "")
-	if preset.is_empty() or output_path.is_empty():
-		return {"error": "preset and output_path are required", "code": ErrorCodes.INVALID_PARAMS}
-
-	var is_debug: bool = params.get("is_debug", false)
-	var godot_bin := OS.get_executable_path()
-	var flag := "--export-debug" if is_debug else "--export-release"
-	var args := PackedStringArray(["--headless", flag, preset, output_path])
-	var output: Array = []
-	var exit_code := OS.execute(godot_bin, args, output, true)
-
-	return {
-		"success": exit_code == 0,
-		"exit_code": exit_code,
-		"output": "".join(output),
-		"preset": preset,
-		"output_path": output_path
-	}
-
-
-func reimport_assets_cli(params: Dictionary = {}) -> Dictionary:
-	var godot_bin := OS.get_executable_path()
-	var args := PackedStringArray(["--editor", "--headless", "--quit"])
-	var output: Array = []
-	var exit_code := OS.execute(godot_bin, args, output, true)
-
-	return {
-		"success": exit_code == 0,
-		"exit_code": exit_code,
-		"output": "".join(output)
-	}
+	if not ResourceLoader.exists(scene_path, "PackedScene"):
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Scene not found: %s" % scene_path)
+	return _run_godot_deferred(
+		_connection, params,
+		PackedStringArray([scene_path, "--quit-after", str(int(params.get("quit_after_frames", 60)))]),
+		float(params.get("timeout_sec", 60.0)), {"scene_path": scene_path}
+	)

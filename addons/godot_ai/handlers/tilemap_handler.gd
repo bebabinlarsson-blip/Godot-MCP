@@ -516,7 +516,8 @@ func import_matrix(params: Dictionary) -> Dictionary:
 				col_idx += 1
 		elif row is Array:
 			for item in row:
-				var key = str(item)
+				# JSON numbers arrive as floats; legend keys are "1", not "1.0".
+				var key := str(int(item)) if item is float and item == floorf(item) else str(item)
 				if legend.has(key):
 					var tile_info = legend[key]
 					var pos := Vector2i(origin_x + col_idx, origin_y + row_idx)

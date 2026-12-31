@@ -102,4 +102,3 @@ async def session_ping(runtime: DirectRuntime) -> dict:
             "message": "MCP server running; waiting for Godot editor session to connect",
         }
     return await runtime.send_command("mcp_ping", {})
-

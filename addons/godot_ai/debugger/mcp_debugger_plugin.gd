@@ -12,7 +12,7 @@ const McpGameLogBuffer := preload("res://addons/godot_ai/utils/game_log_buffer.g
 
 ## Editor-side half of the game-process capture bridge.
 ##
-## The game-side counterpart (`plugin/addons/godot_ai/runtime/game_helper.gd`,
+## The game-side counterpart (`addons/godot_ai/runtime/game_helper.gd`,
 ## registered as autoload `_mcp_game_helper`) listens on EngineDebugger's
 ## message channel. This plugin sends "mcp:take_screenshot" requests and
 ## routes the replies back through the WebSocket McpConnection using the

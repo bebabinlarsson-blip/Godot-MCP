@@ -18,7 +18,7 @@ Ops:
         methods and peer signal handling.
 
   * scaffold_spawner(parent_path="", spawner_name="MultiplayerSpawner", spawn_path="..",
-                     spawnable_scenes=[...], auto_spawn=true)
+                     spawnable_scenes=[...])
         Attach and configure a MultiplayerSpawner node with spawnable scene paths.
 
   * scaffold_synchronizer(parent_path="", synchronizer_name="MultiplayerSynchronizer",

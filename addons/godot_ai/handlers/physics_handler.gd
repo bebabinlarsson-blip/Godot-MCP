@@ -55,7 +55,7 @@ func raycast_2d(params: Dictionary) -> Dictionary:
 			"normal": [result.normal.x, result.normal.y],
 			"collider_id": result.collider_id,
 			"collider_name": collider_node.name if collider_node != null else "",
-			"collider_path": str(collider_node.get_path()) if collider_node != null else "",
+			"collider_path": _scene_path(collider_node) if collider_node != null else "",
 			"shape": result.shape
 		}
 	}
@@ -104,7 +104,7 @@ func raycast_3d(params: Dictionary) -> Dictionary:
 			"normal": [result.normal.x, result.normal.y, result.normal.z],
 			"collider_id": result.collider_id,
 			"collider_name": collider_node.name if collider_node != null else "",
-			"collider_path": str(collider_node.get_path()) if collider_node != null else "",
+			"collider_path": _scene_path(collider_node) if collider_node != null else "",
 			"shape": result.shape
 		}
 	}
@@ -142,7 +142,7 @@ func query_point_2d(params: Dictionary) -> Dictionary:
 		items.append({
 			"collider_id": res.collider_id,
 			"collider_name": node.name if node != null else "",
-			"collider_path": str(node.get_path()) if node != null else "",
+			"collider_path": _scene_path(node) if node != null else "",
 			"shape": res.shape
 		})
 
@@ -163,7 +163,7 @@ func scaffold_sensor(params: Dictionary) -> Dictionary:
 	var parent_path: String = params.get("parent_path", "")
 	var parent: Node = scene_root
 	if not parent_path.is_empty():
-		parent = scene_root.get_node_or_null(NodePath(parent_path))
+		parent = _find_scene_node(scene_root, parent_path)
 		if parent == null:
 			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at %s" % parent_path)
 
@@ -202,7 +202,7 @@ func scaffold_sensor(params: Dictionary) -> Dictionary:
 	return {
 		"data": {
 			"node_name": str(sensor_node.name),
-			"node_path": str(sensor_node.get_path()),
+			"node_path": _scene_path(sensor_node),
 			"is_2d": is_2d,
 			"target_position": target_pos,
 			"collision_mask": mask
@@ -242,7 +242,7 @@ func query_point_3d(params: Dictionary) -> Dictionary:
 		items.append({
 			"collider_id": res.collider_id,
 			"collider_name": node.name if node != null else "",
-			"collider_path": str(node.get_path()) if node != null else "",
+			"collider_path": _scene_path(node) if node != null else "",
 			"shape": res.shape
 		})
 
@@ -263,7 +263,7 @@ func shapecast_scaffold(params: Dictionary) -> Dictionary:
 	var parent_path: String = params.get("parent_path", "")
 	var parent: Node = scene_root
 	if not parent_path.is_empty():
-		parent = scene_root.get_node_or_null(NodePath(parent_path))
+		parent = _find_scene_node(scene_root, parent_path)
 		if parent == null:
 			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found at %s" % parent_path)
 
@@ -321,7 +321,7 @@ func shapecast_scaffold(params: Dictionary) -> Dictionary:
 	return {
 		"data": {
 			"node_name": str(sensor_node.name),
-			"node_path": str(sensor_node.get_path()),
+			"node_path": _scene_path(sensor_node),
 			"is_2d": is_2d,
 			"shape_type": shape_type,
 			"target_position": target_pos,

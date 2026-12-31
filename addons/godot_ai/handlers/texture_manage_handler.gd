@@ -37,7 +37,7 @@ func create_image(params: Dictionary) -> Dictionary:
 			save_path = "res://" + save_path
 		var err := img.save_png(save_path)
 		if err != OK:
-			return {"error": "Failed to save image to: %s" % save_path, "code": ErrorCodes.INTERNAL_ERROR}
+			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save image to: %s" % save_path)
 
 	return {
 		"success": true,
@@ -55,16 +55,16 @@ func create_atlas(params: Dictionary) -> Dictionary:
 	var save_path: String = params.get("save_path", "")
 
 	if atlas_path.is_empty():
-		return {"error": "atlas_path is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "atlas_path is required")
 	if not atlas_path.begins_with("res://"):
 		atlas_path = "res://" + atlas_path
 
 	if not ResourceLoader.exists(atlas_path):
-		return {"error": "Atlas resource does not exist: %s" % atlas_path, "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Atlas resource does not exist: %s" % atlas_path)
 
 	var base_tex = load(atlas_path)
 	if not base_tex is Texture2D:
-		return {"error": "Target resource is not a Texture2D: %s" % atlas_path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Target resource is not a Texture2D: %s" % atlas_path)
 
 	var atlas_tex := AtlasTexture.new()
 	atlas_tex.atlas = base_tex
@@ -77,7 +77,7 @@ func create_atlas(params: Dictionary) -> Dictionary:
 			save_path = "res://" + save_path
 		var err := ResourceSaver.save(atlas_tex, save_path)
 		if err != OK:
-			return {"error": "Failed to save AtlasTexture to: %s" % save_path, "code": ErrorCodes.INTERNAL_ERROR}
+			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save AtlasTexture to: %s" % save_path)
 
 	return {
 		"success": true,
@@ -90,16 +90,16 @@ func create_atlas(params: Dictionary) -> Dictionary:
 func get_texture_info(params: Dictionary) -> Dictionary:
 	var path: String = params.get("path", "")
 	if path.is_empty():
-		return {"error": "path is required", "code": ErrorCodes.INVALID_PARAMS}
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "path is required")
 	if not path.begins_with("res://"):
 		path = "res://" + path
 
 	if not ResourceLoader.exists(path):
-		return {"error": "Texture file not found: %s" % path, "code": ErrorCodes.RESOURCE_NOT_FOUND}
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Texture file not found: %s" % path)
 
 	var res = load(path)
 	if not res is Texture2D:
-		return {"error": "Resource is not a Texture2D: %s" % path, "code": ErrorCodes.WRONG_TYPE}
+		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Resource is not a Texture2D: %s" % path)
 
 	var tex: Texture2D = res
 	return {
@@ -130,7 +130,7 @@ func create_curve_texture(params: Dictionary) -> Dictionary:
 			save_path = "res://" + save_path
 		var err := ResourceSaver.save(tex, save_path)
 		if err != OK:
-			return {"error": "Failed to save CurveTexture to: %s" % save_path, "code": ErrorCodes.INTERNAL_ERROR}
+			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save CurveTexture to: %s" % save_path)
 
 	return {
 		"success": true,

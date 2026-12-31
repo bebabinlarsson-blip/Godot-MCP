@@ -12,7 +12,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-ADDON_NAMES = ("godot_omni", "godot_ai")
+ADDON_NAMES = ("godot_ai",)
 REQUIRED_ADDON_FILES = ("plugin.cfg", "README.md", "LICENSE", "icon.png")
 EXCLUDED_SUFFIXES = (".uid", ".pyc", ".pyo", ".tmp")
 EXCLUDED_NAMES = {"__pycache__", ".DS_Store", "Thumbs.db"}

@@ -66,5 +66,3 @@ async def environment_setup_2d(
         "shadows": shadows,
     }
     return await runtime.send_command("environment_setup_2d", params)
-
-

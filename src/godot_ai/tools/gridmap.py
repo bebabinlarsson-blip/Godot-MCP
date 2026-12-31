@@ -50,14 +50,14 @@ def register_gridmap_tools(mcp: FastMCP) -> None:
         tool_name="gridmap_manage",
         description=_DESCRIPTION,
         ops={
-            "gridmap_set_item":           gridmap_handlers.gridmap_set_item,
-            "gridmap_fill":               gridmap_handlers.gridmap_fill,
-            "gridmap_clear":              gridmap_handlers.gridmap_clear,
-            "gridmap_get_used_cells":     gridmap_handlers.gridmap_get_used_cells,
+            "gridmap_set_item": gridmap_handlers.gridmap_set_item,
+            "gridmap_fill": gridmap_handlers.gridmap_fill,
+            "gridmap_clear": gridmap_handlers.gridmap_clear,
+            "gridmap_get_used_cells": gridmap_handlers.gridmap_get_used_cells,
             "gridmap_list_library_items": gridmap_handlers.gridmap_list_library_items,
         },
         read_resource_forms={
-            "gridmap_get_used_cells":     None,
+            "gridmap_get_used_cells": None,
             "gridmap_list_library_items": None,
         },
     )

@@ -156,7 +156,7 @@ func create_shader(params: Dictionary) -> Dictionary:
 	file.store_string(code)
 	file.close()
 
-	EditorInterface.get_resource_filesystem().reimport_files(PackedStringArray([path]))
+	EditorInterface.get_resource_filesystem().update_file(path)
 
 	return {
 		"data": {
@@ -196,7 +196,7 @@ func apply_preset(params: Dictionary) -> Dictionary:
 	if file != null:
 		file.store_string(code)
 		file.close()
-		EditorInterface.get_resource_filesystem().reimport_files(PackedStringArray([shader_path]))
+		EditorInterface.get_resource_filesystem().update_file(shader_path)
 
 	var shader := Shader.new()
 	shader.code = code
@@ -211,7 +211,7 @@ func apply_preset(params: Dictionary) -> Dictionary:
 	if not target_node_path.is_empty():
 		var scene_root := EditorInterface.get_edited_scene_root()
 		if scene_root != null:
-			target_node = scene_root.get_node_or_null(NodePath(target_node_path))
+			target_node = _find_scene_node(scene_root, target_node_path)
 			if target_node == null and (target_node_path == scene_root.name or target_node_path == "."):
 				target_node = scene_root
 			if target_node != null:
@@ -251,7 +251,7 @@ func set_param(params: Dictionary) -> Dictionary:
 	elif not target_node_path.is_empty():
 		var scene_root := EditorInterface.get_edited_scene_root()
 		if scene_root != null:
-			var node := scene_root.get_node_or_null(NodePath(target_node_path))
+			var node := _find_scene_node(scene_root, target_node_path)
 			if node != null and node.get("material") is ShaderMaterial:
 				mat = node.get("material") as ShaderMaterial
 
@@ -280,7 +280,7 @@ func get_params(params: Dictionary) -> Dictionary:
 	elif not target_node_path.is_empty():
 		var scene_root := EditorInterface.get_edited_scene_root()
 		if scene_root != null:
-			var node := scene_root.get_node_or_null(NodePath(target_node_path))
+			var node := _find_scene_node(scene_root, target_node_path)
 			if node != null and node.get("material") is ShaderMaterial:
 				mat = node.get("material") as ShaderMaterial
 

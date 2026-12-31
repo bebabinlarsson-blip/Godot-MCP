@@ -35,9 +35,7 @@ def register_parallax_tools(mcp: FastMCP) -> None:
         description=_DESCRIPTION,
         ops={
             "scaffold_parallax": parallax_handlers.parallax_scaffold_parallax,
-            "scaffold_canvas_layer": (
-                parallax_handlers.parallax_scaffold_canvas_layer
-            ),
+            "scaffold_canvas_layer": (parallax_handlers.parallax_scaffold_canvas_layer),
             "scaffold_visibility_notifier": (
                 parallax_handlers.parallax_scaffold_visibility_notifier
             ),

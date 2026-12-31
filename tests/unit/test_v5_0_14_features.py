@@ -23,7 +23,6 @@ from godot_ai.sessions.registry import SessionRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 ADDONS = ROOT / "addons" / "godot_ai"
-PLUGIN_ADDONS = ROOT / "plugin" / "addons" / "godot_ai"
 
 
 class _StubClient:
@@ -61,9 +60,6 @@ def _runtime(client: _StubClient) -> DirectRuntime:
 
 def test_tilemap_handler_has_collision_sync_and_matrix():
     source = (ADDONS / "handlers" / "tilemap_handler.gd").read_text(encoding="utf-8")
-    plugin_source = (PLUGIN_ADDONS / "handlers" / "tilemap_handler.gd").read_text(encoding="utf-8")
-
-    assert source == plugin_source
     assert "func _sync_alternative_tile_collision(" in source
     assert "Vector2(-pt.y, pt.x)" in source  # 90 deg
     assert "Vector2(-pt.x, -pt.y)" in source  # 180 deg
@@ -104,9 +100,6 @@ async def test_tileset_scaffold_terrain_bitmasks_python_handler():
 
 def test_tileset_handler_gdscript_has_scaffold_templates():
     source = (ADDONS / "handlers" / "tileset_handler.gd").read_text(encoding="utf-8")
-    plugin_source = (PLUGIN_ADDONS / "handlers" / "tileset_handler.gd").read_text(encoding="utf-8")
-
-    assert source == plugin_source
     assert "func scaffold_terrain_bitmasks(" in source
     assert '"simple_box":' in source
     assert '"kenney_3x3_minimal":' in source
@@ -150,10 +143,6 @@ async def test_animation_scaffold_locomotion_tree_python_handler():
 
 def test_animation_handler_gdscript_has_locomotion_tree():
     source = (ADDONS / "handlers" / "animation_handler.gd").read_text(encoding="utf-8")
-    p_path = PLUGIN_ADDONS / "handlers" / "animation_handler.gd"
-    plugin_source = p_path.read_text(encoding="utf-8")
-
-    assert source == plugin_source
     assert "func scaffold_locomotion_tree(" in source
     assert "AnimationNodeBlendSpace2D.new()" in source
     assert "add_blend_point(" in source
@@ -187,9 +176,6 @@ async def test_particle_spawn_preset_2d_python_handler():
 
 def test_particle_handler_gdscript_has_spawn_preset_2d():
     source = (ADDONS / "handlers" / "particle_handler.gd").read_text(encoding="utf-8")
-    plugin_source = (PLUGIN_ADDONS / "handlers" / "particle_handler.gd").read_text(encoding="utf-8")
-
-    assert source == plugin_source
     assert "func spawn_preset_2d(" in source
     assert "CPUParticles2D.new()" in source
     assert '"dust_puff":' in source
@@ -234,9 +220,6 @@ async def test_game_run_playtest_suite_python_handler():
 
 def test_game_helper_gdscript_has_run_playtest_suite():
     source = (ADDONS / "runtime" / "game_helper.gd").read_text(encoding="utf-8")
-    plugin_source = (PLUGIN_ADDONS / "runtime" / "game_helper.gd").read_text(encoding="utf-8")
-
-    assert source == plugin_source
     assert '"run_playtest_suite":' in source
     assert "func _run_playtest_suite(" in source
     assert "assert_node_property" in source
@@ -255,13 +238,10 @@ def test_game_helper_gdscript_has_run_playtest_suite():
 
 def test_client_configurator_has_local_repo_discovery():
     source = (ADDONS / "client_configurator.gd").read_text(encoding="utf-8")
-    plugin_source = (PLUGIN_ADDONS / "client_configurator.gd").read_text(encoding="utf-8")
-
-    assert source == plugin_source
     assert "static func _find_local_repo_root() -> String:" in source
     assert "var repo_root := _find_local_repo_root()" in source
     expected_dev_condition = (
-        'if (is_dev_checkout() or not repo_root.is_empty()) and not plugin_version.'
+        "if (is_dev_checkout() or not repo_root.is_empty()) and not plugin_version."
         'begins_with("5."):'
     )
     assert expected_dev_condition in source

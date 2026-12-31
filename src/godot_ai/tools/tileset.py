@@ -77,6 +77,7 @@ def register_tileset_tools(mcp: FastMCP) -> None:
             "tileset_scaffold_terrain_bitmasks": tileset_handlers.tileset_scaffold_terrain_bitmasks,
             "scaffold_terrain_bitmasks": tileset_handlers.tileset_scaffold_terrain_bitmasks,
         },
+        returns_image=True,
         read_resource_forms={
             "tileset_diagnose": None,
             "tileset_get_atlas_tiles": None,

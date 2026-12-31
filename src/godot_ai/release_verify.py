@@ -37,9 +37,7 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 VERSION = re.compile(r"^(?:[4-9]|\d{2,})\.\d+\.\d+$")
 RESERVED = set("CON PRN AUX NUL CONIN$ CONOUT$".split()) | {
-    f"{kind}{number}"
-    for kind in ("COM", "LPT")
-    for number in (*range(1, 10), "¹", "²", "³")
+    f"{kind}{number}" for kind in ("COM", "LPT") for number in (*range(1, 10), "¹", "²", "³")
 }
 IDENTITY_KEYS = ("repository", "channel", "tag", "version", "source_commit")
 ROOT_KEYS = {"schema_version", "asset", "inventory", *IDENTITY_KEYS}

@@ -62,4 +62,3 @@ def register_ui_tools(mcp: FastMCP) -> None:
             "scaffold_screen": ui_handlers.ui_scaffold_screen,
         },
     )
-

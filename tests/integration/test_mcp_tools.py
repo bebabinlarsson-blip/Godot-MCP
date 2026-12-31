@@ -7198,9 +7198,12 @@ class TestTilemapAndTilesetManageRollups:
         )
         await task
 
-        assert result.data["format"] == "png"
-        assert result.data["width"] == 128
-        assert result.data["original_width"] == 512
+        metadata = json.loads(result.content[0].text)
+        assert metadata["width"] == 128
+        assert metadata["original_width"] == 512
+        assert "image_base64" not in metadata
+        assert result.content[1].mime_type == "image/png"
+        assert result.content[1].data == "aGVsbG8="
 
 
 class TestGridmapAndCsgManageRollups:

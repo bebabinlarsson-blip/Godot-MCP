@@ -6,7 +6,7 @@ from pathlib import Path
 
 from godot_ai.protocol.errors import ErrorCode
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "plugin" / "addons" / "godot_ai"
+PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "addons" / "godot_ai"
 
 
 def test_deferred_timeout_error_code_registered_on_both_sides() -> None:

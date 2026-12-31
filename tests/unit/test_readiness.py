@@ -443,9 +443,7 @@ def test_known_readiness_matches_plugin_get_readiness_source():
 
     from tests.unit._gdscript_text import get_func_block
 
-    connection_gd = (
-        Path(__file__).resolve().parents[2] / "plugin" / "addons" / "godot_ai" / "connection.gd"
-    )
+    connection_gd = Path(__file__).resolve().parents[2] / "addons" / "godot_ai" / "connection.gd"
     source = connection_gd.read_text(encoding="utf-8")
     block = get_func_block(source, "static func get_readiness() -> String:")
     emitted = set(re.findall(r'return "(\w+)"', block))

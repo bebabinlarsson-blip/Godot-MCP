@@ -9,7 +9,7 @@ anyone with Python muscle memory, but lands as a parse error in GDScript:
 
 The CI `--import` log scan in `script/ci-check-gdscript` does catch this — but
 only after a push round-trip, and only if the failed file actually loads. This
-test runs at `pytest` time and walks every `.gd` file under `plugin/` and
+test runs at `pytest` time and walks every `.gd` file under `addons/godot_ai/` and
 `test_project/tests/`, so the regression is caught locally before the commit.
 
 The detector is a small purpose-built tokenizer (no third-party dependency):

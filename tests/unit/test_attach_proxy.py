@@ -8,18 +8,16 @@ from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
-from mcp.shared.exceptions import McpError
-from mcp.types import CallToolResult, ErrorData, TextContent, Tool
+from mcp.shared.exceptions import MCPError
+from mcp.types import TextContent
 
 from godot_ai import __version__
 from godot_ai.attach import proxy as proxy_module
 from godot_ai.attach.ensure import AttachStartupError, BackendStatus
 from godot_ai.attach.proxy import (
     _OPERATION_TRACE,
-    AttachProxyProvider,
-    AttachProxyTool,
     AttachRecoveryMiddleware,
     OperationTrace,
     RecordingAsyncHTTPTransport,
@@ -34,6 +32,7 @@ from godot_ai.attach.proxy import (
     create_attach_proxy,
 )
 from godot_ai.fastmcp_compat import ToolResult
+from godot_ai.middleware.godot_command_error import GodotCommandErrorToolResult
 from godot_ai.protocol.attach import ATTACH_PROTOCOL_VERSION
 from tests.conftest import TEST_HTTP_CAPABILITY
 
@@ -70,7 +69,7 @@ async def test_tools_call_retries_once_only_after_connect_error() -> None:
         nonlocal calls
         calls += 1
         if calls == 1:
-            raise httpx.ConnectError("refused", request=httpx.Request("POST", "http://x"))
+            raise httpx2.ConnectError("refused", request=httpx2.Request("POST", "http://x"))
         return ToolResult(content=[TextContent(type="text", text="ok")])
 
     result = await AttachRecoveryMiddleware(ensure).on_call_tool(_context(), call_next)
@@ -90,9 +89,9 @@ async def test_tools_call_retries_once_after_connect_timeout() -> None:
         nonlocal calls
         calls += 1
         if calls == 1:
-            raise httpx.ConnectTimeout(
+            raise httpx2.ConnectTimeout(
                 "connect timed out",
-                request=httpx.Request("POST", "http://x"),
+                request=httpx2.Request("POST", "http://x"),
             )
         return ToolResult(content=[TextContent(type="text", text="ok")])
 
@@ -111,7 +110,7 @@ async def test_ambiguous_tools_call_is_not_replayed() -> None:
     async def call_next(_context: Any) -> ToolResult:
         nonlocal calls
         calls += 1
-        raise httpx.ReadError("reset", request=httpx.Request("POST", "http://x"))
+        raise httpx2.ReadError("reset", request=httpx2.Request("POST", "http://x"))
 
     result = await AttachRecoveryMiddleware(ensure).on_call_tool(_context(), call_next)
     mcp_result = result.to_mcp_result()
@@ -151,7 +150,7 @@ async def test_safe_request_retries_after_transport_failure() -> None:
         nonlocal calls
         calls += 1
         if calls == 1:
-            raise httpx.ReadError("reset", request=httpx.Request("GET", "http://x"))
+            raise httpx2.ReadError("reset", request=httpx2.Request("GET", "http://x"))
         return "tools"
 
     result = await AttachRecoveryMiddleware(ensure).on_request(
@@ -298,7 +297,7 @@ async def test_incompatible_backend_after_safe_connect_retry_is_structured() -> 
         )
 
     async def call_next(_context: Any) -> ToolResult:
-        raise httpx.ConnectError("refused", request=httpx.Request("POST", "http://x"))
+        raise httpx2.ConnectError("refused", request=httpx2.Request("POST", "http://x"))
 
     result = await AttachRecoveryMiddleware(ensure).on_call_tool(_context(), call_next)
     error = result.to_mcp_result().structuredContent["error"]
@@ -316,7 +315,7 @@ async def test_second_connect_refusal_is_retryable_but_not_replayed_again() -> N
     async def call_next(_context: Any) -> ToolResult:
         nonlocal calls
         calls += 1
-        raise httpx.ConnectError("refused", request=httpx.Request("POST", "http://x"))
+        raise httpx2.ConnectError("refused", request=httpx2.Request("POST", "http://x"))
 
     result = await AttachRecoveryMiddleware(ensure).on_call_tool(_context(), call_next)
     error = result.to_mcp_result().structuredContent["error"]
@@ -337,12 +336,12 @@ async def test_second_laundered_initialize_failure_is_not_outcome_unknown() -> N
     async def call_next(_context: Any) -> ToolResult:
         nonlocal calls
         calls += 1
-        request = httpx.Request(
+        request = httpx2.Request(
             "POST",
             "http://127.0.0.1/mcp",
             json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
         )
-        raw = httpx.ReadError("initialize stream lost", request=request)
+        raw = httpx2.ReadError("initialize stream lost", request=request)
         trace = _OPERATION_TRACE.get()
         assert trace is not None
         trace.failures.append(
@@ -352,7 +351,7 @@ async def test_second_laundered_initialize_failure_is_not_outcome_unknown() -> N
                 connect_class=False,
             )
         )
-        raise McpError(ErrorData(code=-32000, message="Connection closed"))
+        raise MCPError(code=-32000, message="Connection closed")
 
     result = await AttachRecoveryMiddleware(ensure).on_call_tool(_context(), call_next)
     error = result.to_mcp_result().structuredContent["error"]
@@ -390,8 +389,8 @@ async def test_downstream_http_client_reads_capability_for_each_new_client() -> 
 
 
 def test_exception_chain_descends_exception_groups() -> None:
-    request = httpx.Request("POST", "http://127.0.0.1/mcp")
-    leaf = httpx.ConnectTimeout("connect timed out", request=request)
+    request = httpx2.Request("POST", "http://127.0.0.1/mcp")
+    leaf = httpx2.ConnectTimeout("connect timed out", request=request)
     group = ExceptionGroup("transport", [ValueError("other"), leaf])
 
     assert leaf in _exception_chain(group)
@@ -418,30 +417,30 @@ def test_request_phase_handles_non_object_and_initialized_notification(
     payload: Any,
     expected: str,
 ) -> None:
-    request = httpx.Request("POST", "http://127.0.0.1/mcp", json=payload)
+    request = httpx2.Request("POST", "http://127.0.0.1/mcp", json=payload)
 
     assert _request_phase(request) == expected
 
 
 def test_request_phase_handles_malformed_json() -> None:
-    request = httpx.Request("POST", "http://127.0.0.1/mcp", content=b"{")
+    request = httpx2.Request("POST", "http://127.0.0.1/mcp", content=b"{")
 
     assert _request_phase(request) == "http"
 
 
 def test_transport_failure_without_operation_trace_is_ignored() -> None:
-    request = httpx.Request("POST", "http://127.0.0.1/mcp")
+    request = httpx2.Request("POST", "http://127.0.0.1/mcp")
 
-    _record_transport_failure(request, httpx.ReadError("reset", request=request))
+    _record_transport_failure(request, httpx2.ReadError("reset", request=request))
 
 
 async def test_response_hook_records_http_status_error() -> None:
-    request = httpx.Request(
+    request = httpx2.Request(
         "POST",
         "http://127.0.0.1/mcp",
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
     )
-    response = httpx.Response(503, request=request)
+    response = httpx2.Response(503, request=request)
     trace = OperationTrace()
     token = _OPERATION_TRACE.set(trace)
     try:
@@ -452,15 +451,15 @@ async def test_response_hook_records_http_status_error() -> None:
     assert len(trace.failures) == 1
     assert trace.failures[0].phase == "tools/list"
     assert trace.failures[0].status_code == 503
-    assert isinstance(trace.failures[0].error, httpx.HTTPStatusError)
+    assert isinstance(trace.failures[0].error, httpx2.HTTPStatusError)
 
 
 async def test_response_hook_ignores_success() -> None:
-    request = httpx.Request("POST", "http://127.0.0.1/mcp")
+    request = httpx2.Request("POST", "http://127.0.0.1/mcp")
     trace = OperationTrace()
     token = _OPERATION_TRACE.set(trace)
     try:
-        await _record_http_error_response(httpx.Response(200, request=request))
+        await _record_http_error_response(httpx2.Response(200, request=request))
     finally:
         _OPERATION_TRACE.reset(token)
 
@@ -471,22 +470,22 @@ async def test_recording_transport_captures_raw_transport_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def reset_transport(
-        _self: httpx.AsyncHTTPTransport,
-        request: httpx.Request,
-    ) -> httpx.Response:
-        raise httpx.ReadError("reset", request=request)
+        _self: httpx2.AsyncHTTPTransport,
+        request: httpx2.Request,
+    ) -> httpx2.Response:
+        raise httpx2.ReadError("reset", request=request)
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", reset_transport)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", reset_transport)
     trace = OperationTrace()
     token = _OPERATION_TRACE.set(trace)
     transport = RecordingAsyncHTTPTransport()
-    request = httpx.Request(
+    request = httpx2.Request(
         "POST",
         "http://127.0.0.1/mcp",
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/call"},
     )
     try:
-        with pytest.raises(httpx.ReadError, match="reset"):
+        with pytest.raises(httpx2.ReadError, match="reset"):
             await transport.handle_async_request(request)
     finally:
         await transport.aclose()
@@ -498,12 +497,12 @@ async def test_recording_transport_captures_raw_transport_error(
 
 
 def test_shared_transport_trace_classifies_laundered_connect_timeout() -> None:
-    request = httpx.Request(
+    request = httpx2.Request(
         "POST",
         "http://127.0.0.1/mcp",
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {}},
     )
-    raw = httpx.ConnectTimeout("connect timed out", request=request)
+    raw = httpx2.ConnectTimeout("connect timed out", request=request)
     trace = OperationTrace(
         failures=[
             TransportFailure(
@@ -515,7 +514,7 @@ def test_shared_transport_trace_classifies_laundered_connect_timeout() -> None:
     )
     token = _OPERATION_TRACE.set(trace)
     try:
-        wrapped = McpError(ErrorData(code=-32000, message="request timed out"))
+        wrapped = MCPError(code=-32000, message="request timed out")
         assert _is_proven_pre_dispatch_failure(wrapped) is True
     finally:
         _OPERATION_TRACE.reset(token)
@@ -525,101 +524,27 @@ async def test_recording_transport_does_not_turn_cancellation_into_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def cancel_transport(
-        _self: httpx.AsyncHTTPTransport,
-        _request: httpx.Request,
-    ) -> httpx.Response:
+        _self: httpx2.AsyncHTTPTransport,
+        _request: httpx2.Request,
+    ) -> httpx2.Response:
         raise asyncio.CancelledError
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", cancel_transport)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", cancel_transport)
     trace = OperationTrace()
     token = _OPERATION_TRACE.set(trace)
     transport = RecordingAsyncHTTPTransport()
     try:
         with pytest.raises(asyncio.CancelledError):
-            await transport.handle_async_request(httpx.Request("POST", "http://127.0.0.1/mcp"))
+            await transport.handle_async_request(httpx2.Request("POST", "http://127.0.0.1/mcp"))
         assert trace.failures == []
     finally:
         await transport.aclose()
         _OPERATION_TRACE.reset(token)
 
 
-async def test_backend_editor_busy_error_passes_through_untouched() -> None:
-    payload = {
-        "code": "EDITOR_NOT_READY",
-        "message": "A test run is already in progress.",
-        "data": {
-            "sub_code": "EDITOR_TEST_RUNNING",
-            "retryable": True,
-            "hint": "Wait for the active test run to finish, then retry.",
-        },
-    }
-
-    received: dict[str, Any] = {}
-
-    class FakeClient:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_args):
-            return None
-
-        async def call_tool_mcp(self, **kwargs) -> CallToolResult:
-            received.update(kwargs)
-            return CallToolResult(
-                content=[TextContent(type="text", text=payload["message"])],
-                structuredContent={"error": payload},
-                isError=True,
-                _meta={"backend-trace": "xyz"},
-            )
-
-    tool = AttachProxyTool.from_mcp_tool(
-        lambda: FakeClient(),  # type: ignore[arg-type]
-        Tool(name="test_run", inputSchema={"type": "object", "properties": {}}),
-    )
-
-    context = SimpleNamespace(request_context=SimpleNamespace(meta={"trace": "abc"}))
-    forwarded = (await tool.run({}, context)).to_mcp_result()
-
-    assert forwarded.isError is True
-    assert forwarded.structuredContent == {"error": payload}
-    assert forwarded.content == [TextContent(type="text", text=payload["message"])]
-    assert forwarded.meta == {"backend-trace": "xyz"}
-    assert received["meta"] == {"trace": "abc"}
-
-
-async def test_proxy_provider_lazily_populates_tool_cache(monkeypatch: pytest.MonkeyPatch) -> None:
-    provider = AttachProxyProvider(lambda: None)  # type: ignore[arg-type]
-    tool = AttachProxyTool.from_mcp_tool(
-        lambda: None,  # type: ignore[arg-type]
-        Tool(name="editor_state", inputSchema={"type": "object", "properties": {}}),
-    )
-
-    async def load_tools():
-        provider._attach_tools = {tool.name: tool}
-        return [tool]
-
-    monkeypatch.setattr(provider, "_list_tools", load_tools)
-    assert await provider._get_tool("editor_state") is tool
-
-
-async def test_proxy_provider_converts_and_caches_upstream_tools(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    upstream = AttachProxyTool.from_mcp_tool(
-        lambda: None,  # type: ignore[arg-type]
-        Tool(name="editor_state", inputSchema={"type": "object", "properties": {}}),
-    )
-
-    async def list_upstream(_provider):
-        return [upstream]
-
-    monkeypatch.setattr(proxy_module.ProxyProvider, "_list_tools", list_upstream)
-    provider = AttachProxyProvider(lambda: None)  # type: ignore[arg-type]
-
-    tools = await provider._list_tools()
-
-    assert [tool.name for tool in tools] == ["editor_state"]
-    assert provider._attach_tools["editor_state"] is tools[0]
+def test_command_error_result_is_marked_as_an_mcp_error() -> None:
+    result = GodotCommandErrorToolResult(content=[TextContent(type="text", text="busy")])
+    assert result.to_mcp_result().is_error is True
 
 
 def test_create_attach_proxy_wires_fresh_client_provider_and_outer_middleware(
@@ -628,12 +553,14 @@ def test_create_attach_proxy_wires_fresh_client_provider_and_outer_middleware(
     captured: dict[str, Any] = {}
 
     class FakeTransport:
-        def __init__(self, url: str, *, httpx_client_factory) -> None:
+        def __init__(self, url: str, *, httpx_client_factory, max_sse_event_size) -> None:
             captured["url"] = url
             captured["factory"] = httpx_client_factory
+            captured["max_sse_event_size"] = max_sse_event_size
 
     class FakeClient:
-        def __init__(self, transport, *, timeout, init_timeout) -> None:
+        def __init__(self, transport, *, timeout, init_timeout, mode) -> None:
+            captured["mode"] = mode
             captured["transport"] = transport
             captured["timeout"] = timeout
             captured["init_timeout"] = init_timeout
@@ -644,7 +571,7 @@ def test_create_attach_proxy_wires_fresh_client_provider_and_outer_middleware(
     async def observe() -> BackendStatus:
         return _status()
 
-    monkeypatch.setattr(proxy_module, "StreamableHttpTransport", FakeTransport)
+    monkeypatch.setattr(proxy_module, "RelayTransport", FakeTransport)
     monkeypatch.setattr(proxy_module, "Client", FakeClient)
 
     proxy = create_attach_proxy(
@@ -660,9 +587,28 @@ def test_create_attach_proxy_wires_fresh_client_provider_and_outer_middleware(
     assert captured["url"] == "http://127.0.0.1:8123/mcp"
     assert isinstance(captured["factory"], partial)
     assert captured["factory"].func is proxy_module._http_client_factory
+    assert captured["max_sse_event_size"] is None
     assert captured["timeout"] is None
+    assert captured["mode"] == "legacy"
     assert captured["init_timeout"] == proxy_module.DEFAULT_INIT_TIMEOUT_SECONDS
     assert isinstance(proxy.middleware[0], AttachRecoveryMiddleware)
+
+
+async def test_bridged_call_does_not_download_the_tool_list_again() -> None:
+    session = object.__new__(proxy_module._RelaySession)
+    # The SDK's own version calls list_tools() here, once per tool call.
+    assert await session.validate_tool_result("editor_state", None) is None
+
+    transport = proxy_module.RelayTransport("http://127.0.0.1:1/mcp")
+    seen: list[Any] = []
+
+    def record(self, *, transport_options, **kwargs):
+        seen.append(transport_options.session_class)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(proxy_module.StreamableHttpTransport, "connect_session", record)
+        transport.connect_session()
+    assert seen == [proxy_module._RelaySession]
 
 
 async def test_generic_request_delegates_tools_call_to_specialized_hook() -> None:
@@ -754,7 +700,7 @@ async def test_safe_request_initial_startup_error_is_protocol_structured() -> No
             data={"path": "attach.lock"},
         )
 
-    with pytest.raises(McpError) as exc_info:
+    with pytest.raises(MCPError) as exc_info:
         await AttachRecoveryMiddleware(ensure).on_request(
             _context(method="tools/list"),
             lambda _context: None,  # type: ignore[arg-type]
@@ -781,7 +727,7 @@ async def test_safe_request_second_backend_change_is_protocol_structured(
         raise _BackendChanged("instance-a")
 
     monkeypatch.setattr(middleware, "_run_with_instance_monitor", always_changed)
-    with pytest.raises(McpError) as exc_info:
+    with pytest.raises(MCPError) as exc_info:
         await middleware.on_request(
             _context(method="tools/list"),
             lambda _context: None,  # type: ignore[arg-type]
@@ -815,7 +761,7 @@ async def test_safe_request_retry_preserves_startup_error(
         raise _BackendChanged("instance-a")
 
     monkeypatch.setattr(middleware, "_run_with_instance_monitor", changed_once)
-    with pytest.raises(McpError) as exc_info:
+    with pytest.raises(MCPError) as exc_info:
         await middleware.on_request(
             _context(method="tools/list"),
             lambda _context: None,  # type: ignore[arg-type]
@@ -842,7 +788,7 @@ async def test_safe_request_preserves_startup_error_from_dispatch(
         )
 
     monkeypatch.setattr(middleware, "_run_with_instance_monitor", fail_during_dispatch)
-    with pytest.raises(McpError) as exc_info:
+    with pytest.raises(MCPError) as exc_info:
         await middleware.on_request(
             _context(method="tools/list"),
             lambda _context: None,  # type: ignore[arg-type]
@@ -861,13 +807,13 @@ async def test_safe_request_second_transport_failure_is_protocol_structured(
     middleware = AttachRecoveryMiddleware(ensure)
 
     async def always_reset(*_args):
-        raise httpx.ReadError(
+        raise httpx2.ReadError(
             "reset",
-            request=httpx.Request("POST", "http://127.0.0.1/mcp"),
+            request=httpx2.Request("POST", "http://127.0.0.1/mcp"),
         )
 
     monkeypatch.setattr(middleware, "_run_with_instance_monitor", always_reset)
-    with pytest.raises(McpError) as exc_info:
+    with pytest.raises(MCPError) as exc_info:
         await middleware.on_request(
             _context(method="tools/list"),
             lambda _context: None,  # type: ignore[arg-type]
@@ -887,9 +833,9 @@ async def test_http_status_error_is_retried_for_safe_request() -> None:
         nonlocal calls
         calls += 1
         if calls == 1:
-            request = httpx.Request("POST", "http://127.0.0.1/mcp")
-            response = httpx.Response(503, request=request)
-            raise httpx.HTTPStatusError("unavailable", request=request, response=response)
+            request = httpx2.Request("POST", "http://127.0.0.1/mcp")
+            response = httpx2.Response(503, request=request)
+            raise httpx2.HTTPStatusError("unavailable", request=request, response=response)
         return "tools"
 
     result = await AttachRecoveryMiddleware(ensure).on_request(
@@ -951,10 +897,10 @@ async def test_safe_request_cancellation_bypasses_recorded_transport_recovery() 
         trace.failures.append(
             TransportFailure(
                 phase="tools/list",
-                error=httpx.HTTPStatusError(
+                error=httpx2.HTTPStatusError(
                     "handled response",
-                    request=httpx.Request("POST", "http://127.0.0.1/mcp"),
-                    response=httpx.Response(503),
+                    request=httpx2.Request("POST", "http://127.0.0.1/mcp"),
+                    response=httpx2.Response(503),
                 ),
                 connect_class=False,
                 status_code=503,
@@ -984,18 +930,18 @@ async def test_replay_cancellation_bypasses_recorded_transport_recovery() -> Non
         nonlocal calls
         calls += 1
         if calls == 1:
-            raise httpx.ConnectError(
+            raise httpx2.ConnectError(
                 "refused",
-                request=httpx.Request("POST", "http://127.0.0.1/mcp"),
+                request=httpx2.Request("POST", "http://127.0.0.1/mcp"),
             )
         trace = _OPERATION_TRACE.get()
         assert trace is not None
         trace.failures.append(
             TransportFailure(
                 phase="initialize",
-                error=httpx.ConnectError(
+                error=httpx2.ConnectError(
                     "recorded",
-                    request=httpx.Request("POST", "http://127.0.0.1/mcp"),
+                    request=httpx2.Request("POST", "http://127.0.0.1/mcp"),
                 ),
                 connect_class=True,
             )
@@ -1033,9 +979,9 @@ async def test_tool_reraises_non_transport_failure() -> None:
         ),
         (_BackendChanged("instance-a"), "TRANSPORT_OUTCOME_UNKNOWN"),
         (
-            httpx.ReadError(
+            httpx2.ReadError(
                 "reset",
-                request=httpx.Request("POST", "http://127.0.0.1/mcp"),
+                request=httpx2.Request("POST", "http://127.0.0.1/mcp"),
             ),
             "TRANSPORT_OUTCOME_UNKNOWN",
         ),
@@ -1056,9 +1002,9 @@ async def test_single_replay_maps_retry_failures(
         nonlocal attempts
         attempts += 1
         if attempts == 1:
-            raise httpx.ConnectError(
+            raise httpx2.ConnectError(
                 "refused",
-                request=httpx.Request("POST", "http://127.0.0.1/mcp"),
+                request=httpx2.Request("POST", "http://127.0.0.1/mcp"),
             )
         raise retry_error
 
@@ -1080,9 +1026,9 @@ async def test_single_replay_reraises_unexpected_retry_failure(
         nonlocal attempts
         attempts += 1
         if attempts == 1:
-            raise httpx.ConnectError(
+            raise httpx2.ConnectError(
                 "refused",
-                request=httpx.Request("POST", "http://127.0.0.1/mcp"),
+                request=httpx2.Request("POST", "http://127.0.0.1/mcp"),
             )
         raise ValueError("application bug")
 

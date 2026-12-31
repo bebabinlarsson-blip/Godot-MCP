@@ -162,4 +162,3 @@ async def camera_scaffold_follow_2d(
     if limits is not None:
         params["limits"] = limits
     return await runtime.send_command("camera_scaffold_follow_2d", params)
-

@@ -1,12 +1,12 @@
 """Register live MCP client sessions with CustomToolService.
 
-FastMCP 3.4.2 offers no out-of-request-context way to reach connected
-clients, but ``notifications/tools/list_changed`` must be sent when the
-Godot plugin pushes a ``custom_tools_changed`` WS event — i.e. OUTSIDE
-any MCP request. This middleware bridges the gap: every MCP message
-carries its ``ServerSession`` in the FastMCP context; we stash it in
-CustomToolService's WeakSet so ``notify_tools_change`` can later call
-``session.send_tool_list_changed()`` on each.
+``notifications/tools/list_changed`` must be sent when the Godot plugin
+pushes a ``custom_tools_changed`` WS event — i.e. OUTSIDE any MCP request.
+This middleware bridges the gap: every MCP message carries its session in
+the FastMCP context; we stash what outlives the request in
+CustomToolService so ``notify_tools_change`` can later reach it. Handshake
+clients are reached through their connection, 2026-07-28 clients through
+the server's ``subscriptions/listen`` publisher.
 
 Purely observational — never mutates the request or response, never
 raises into the chain. Its position relative to the other godot_ai
@@ -35,7 +35,11 @@ class TrackMcpSessions(Middleware):
             if ctx is not None:
                 from godot_ai.services.custom_tool_service import CustomToolService
 
-                CustomToolService.get_instance().track_mcp_session(ctx.session)
+                service = CustomToolService.get_instance()
+                ## MCP 2 builds ``ctx.session`` per request (it would be collected
+                ## right after it); the connection lives as long as the client.
+                service.track_mcp_session(getattr(ctx.session, "_connection", ctx.session))
+                service.track_mcp_server(ctx.fastmcp)
         except Exception:
             ## Session not established yet (Context.session raises
             ## RuntimeError during early init) or service not constructed

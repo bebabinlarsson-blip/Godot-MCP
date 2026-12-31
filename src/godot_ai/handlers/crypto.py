@@ -76,9 +76,7 @@ async def crypto_generate_self_signed_cert(
         "common_name": common_name,
         "issuer_name": issuer_name,
     }
-    return await runtime.send_command(
-        "crypto_generate_self_signed_cert", params, timeout=10.0
-    )
+    return await runtime.send_command("crypto_generate_self_signed_cert", params, timeout=10.0)
 
 
 async def crypto_hmac_digest(
