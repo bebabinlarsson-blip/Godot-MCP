@@ -11,7 +11,7 @@ reading. Release engineering: [docs/releasing.md](docs/releasing.md).
 
 - AI apps see 48 tools instead of 100, with one clear purpose each. Old tool names still work. The table of old and new names is in [docs/TOOLS.md](docs/TOOLS.md#names-from-version-50-and-older).
 - The dock is rewritten: one status line that says what to do next, one Connect button per AI app, a call log, tool groups and settings.
-- A tool call takes about 40 ms instead of about 200 ms.
+- A simple tool call takes about 25 ms instead of about 200 ms.
 - A value that cannot be used is now an error. Before, many tools reported success and dropped it. Enum properties accept names, for example `"background_mode": "color"`.
 - `scene_manage` `create` refuses to replace an existing scene file unless you pass `overwrite: true`.
 - `scene_manage` `instantiate_batch` adds nothing when one entry is wrong, and says which one.

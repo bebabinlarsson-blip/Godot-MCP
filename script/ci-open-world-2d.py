@@ -188,8 +188,11 @@ def _stop_editor(editor: subprocess.Popen, stdout_log, auth_token: str | None = 
         if editor.poll() is None:
             if auth_token:
                 asyncio.run(_request_editor_quit(auth_token))
-            editor.wait(timeout=10)
-    except Exception:
+            # On Windows the plugin proves which server is its own before stopping it.
+            # That is several PowerShell calls, each a few seconds on a busy runner.
+            editor.wait(timeout=60)
+    except Exception as error:
+        print(f"Editor did not close by itself: {error!r}", flush=True)
         _terminate_editor_tree(editor)
     finally:
         stdout_log.close()
