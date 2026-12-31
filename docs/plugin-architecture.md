@@ -79,7 +79,7 @@ addons/godot_ai/
 ├── plugin.gd                    ## EditorPlugin lifecycle, handler registration
 ├── connection.gd                ## WebSocket client + send_deferred_response
 ├── dispatcher.gd                ## command routing, frame budget, DEFERRED_RESPONSE sentinel
-├── mcp_dock.gd                  ## editor dock: status, clients, logs, self-update banner, Tools tab
+├── godot_mcp_dock.gd            ## editor dock: status line, Connect / Log / Tools / Settings tabs, update banner
 ├── client_configurator.gd       ## client policy, mutation dispatch, verification, launch discovery
 ├── tool_catalog.gd              ## mirrors src/godot_ai/tools/domains.py; CI-enforced
 ├── handlers/                    ## one file per domain; ~30 handlers

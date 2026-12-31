@@ -30,6 +30,9 @@ func create_curve_1d(params: Dictionary) -> Dictionary:
 			curve.add_point(pos, left_tangent, right_tangent)
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(curve, save_path, _connection)
 		if err != OK:
@@ -63,6 +66,9 @@ func create_curve_2d(params: Dictionary) -> Dictionary:
 			curve.add_point(pos, in_tan, out_tan)
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(curve, save_path, _connection)
 		if err != OK:
@@ -94,6 +100,9 @@ func create_curve_3d(params: Dictionary) -> Dictionary:
 			curve.add_point(pos, in_tan, out_tan)
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(curve, save_path, _connection)
 		if err != OK:
@@ -122,6 +131,9 @@ func create_gradient(params: Dictionary) -> Dictionary:
 		gradient.colors = packed_colors
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(gradient, save_path, _connection)
 		if err != OK:
@@ -137,6 +149,9 @@ func create_gradient(params: Dictionary) -> Dictionary:
 func create_gradient_texture(params: Dictionary) -> Dictionary:
 	var gradient: Gradient = null
 	var gradient_path: String = params.get("gradient_path", "")
+	var gradient_path_err = McpPathValidator.read_error(gradient_path, "gradient_path")
+	if gradient_path_err != null:
+		return gradient_path_err
 	if not gradient_path.is_empty() and ResourceLoader.exists(gradient_path):
 		gradient = load(gradient_path) as Gradient
 
@@ -161,6 +176,9 @@ func create_gradient_texture(params: Dictionary) -> Dictionary:
 		tex = tex1d
 
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if not save_path.is_empty():
 		var err := McpResourceIO.guarded_save(tex, save_path, _connection)
 		if err != OK:
@@ -176,6 +194,9 @@ func create_gradient_texture(params: Dictionary) -> Dictionary:
 
 func sample_curve(params: Dictionary) -> Dictionary:
 	var curve_path: String = params.get("curve_path", "")
+	var curve_path_err = McpPathValidator.read_error(curve_path, "curve_path")
+	if curve_path_err != null:
+		return curve_path_err
 	var offset: float = float(params.get("offset", 0.5))
 
 	if curve_path.is_empty() or not ResourceLoader.exists(curve_path):
@@ -196,6 +217,9 @@ func sample_curve(params: Dictionary) -> Dictionary:
 
 func sample_gradient(params: Dictionary) -> Dictionary:
 	var gradient_path: String = params.get("gradient_path", "")
+	var gradient_path_err = McpPathValidator.read_error(gradient_path, "gradient_path")
+	if gradient_path_err != null:
+		return gradient_path_err
 	var offset: float = float(params.get("offset", 0.5))
 
 	if gradient_path.is_empty() or not ResourceLoader.exists(gradient_path):
@@ -219,6 +243,9 @@ func set_points(params: Dictionary) -> Dictionary:
 		return home_error
 	var points: Array = params.get("points", [])
 	var resource_path: String = params.get("resource_path", "")
+	var resource_path_err = McpPathValidator.read_error(resource_path, "resource_path")
+	if resource_path_err != null:
+		return resource_path_err
 	var node: Node = null
 	var property: String = params.get("property", "")
 	var current: Resource = null

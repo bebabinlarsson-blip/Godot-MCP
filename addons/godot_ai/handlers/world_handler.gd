@@ -94,6 +94,9 @@ func create_sky_material(params: Dictionary) -> Dictionary:
 	if sky_type == "panorama":
 		var pano_mat := PanoramaSkyMaterial.new()
 		var texture_path: String = params.get("texture_path", "")
+		var texture_path_err = McpPathValidator.read_error(texture_path, "texture_path")
+		if texture_path_err != null:
+			return texture_path_err
 		if not texture_path.is_empty() and ResourceLoader.exists(texture_path):
 			pano_mat.panorama = load(texture_path)
 		sky.sky_material = pano_mat

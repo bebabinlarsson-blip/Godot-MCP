@@ -5,6 +5,13 @@ extends RefCounted
 ## Routes incoming commands to handlers and manages the command queue
 ## with a per-frame time budget.
 
+## Commands that read pixels or use the GPU. `--headless` has neither, so they
+## are refused at once instead of failing deep inside the engine.
+const RENDERER_COMMANDS := [
+	"take_screenshot", "recording_capture_viewport", "recording_configure_movie_writer",
+	"compute_get_device_info", "compute_run_compute",
+]
+
 var _command_queue: Array[Dictionary] = []
 var _handlers: Dictionary = {}  # command_name -> Callable
 ## Lazy handler registration (#736): plugin.gd registers command names
@@ -367,6 +374,13 @@ static func _normalize_handler_result(raw_result: Variant) -> Dictionary:
 
 
 func _call_handler(command: String, params: Dictionary) -> Dictionary:
+	if command in RENDERER_COMMANDS and DisplayServer.get_name() == "headless":
+		return ErrorCodes.make(ErrorCodes.RENDERER_REQUIRED, (
+			"This needs a renderer, and the editor runs with --headless. "
+			+ "Everything else keeps working. To get pictures without a window on screen, "
+			+ "close this editor and start it with `godot-ai offscreen <godot> --editor --path <project>` "
+			+ "(Windows) or `xvfb-run <godot> --editor --path <project>` (Linux)."
+		))
 	if not _handlers.has(command):
 		var materialize_error := _materialize_lazy_command(command)
 		if not materialize_error.is_empty():

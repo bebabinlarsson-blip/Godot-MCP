@@ -89,6 +89,9 @@ func get_xr_status(_params: Dictionary) -> Dictionary:
 
 func generate_xr_startup_script(params: Dictionary) -> Dictionary:
 	var save_path: String = params.get("save_path", "res://scripts/xr_initializer.gd")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	var script_content := """extends Node3D
 

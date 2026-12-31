@@ -545,7 +545,7 @@ func instantiate_batch(params: Dictionary) -> Dictionary:
 		if not item is Dictionary:
 			continue
 		var scene_path: String = item.get("scene_path", "")
-		if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
+		if not McpPathValidator.validate_loadable_path(scene_path).is_empty() or not ResourceLoader.exists(scene_path):
 			continue
 
 		var packed: PackedScene = null

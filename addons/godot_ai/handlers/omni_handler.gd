@@ -98,6 +98,9 @@ func omni_eval(params: Dictionary) -> Dictionary:
 
 func omni_execute_script(params: Dictionary) -> Dictionary:
 	var path: String = params.get("path", "")
+	var path_err = McpPathValidator.read_error(path, "path")
+	if path_err != null:
+		return path_err
 	var inputs: Dictionary = params.get("inputs", {})
 
 	if not path.is_empty():
@@ -238,6 +241,9 @@ func reflection_inspect(params: Dictionary) -> Dictionary:
 func reflection_instantiate(params: Dictionary) -> Dictionary:
 	var class_name_str: String = params.get("class_name", "")
 	var script_path: String = params.get("script_path", "")
+	var script_path_err = McpPathValidator.read_error(script_path, "script_path")
+	if script_path_err != null:
+		return script_path_err
 
 	var obj: Object = null
 	if not script_path.is_empty():
@@ -355,7 +361,7 @@ func _resolve_object(target_ref: Variant) -> Object:
 			var tree := Engine.get_main_loop() as SceneTree
 			if tree and tree.root:
 				return tree.root.get_node_or_null(NodePath(s))
-		elif s.begins_with("res://"):
+		elif s.begins_with("res://") and McpPathValidator.validate_loadable_path(s).is_empty():
 			if ResourceLoader.exists(s):
 				return load(s)
 		elif Engine.has_singleton(s):
@@ -428,6 +434,9 @@ func _find_ctrl_by_text(root: Node, query: String) -> Control:
 
 func scene_instantiate_prefab(params: Dictionary) -> Dictionary:
 	var scene_path: String = params.get("scene_path", "")
+	var scene_path_err = McpPathValidator.read_error(scene_path, "scene_path")
+	if scene_path_err != null:
+		return scene_path_err
 	if scene_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "scene_path is required")
 
@@ -487,6 +496,9 @@ func scene_instantiate_prefab(params: Dictionary) -> Dictionary:
 
 func shader_create(params: Dictionary) -> Dictionary:
 	var shader_path: String = params.get("shader_path", "")
+	var shader_path_err = McpPathValidator.write_error(shader_path, "shader_path")
+	if shader_path_err != null:
+		return shader_path_err
 	if shader_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "shader_path is required (e.g. res://glow.gdshader)")
 

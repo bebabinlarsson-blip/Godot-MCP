@@ -23,7 +23,7 @@ func scaffold_fsm(params: Dictionary) -> Dictionary:
 	if not script_dir.ends_with("/"):
 		script_dir += "/"
 
-	var path_err = McpPathValidator.path_error(script_dir, "script_dir")
+	var path_err = McpPathValidator.path_error(script_dir.path_join("state.gd"), "script_dir", true)
 	if path_err != null:
 		return path_err
 

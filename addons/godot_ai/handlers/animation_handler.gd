@@ -837,6 +837,9 @@ func create_spritesheet_animation(params: Dictionary) -> Dictionary:
 			return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, McpScenePath.format_node_error(target_spec, scene_root))
 
 	var texture_path: String = params.get("texture", params.get("texture_path", ""))
+	var texture_path_err = McpPathValidator.read_error(texture_path, "texture_path")
+	if texture_path_err != null:
+		return texture_path_err
 	var hframes: int = int(params.get("hframes", 1))
 	var vframes: int = int(params.get("vframes", 1))
 	var anim_defs: Dictionary = params.get("animations", {})
@@ -978,6 +981,9 @@ func create_animated_sprite(params: Dictionary) -> Dictionary:
 
 	var node_name: String = params.get("node_name", params.get("name", "AnimatedSprite2D"))
 	var texture_path: String = params.get("texture_path", "")
+	var texture_path_err = McpPathValidator.read_error(texture_path, "texture_path")
+	if texture_path_err != null:
+		return texture_path_err
 	var anim_name: String = params.get("animation_name", "default")
 	var hframes: int = int(params.get("hframes", 1))
 	var vframes: int = int(params.get("vframes", 1))
@@ -986,6 +992,9 @@ func create_animated_sprite(params: Dictionary) -> Dictionary:
 	var fps: float = float(params.get("fps", 10.0))
 	var loop: bool = bool(params.get("loop", true))
 	var save_frames_path: String = params.get("save_frames_path", "")
+	var save_frames_path_err = McpPathValidator.write_error(save_frames_path, "save_frames_path")
+	if save_frames_path_err != null:
+		return save_frames_path_err
 
 	var sprite := AnimatedSprite2D.new()
 	sprite.name = node_name

@@ -25,7 +25,7 @@ def test_progress_dialog_survives_real_plugin_disable_and_class_scan(tmp_path: P
     (addon / "fixture_plugin.gd").write_text(
         '@tool\nextends "res://addons/godot_ai/plugin.gd"\n'
         "\nfunc _enter_tree() -> void:\n"
-        '\t_dock = load("res://addons/godot_ai/mcp_dock.gd").new()\n'
+        '\t_dock = load("res://addons/godot_ai/godot_mcp_dock.gd").new()\n'
         "\tadd_control_to_dock(DOCK_SLOT_RIGHT_UL, _dock)\n",
         encoding="utf-8",
     )

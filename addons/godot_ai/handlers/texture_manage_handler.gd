@@ -20,6 +20,10 @@ func create_image(params: Dictionary) -> Dictionary:
 	var use_mipmaps: bool = params.get("use_mipmaps", false)
 	var format_str: String = params.get("format", "rgba8").to_lower()
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	var img_format := Image.FORMAT_RGBA8
 	if format_str == "rgb8":
@@ -33,8 +37,6 @@ func create_image(params: Dictionary) -> Dictionary:
 		img.fill(Color.from_string(col_str, Color.WHITE))
 
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://") and not save_path.begins_with("user://"):
-			save_path = "res://" + save_path
 		var err := img.save_png(save_path)
 		if err != OK:
 			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save image to: %s" % save_path)
@@ -50,14 +52,20 @@ func create_image(params: Dictionary) -> Dictionary:
 
 func create_atlas(params: Dictionary) -> Dictionary:
 	var atlas_path: String = params.get("atlas_path", "")
+	atlas_path = McpPathValidator.as_res(atlas_path)
+	var atlas_path_err = McpPathValidator.read_error(atlas_path, "atlas_path")
+	if atlas_path_err != null:
+		return atlas_path_err
 	var region_array: Array = params.get("region_rect", [0, 0, 32, 32])
 	var filter_clip: bool = params.get("filter_clip", false)
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	if atlas_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "atlas_path is required")
-	if not atlas_path.begins_with("res://"):
-		atlas_path = "res://" + atlas_path
 
 	if not ResourceLoader.exists(atlas_path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Atlas resource does not exist: %s" % atlas_path)
@@ -73,8 +81,6 @@ func create_atlas(params: Dictionary) -> Dictionary:
 	atlas_tex.filter_clip = filter_clip
 
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(atlas_tex, save_path)
 		if err != OK:
 			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save AtlasTexture to: %s" % save_path)
@@ -89,10 +95,12 @@ func create_atlas(params: Dictionary) -> Dictionary:
 
 func get_texture_info(params: Dictionary) -> Dictionary:
 	var path: String = params.get("path", "")
+	path = McpPathValidator.as_res(path)
+	var path_err = McpPathValidator.read_error(path, "path")
+	if path_err != null:
+		return path_err
 	if path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "path is required")
-	if not path.begins_with("res://"):
-		path = "res://" + path
 
 	if not ResourceLoader.exists(path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Texture file not found: %s" % path)
@@ -115,6 +123,10 @@ func create_curve_texture(params: Dictionary) -> Dictionary:
 	var points: Array = params.get("points", [[0.0, 0.0], [1.0, 1.0]])
 	var width: int = int(params.get("width", 256))
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	var curve := Curve.new()
 	for pt in points:
@@ -126,8 +138,6 @@ func create_curve_texture(params: Dictionary) -> Dictionary:
 	tex.width = width
 
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(tex, save_path)
 		if err != OK:
 			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save CurveTexture to: %s" % save_path)

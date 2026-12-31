@@ -75,10 +75,12 @@ func generate_surface_mesh(params: Dictionary) -> Dictionary:
 
 	var mesh: ArrayMesh = st.commit()
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	var saved := false
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(mesh, save_path)
 		if err == OK:
 			saved = true
@@ -108,16 +110,22 @@ func generate_surface_mesh(params: Dictionary) -> Dictionary:
 
 func deform_mesh(params: Dictionary) -> Dictionary:
 	var mesh_path: String = params.get("mesh_path", "")
+	mesh_path = McpPathValidator.as_res(mesh_path)
+	var mesh_path_err = McpPathValidator.read_error(mesh_path, "mesh_path")
+	if mesh_path_err != null:
+		return mesh_path_err
 	var mode: String = params.get("mode", "displace").to_lower()
 	var axis: String = params.get("axis", "y").to_lower()
 	var factor: float = float(params.get("factor", 1.0))
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	if mesh_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "mesh_path is required")
 
-	if not mesh_path.begins_with("res://"):
-		mesh_path = "res://" + mesh_path
 
 	var res := ResourceLoader.load(mesh_path)
 	if not (res is ArrayMesh):
@@ -153,8 +161,6 @@ func deform_mesh(params: Dictionary) -> Dictionary:
 	mdt.commit_to_surface(new_mesh)
 
 	var target_save := save_path if not save_path.is_empty() else mesh_path
-	if not target_save.begins_with("res://"):
-		target_save = "res://" + target_save
 
 	var save_err := ResourceSaver.save(new_mesh, target_save)
 	return {
@@ -169,6 +175,10 @@ func create_primitive(params: Dictionary) -> Dictionary:
 	var prim_type: String = params.get("primitive", "BoxMesh")
 	var props: Dictionary = params.get("properties", {})
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	var attach_to: String = params.get("attach_to", "")
 
 	var mesh: PrimitiveMesh = null
@@ -224,8 +234,6 @@ func create_primitive(params: Dictionary) -> Dictionary:
 
 	var saved := false
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(mesh, save_path)
 		if err == OK:
 			saved = true
@@ -253,12 +261,14 @@ func create_primitive(params: Dictionary) -> Dictionary:
 
 func get_mesh_info(params: Dictionary) -> Dictionary:
 	var mesh_path: String = params.get("mesh_path", "")
+	mesh_path = McpPathValidator.as_res(mesh_path)
+	var mesh_path_err = McpPathValidator.read_error(mesh_path, "mesh_path")
+	if mesh_path_err != null:
+		return mesh_path_err
 	var node_path: String = params.get("node_path", "")
 
 	var mesh: Mesh = null
 	if not mesh_path.is_empty():
-		if not mesh_path.begins_with("res://"):
-			mesh_path = "res://" + mesh_path
 		var res := ResourceLoader.load(mesh_path)
 		if res is Mesh:
 			mesh = res

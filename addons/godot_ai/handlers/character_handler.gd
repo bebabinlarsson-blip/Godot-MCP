@@ -36,6 +36,9 @@ func scaffold_2d(params: Dictionary) -> Dictionary:
 	var jump_buffering: float = float(params.get("jump_buffering", 0.1))
 	var attach_camera: bool = bool(params.get("attach_camera", true))
 	var script_path: String = params.get("script_path", "")
+	var script_path_err = McpPathValidator.write_error(script_path, "script_path")
+	if script_path_err != null:
+		return script_path_err
 
 	var body := CharacterBody2D.new()
 	body.name = char_name
@@ -192,6 +195,9 @@ func scaffold_3d(params: Dictionary) -> Dictionary:
 	var jump_velocity: float = float(params.get("jump_velocity", 4.5))
 	var mouse_sensitivity: float = float(params.get("mouse_sensitivity", 0.002))
 	var script_path: String = params.get("script_path", "")
+	var script_path_err = McpPathValidator.write_error(script_path, "script_path")
+	if script_path_err != null:
+		return script_path_err
 
 	var body := CharacterBody3D.new()
 	body.name = char_name

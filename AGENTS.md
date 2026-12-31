@@ -52,16 +52,15 @@ Read the tree directly — `src/godot_ai/` (Python MCP server) and
 `addons/godot_ai/` (the distributable GDScript editor plugin) are the two
 product roots. The parts the layout does *not* tell you:
 
-- `addons/godot_ai/` is the canonical GDScript copy used for installed assets
-  and release archives. `test_project/addons/godot_ai` is a locally-built
-  symlink (Windows junction) into it, not tracked in git.
+- `addons/godot_ai/` is the only GDScript copy, used for installed assets and
+  release archives. The repository ships no Godot project.
 - `src/godot_ai/tools/_meta_tool.py` holds `register_manage_tool`, the rollup factory.
 - `src/godot_ai/middleware/` registration order is load-bearing — see "Key conventions".
 - `script/` ships fixers for dev-environment problems; scan it before doing setup by hand.
 
 ## Key conventions
 
-- **GDScript plugin is the canonical copy** in `addons/`. `test_project/addons/godot_ai` is a locally-built symlink (or Windows junction) into `addons/godot_ai` — not tracked in git, created by `script/setup-dev` / `script/verify-worktree`.
+- **GDScript plugin is the canonical copy** in `addons/`. Editor projects link or copy it.
 - **Error codes**: Defined in `protocol/errors.py` (Python) and `utils/error_codes.gd` (GDScript). Keep in sync. Use Godot's built-in `error_string(err)` to translate numeric error codes in error messages — do not write a custom lookup table.
 - **Tools return `dict`**: Handlers call `runtime.send_command(command, params)` which returns a dict or raises. Tools create a `DirectRuntime` and delegate to handlers.
 - **Plugin runs on main thread**: All GDScript executes in `_process()` with a 4ms frame budget. Never block. Use `call_deferred` for scene tree mutations.
@@ -102,39 +101,27 @@ class-cache evidence.
 Assistant sessions may run in git worktrees. Claude Code commonly uses `.claude/worktrees/<name>/`. Be aware of which worktree you're in — it affects everything:
 
 - **File paths**: Your working directory is the worktree, not the repo root. Files you create live in that worktree.
-- **Godot editor**: The editor runs against a specific worktree's `test_project/`. The plugin is symlinked from that worktree's `addons/` directory. Check `session_list` — the `project_path` field tells you which worktree the editor is using.
+- **Godot editor**: An editor project that links `addons/godot_ai` runs one worktree's plugin. Check `session_list` — the `project_path` field tells you which project the editor is using.
 - **Dev server**: The plugin-managed server (auto-spawned on editor start, no `--reload`) uses the root repo's `.venv` and `src/`. Python code changes in a worktree won't take effect there unless the root repo also has them. Two ways to serve the worktree's own Python source: (a) click **Start Dev Server** in the dock — it walks up from `res://` to find a sibling `src/godot_ai/` and auto-sets `PYTHONPATH` to that tree's `src/` before spawning `--reload`; (b) run `script/serve-this-worktree` from a terminal for the same effect outside the editor.
 - **Passing info between sessions**: When writing prompts, handoff notes, or file references intended for another session, **always include the full worktree path** or specify the worktree name. Relative paths like `docs/friction-log.md` are ambiguous — a different session may be in a different worktree or on `main`. Use the absolute path.
-- **Merging**: Worktree branches must be merged to `main` and pulled into other worktrees for changes to propagate. The plugin symlink means GDScript changes propagate within the same worktree immediately, but not across worktrees.
+- **Merging**: Worktree branches must be merged to `main` and pulled into other worktrees for changes to propagate. A linked plugin picks up GDScript changes from its own worktree only.
 
 Repairing a broken worktree (`script/verify-worktree`, the `post-checkout` hook) and
 coexisting with another session's in-flight work: [docs/worktrees.md](docs/worktrees.md).
 
 ### Godot editor + worktree safety
 
-**Never launch Godot at *another session's* worktree.** Worktrees can be auto-removed when their owning assistant session exits — MCP tools write files to whatever `test_project/` the editor is running, so all uncommitted scene files, scripts, and themes inside a vanished worktree are permanently lost. Launching at *your own* worktree (the one this session created) is fine, and is the right call when you need to test plugin code that only exists on this branch — just commit frequently so an unexpected exit doesn't drop work.
-
-```bash
-# SAFE — root repo, never auto-cleaned:
-/Applications/Godot_mono.app/Contents/MacOS/Godot --editor --path ~/godot-ai/test_project/
-
-# SAFE — this session's own worktree (commit frequently):
-/Applications/Godot_mono.app/Contents/MacOS/Godot --editor --path .claude/worktrees/<this-session>/test_project/
-
-# DANGEROUS — another session's worktree, can vanish out from under you:
-/Applications/Godot_mono.app/Contents/MacOS/Godot --editor --path .claude/worktrees/some-other-name/test_project/
-```
-
-When in doubt, prefer the root repo's `test_project/` — it's never auto-cleaned and matches what most CI smoke flows assume. For auto-cleaned assistant worktrees, this is the safe default unless you intentionally need the current worktree's live plugin code and are committing frequently.
+Keep your editor project outside every worktree (see "Editor project" below). Never point it
+at *another session's* worktree: worktrees can be removed when their owning session exits.
 
 ### Live-smoke scene hygiene
 
-Write tools that mutate the scene (`script_attach`, `node_create`, `node_set_property`, etc.) dirty the scene in memory but don't touch disk. `project_run` with any mode internally calls `try_autosave()` → `_save_scene_with_preview()`, which **persists those in-memory mutations to the scene file on disk**. A common trap during live smoke tests: attach a throwaway script to `/Main`, run the scene to exercise `_ready()`, and discover the attachment is now committed to `test_project/main.tscn`.
+Write tools that mutate the scene (`script_attach`, `node_create`, `node_set_property`, etc.) dirty the scene in memory but don't touch disk. `project_run` with any mode internally calls `try_autosave()` → `_save_scene_with_preview()`, which **persists those in-memory mutations to the scene file on disk**. A common trap during live smoke tests: attach a throwaway script to `/Main`, run the scene to exercise `_ready()`, and discover the attachment is now saved in your main scene.
 
 Three safe patterns:
 - **`project_run(autosave=False, …)`** suppresses Godot's save-before-running for the play call, so MCP scene mutations stay in memory and the `.tscn` on disk is untouched. Preferred for smoke tests; default stays `True` so existing callers see no behavior change.
-- **Attach to a throwaway scene** dedicated to smoke work, not to `main.tscn` or any scene a test suite depends on.
-- **Plan to revert**: after smoking, `git status` in the worktree and `git checkout -- test_project/<scene>` to undo any autosaved pollution. Verify before staging.
+- **Attach to a throwaway scene** dedicated to smoke work, not to a scene you want to keep.
+- **Use a throwaway project**: then autosaved pollution needs no revert.
 
 Also note: `script_create` and `filesystem_write_text` are **not undoable** — they write `.gd`/`.uid`/other files directly to disk and response bodies carry `"undoable": false` with a reason. Smoke artifacts need explicit cleanup (`rm` the file pair, or `git clean -n` first to preview).
 
@@ -152,15 +139,20 @@ pytest -m "not editor"       # iterate: skip the rows that launch a real editor
 
 **macOS + Python 3.13 note**: Files inside `.venv` inherit the macOS hidden flag (dot-prefix directory). Python 3.13 skips hidden `.pth` files (CPython gh-113659), breaking editable installs. `script/setup-dev` generates a `sitecustomize.py` in the venv that adds `src/` to `sys.path` via normal import (unaffected by hidden flags). No manual `chflags` needed.
 
-**Windows note**: use `.\script\setup-dev.ps1` instead of `script/setup-dev`. The Windows script creates `test_project\addons\godot_ai` as a directory junction — no admin rights and no Windows Developer Mode required. If you ever need to recreate the link by hand (e.g. outside setup-dev), either form works:
+**Windows note**: use `.\script\setup-dev.ps1` instead of `script/setup-dev`.
 
-```powershell
-# from repo root or worktree root
-Remove-Item -LiteralPath test_project\addons\godot_ai -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Junction -Path test_project\addons\godot_ai -Target addons\godot_ai
+### Editor project
+
+To open the plugin in an editor, create a project outside the repository and link the add-on:
+
+```bash
+mkdir -p ~/godot-ai-project/addons && cd ~/godot-ai-project
+printf 'config_version=5\n' > project.godot
+ln -s ~/godot-ai/addons/godot_ai addons/godot_ai
+godot --editor --path .        # then enable the plugin in Project Settings > Plugins
 ```
 
-Or in cmd: `mklink /J test_project\addons\godot_ai addons\godot_ai`.
+On Windows, replace the `ln -s` line with `cmd /c mklink /J addons\godot_ai C:\path\to\godot-ai\addons\godot_ai`.
 
 **When troubleshooting any dev-environment / setup / dependency / symlink issue, scan `script/` first** for an existing fixer before doing it by hand. The project ships scripts for a reason — bypassing them re-introduces the bugs they were written to handle.
 
@@ -172,8 +164,7 @@ Or in cmd: `mklink /J test_project\addons\godot_ai addons\godot_ai`.
   [docs/self-update.md](docs/self-update.md). **Any change touching update
   discovery, `update_manager.gd`, `release_verifier.gd`, `update_installer.gd`,
   `release_verify.py`, the migration bridge, plugin disable/enable, or the
-  signed release layout must pass `test_project/tests/test_update_installer.gd`
-  and the three real-editor scenarios in
+  signed release layout must pass the three real-editor scenarios in
   `tests/integration/test_self_update_upgrade_paths.py` (run with `GODOT_BIN`
   set).**
 
@@ -184,8 +175,17 @@ Or in cmd: `mklink /J test_project\addons\godot_ai addons\godot_ai`.
 pytest -v                    # full Python unit + integration suite
 ```
 
+### Live sweep against a real editor
+```bash
+GODOT_BIN=/path/to/godot python script/live-sweep
+```
+It calls every published tool op on a temporary project in a headless editor, with temporary
+settings folders and free ports. A new op needs a case in `script/live_sweep_cases.py`.
+CI runs it in `.github/workflows/live-sweep.yml`.
+
 ### Godot-side tests
-GDScript test suites in `test_project/tests/` exercise handlers inside the running editor. Run via MCP:
+The repository ships no GDScript suites. `test_run` runs the suites of whatever project the
+connected editor has open (`res://tests/`):
 ```
 test_run                     # compact: summary + failures only
 test_run suite=scene         # run one suite
@@ -296,7 +296,7 @@ through in [docs/plugin-architecture.md](docs/plugin-architecture.md#undo-contra
 Security, protocol, ownership, and changed behavior need direct regression
 coverage at the layer that owns them. Python orchestration belongs in
 `tests/unit/` or `tests/integration/`; editor APIs and undo semantics belong in
-`test_project/tests/`. Cross-boundary behavior needs both sides or a live smoke.
+`script/live_sweep_cases.py`. Cross-boundary behavior needs both sides or a live smoke.
 Coverage reports are diagnostic—CI does not claim or enforce a universal 100%
 line threshold.
 

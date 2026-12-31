@@ -18,6 +18,10 @@ func create_sprite_frames(params: Dictionary) -> Dictionary:
 	var sf := SpriteFrames.new()
 	var animations: Array = params.get("animations", [])
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	for anim in animations:
 		if anim is Dictionary:
@@ -28,8 +32,6 @@ func create_sprite_frames(params: Dictionary) -> Dictionary:
 			sf.set_animation_loop(StringName(anim_name), bool(anim.get("loop", true)))
 
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(sf, save_path)
 		if err != OK:
 			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save SpriteFrames to: %s" % save_path)
@@ -65,10 +67,11 @@ func scaffold_animated_sprite(params: Dictionary) -> Dictionary:
 		node = s2
 
 	node.name = params.get("node_name", "AnimatedSprite")
-	var frames_path: String = params.get("sprite_frames_path", "")
+	var frames_path: String = McpPathValidator.as_res(params.get("sprite_frames_path", ""))
+	var frames_path_err = McpPathValidator.read_error(frames_path, "frames_path")
+	if frames_path_err != null:
+		return frames_path_err
 	if not frames_path.is_empty():
-		if not frames_path.begins_with("res://"):
-			frames_path = "res://" + frames_path
 		if ResourceLoader.exists(frames_path):
 			var res = load(frames_path)
 			if res is SpriteFrames:

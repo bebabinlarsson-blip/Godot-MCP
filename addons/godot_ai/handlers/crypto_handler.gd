@@ -19,13 +19,15 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 
 func hash_file(params: Dictionary) -> Dictionary:
 	var file_path: String = params.get("file_path", "")
+	file_path = McpPathValidator.as_res(file_path)
+	var file_path_err = McpPathValidator.read_error(file_path, "file_path")
+	if file_path_err != null:
+		return file_path_err
 	var algo: String = params.get("algorithm", "sha256").to_lower()
 
 	if file_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "file_path is required")
 
-	if not file_path.begins_with("res://") and not file_path.begins_with("user://"):
-		file_path = "res://" + file_path
 
 	if not FileAccess.file_exists(file_path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "File does not exist: %s" % file_path)
@@ -111,14 +113,16 @@ func generate_rsa_key(params: Dictionary) -> Dictionary:
 		key_size = 2048
 
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	var key := _crypto.generate_rsa(key_size)
 	if key == null:
 		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to generate RSA key")
 
 	var saved := false
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://") and not save_path.begins_with("user://"):
-			save_path = "res://" + save_path
 		var err := key.save(save_path)
 		if err == OK:
 			saved = true
@@ -133,14 +137,20 @@ func generate_rsa_key(params: Dictionary) -> Dictionary:
 
 func generate_self_signed_cert(params: Dictionary) -> Dictionary:
 	var key_path: String = params.get("key_path", "")
+	key_path = McpPathValidator.as_res(key_path)
+	var key_path_err = McpPathValidator.read_error(key_path, "key_path")
+	if key_path_err != null:
+		return key_path_err
 	var cert_save_path: String = params.get("cert_save_path", "")
+	cert_save_path = McpPathValidator.as_res(cert_save_path)
+	var cert_save_path_err = McpPathValidator.write_error(cert_save_path, "cert_save_path")
+	if cert_save_path_err != null:
+		return cert_save_path_err
 	var common_name: String = params.get("common_name", "localhost")
 	var issuer_name: String = params.get("issuer_name", "GodotMCP")
 
 	var key: CryptoKey = null
 	if not key_path.is_empty():
-		if not key_path.begins_with("res://") and not key_path.begins_with("user://"):
-			key_path = "res://" + key_path
 		key = CryptoKey.new()
 		var load_err := key.load(key_path)
 		if load_err != OK:
@@ -154,8 +164,6 @@ func generate_self_signed_cert(params: Dictionary) -> Dictionary:
 
 	var saved := false
 	if not cert_save_path.is_empty():
-		if not cert_save_path.begins_with("res://") and not cert_save_path.begins_with("user://"):
-			cert_save_path = "res://" + cert_save_path
 		var save_err := cert.save(cert_save_path)
 		if save_err == OK:
 			saved = true

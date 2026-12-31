@@ -590,6 +590,8 @@ func scatter_props(params: Dictionary) -> Dictionary:
 
 	var loaded_scenes: Array[PackedScene] = []
 	for p_path in prop_scenes:
+		if not McpPathValidator.validate_loadable_path(str(p_path)).is_empty():
+			return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "prop_scenes: not a project path: %s" % p_path)
 		var s = load(str(p_path))
 		if s is PackedScene:
 			loaded_scenes.append(s)

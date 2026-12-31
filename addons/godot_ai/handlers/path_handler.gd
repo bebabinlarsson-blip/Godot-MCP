@@ -19,6 +19,10 @@ func create_curve_2d(params: Dictionary) -> Dictionary:
 	var raw_points: Array = params.get("points", [])
 	var closed: bool = params.get("closed", false)
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	for p in raw_points:
 		var pos := Vector2.ZERO
@@ -44,8 +48,6 @@ func create_curve_2d(params: Dictionary) -> Dictionary:
 
 	var saved := false
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(curve, save_path)
 		if err == OK:
 			saved = true
@@ -58,6 +60,10 @@ func create_curve_3d(params: Dictionary) -> Dictionary:
 	var raw_points: Array = params.get("points", [])
 	var closed: bool = params.get("closed", false)
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	for p in raw_points:
 		var pos := Vector3.ZERO
@@ -83,8 +89,6 @@ func create_curve_3d(params: Dictionary) -> Dictionary:
 
 	var saved := false
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(curve, save_path)
 		if err == OK:
 			saved = true
@@ -208,6 +212,10 @@ func generate_spline(params: Dictionary) -> Dictionary:
 	var radius: float = float(params.get("radius", 5.0))
 	var count: int = int(params.get("points_count", 16))
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	if count < 3:
 		count = 3

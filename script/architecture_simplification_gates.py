@@ -14,7 +14,7 @@ from typing import Any
 
 LIFECYCLE_PATH = Path("addons/godot_ai/utils/server_lifecycle.gd")
 UPDATE_MANAGER_PATH = Path("addons/godot_ai/utils/update_manager.gd")
-DOCK_PATH = Path("addons/godot_ai/mcp_dock.gd")
+DOCK_PATH = Path("addons/godot_ai/godot_mcp_dock.gd")
 CLIENT_HANDLER_PATH = Path("addons/godot_ai/handlers/client_handler.gd")
 SESSION_REGISTRY_PATH = Path("src/godot_ai/sessions/registry.py")
 WEBSOCKET_PATH = Path("src/godot_ai/transport/websocket.py")

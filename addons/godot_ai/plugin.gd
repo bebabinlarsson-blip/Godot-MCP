@@ -964,12 +964,8 @@ func _continue_enter_tree_after_update_barrier() -> void:
 	_dock.update_requested.connect(_on_dock_update_requested)
 	_dock.client_action_requested.connect(_on_dock_client_action_requested)
 	_dock.client_status_refresh_requested.connect(_on_dock_client_status_refresh_requested)
-	_dock.status_snapshot_requested.connect(_on_dock_status_snapshot_requested)
-	_dock.live_server_probe_requested.connect(_on_dock_live_server_probe_requested)
 	_dock.lifecycle_action_requested.connect(_on_dock_lifecycle_action_requested)
-	_dock.dev_server_action_requested.connect(_on_dock_dev_server_action_requested)
 	_dock.mcp_logging_changed.connect(_on_dock_mcp_logging_changed)
-	_dock.log_snapshot_requested.connect(_on_dock_log_snapshot_requested)
 	_dock.plugin_reload_requested.connect(_on_dock_plugin_reload_requested)
 	_dock.settings_apply_requested.connect(_on_dock_settings_apply_requested)
 	_dock.post_update_action_requested.connect(_on_dock_post_update_action_requested)
@@ -1216,29 +1212,6 @@ func _publish_dock_status_snapshots() -> void:
 	_dock.present_lifecycle_snapshot(_lifecycle_snapshot_for_dock())
 
 
-func _on_dock_status_snapshot_requested() -> void:
-	if _lifecycle != null and str(_lifecycle.get_status_dict().get("episode_state", "")) == "BLOCKED":
-		if _connection == null or not _connection.is_connected:
-			var port := ClientConfigurator.http_port()
-			var probe := ServerLifecycleManager.probe_live_server_status(
-				port, ServerLifecycleManager.DEFAULT_PROBE_TIMEOUT_MS,
-				str(_endpoint_policy.get("capability_path", ""))
-			)
-			if bool(probe.get("reachable", false)):
-				_lifecycle.start_server()
-	_publish_dock_status_snapshots()
-
-
-func _on_dock_live_server_probe_requested(port: int) -> void:
-	if _dock != null:
-		_dock.present_live_server_probe_result(
-			ServerLifecycleManager.probe_live_server_status(
-				port, ServerLifecycleManager.DEFAULT_PROBE_TIMEOUT_MS,
-				str(_endpoint_policy.get("capability_path", ""))
-			)
-		)
-
-
 func _on_dock_lifecycle_action_requested(action: int) -> void:
 	if not _normal_start_released:
 		if _dock != null:
@@ -1250,25 +1223,9 @@ func _on_dock_lifecycle_action_requested(action: int) -> void:
 		Dock.LifecycleAction.RECOVER_INCOMPATIBLE:
 			accepted = bool(await recover_incompatible_server())
 		Dock.LifecycleAction.RESTART_SERVER:
-			accepted = force_restart_server()
+			accepted = restart_or_start_managed_server()
 	if _dock != null:
 		_dock.present_lifecycle_action_result(accepted)
-	_publish_dock_status_snapshots()
-
-
-func _on_dock_dev_server_action_requested(action: int) -> void:
-	if action != Dock.DevServerAction.STOP and not _normal_start_released:
-		_publish_dock_status_snapshots()
-		return
-	match action:
-		Dock.DevServerAction.START_OR_RESTART:
-			if _telemetry != null:
-				_telemetry.record_dev_server_toggle("start")
-			restart_or_start_managed_server()
-		Dock.DevServerAction.STOP:
-			if _telemetry != null:
-				_telemetry.record_dev_server_toggle("stop")
-			stop_managed_server()
 	_publish_dock_status_snapshots()
 
 
@@ -1277,19 +1234,6 @@ func _on_dock_mcp_logging_changed(enabled: bool) -> void:
 		_dispatcher.mcp_logging = enabled
 	if _log_buffer != null:
 		_log_buffer.enabled = enabled
-
-
-func _on_dock_log_snapshot_requested(after_sequence: int) -> void:
-	if _dock == null or _log_buffer == null:
-		return
-	var sequence: int = _log_buffer.total_logged()
-	var reset: bool = sequence < after_sequence
-	var count: int = sequence if reset else maxi(0, sequence - after_sequence)
-	_dock.present_log_snapshot({
-		"sequence": sequence,
-		"reset": reset,
-		"lines": _log_buffer.get_recent(count),
-	})
 
 
 func _on_dock_plugin_reload_requested(reason: String) -> void:
@@ -1685,6 +1629,14 @@ func _enable_plugin() -> void:
 	if _mcp_disabled_for_headless_launch():
 		return
 	_ensure_game_helper_autoload()
+
+
+## A headless editor starts headless games. Without this, playing a scene opens
+## a normal game window on the desktop of whoever uses the computer.
+func _run_scene(_scene: String, args: PackedStringArray) -> PackedStringArray:
+	if DisplayServer.get_name() == "headless" and not args.has("--headless"):
+		args.append("--headless")
+	return args
 
 
 static func _mcp_disabled_for_headless_launch() -> bool:
@@ -2216,21 +2168,7 @@ func can_recover_incompatible_server() -> bool:
 func recover_incompatible_server(_user_initiated: bool = true, _stale_version: String = "") -> bool:
 	if not _normal_start_released:
 		return false
-	var port := ClientConfigurator.http_port()
-	PortResolver.kill_processes_on_port(port)
-	PortResolver.wait_for_port_free(port, 2.0)
 	return _lifecycle.request_replacement()
-
-
-## Managed restart uses the exact owned grant. An unowned incompatible server
-## can only reach replacement through the separate explicit Dock intent.
-func force_restart_server() -> bool:
-	if not _normal_start_released:
-		return false
-	var port := ClientConfigurator.http_port()
-	PortResolver.kill_processes_on_port(port)
-	PortResolver.wait_for_port_free(port, 2.0)
-	return _lifecycle.force_restart_server()
 
 
 ## Developer controls use the same lifecycle owner as ordinary startup. The
@@ -2251,11 +2189,6 @@ func restart_or_start_managed_server() -> bool:
 		return false
 	_lifecycle.start_server()
 	return true
-
-
-func stop_managed_server() -> void:
-	if has_managed_server():
-		_lifecycle.stop_server()
 
 
 func has_managed_server() -> bool:

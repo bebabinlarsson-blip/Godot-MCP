@@ -226,6 +226,15 @@ async def filesystem_download_asset(
 
     if not effective_path.startswith("res://"):
         raise ValueError(f"Path must be a 'res://' path, got: {effective_path}")
+    # This download is written from Python, so mirror McpPathValidator's write rules.
+    parts = [p for p in effective_path[6:].replace("\\", "/").split("/") if p not in ("", ".")]
+    lowered = "/".join(parts).lower()
+    if ".." in parts or (parts and ":" in parts[0]):
+        raise ValueError(f"Path must not contain '..' or a drive: {effective_path}")
+    if lowered in ("project.godot", "override.cfg") or lowered.startswith(
+        (".godot/", "addons/godot_ai/")
+    ):
+        raise ValueError(f"Path is protected and cannot be written: {effective_path}")
 
     filter_applied = None
     if filter and filter.lower() in ("nearest", "pixel", "nearest_neighbor"):

@@ -17,8 +17,10 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 
 func list_plugins(params: Dictionary) -> Dictionary:
 	var addons_dir_path: String = params.get("addons_dir", "res://addons")
-	if not addons_dir_path.begins_with("res://"):
-		addons_dir_path = "res://" + addons_dir_path
+	addons_dir_path = McpPathValidator.as_res(addons_dir_path)
+	var addons_dir_path_err = McpPathValidator.read_error(addons_dir_path, "addons_dir_path")
+	if addons_dir_path_err != null:
+		return addons_dir_path_err
 
 	var dir := DirAccess.open(addons_dir_path)
 	if dir == null:
@@ -131,7 +133,12 @@ func scaffold_plugin(params: Dictionary) -> Dictionary:
 	var p_ver: String = params.get("version", "1.0.0")
 	var with_dock: bool = params.get("with_dock", true)
 
+	if not plugin_id.is_valid_filename() or plugin_id.begins_with("."):
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "plugin_id must be a plain folder name, got: %s" % plugin_id)
 	var base_dir := "res://addons/" + plugin_id
+	var base_err = McpPathValidator.write_error(base_dir.path_join("plugin.cfg"), "plugin_id")
+	if base_err != null:
+		return base_err
 	var dir := DirAccess.open("res://")
 	if not dir.dir_exists(base_dir):
 		dir.make_dir_recursive(base_dir)

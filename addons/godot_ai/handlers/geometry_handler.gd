@@ -193,6 +193,9 @@ func scaffold_polygon_2d(params: Dictionary) -> Dictionary:
 func generate_mesh(params: Dictionary) -> Dictionary:
 	var mesh_type: String = params.get("mesh_type", "cube").to_lower()
 	var dest_path: String = params.get("dest_path", "")
+	var dest_path_err = McpPathValidator.write_error(dest_path, "dest_path")
+	if dest_path_err != null:
+		return dest_path_err
 	var parent_path: String = params.get("parent_path", "")
 	var size_raw = params.get("size", [2.0, 2.0, 2.0])
 	var sx: float = float(size_raw[0]) if size_raw is Array and size_raw.size() >= 1 else 2.0

@@ -52,6 +52,8 @@ class ErrorCode(StrEnum):
     # never finished" failure stops reading as an internal fault. Keep in sync
     # with utils/error_codes.gd.
     EVAL_HUNG = "EVAL_HUNG"
+    # The command needs pixels or the GPU and the editor runs with --headless.
+    RENDERER_REQUIRED = "RENDERER_REQUIRED"
     # #518: the eval finished but its serialized result exceeds what the
     # debugger + WebSocket pipeline can carry (the debugger TCP peer silently
     # drops messages over ~8 MiB, which previously surfaced as a phantom 10s

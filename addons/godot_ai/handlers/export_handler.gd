@@ -106,10 +106,14 @@ func run_export(params: Dictionary) -> Dictionary:
 	if preset_name.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "preset_name must be specified")
 	var output_path: String = params.get("output_path", "")
+	output_path = McpPathValidator.as_res(output_path)
+	var output_path_err = McpPathValidator.write_error(output_path, "output_path")
+	if output_path_err != null:
+		return output_path_err
 	var is_debug: bool = bool(params.get("debug", params.get("is_debug", false)))
 	var args := PackedStringArray(["--export-debug" if is_debug else "--export-release", preset_name])
 	if not output_path.is_empty():
-		args.append(output_path)
+		args.append(ProjectSettings.globalize_path(output_path))
 	return _run_godot_deferred(_connection, params, args, float(params.get("timeout_sec", 600.0)), {
 		"preset_name": preset_name, "output_path": output_path, "is_debug": is_debug,
 	})

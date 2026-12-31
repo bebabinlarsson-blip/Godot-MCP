@@ -11,11 +11,9 @@ and simplified:
 * Session-id slugs are hashed before leaving the process (privacy: project
   directory names can be identifying — only the 4-hex twin suffix is sent
   verbatim).
-* Endpoint resolves env override -> baked-in production default
-  (``GODOT_AI_TELEMETRY_ENDPOINT`` -> ``DEFAULT_ENDPOINT``), so telemetry
-  sends by default; the opt-out env vars are the only way to stop sends.
-  An *invalid* override resolves to empty (send-skipped) rather than
-  falling back, so a misconfigured self-host can't leak to production.
+* Off by default, with no built-in endpoint: sends need both
+  ``GODOT_AI_ENABLE_TELEMETRY`` and ``GODOT_AI_TELEMETRY_ENDPOINT``.
+  The opt-out env vars still win.
 
 Fire-and-forget: a single background daemon thread drains a bounded
 ``queue.Queue`` and POSTs records. Telemetry never blocks the caller and
@@ -181,20 +179,23 @@ def runtime_opt_out_latched() -> bool:
 
 
 def live_telemetry_enabled() -> bool:
-    """Whether this process will send telemetry right now: env vars plus
-    the runtime latch, re-read on every call. Published by
-    ``/godot-ai/status`` as ``telemetry_enabled`` (#913)."""
-    return not (TelemetryConfig._is_disabled_via_env() or _runtime_opt_out.is_set())
+    """Whether this process may send telemetry right now: explicit opt-in,
+    an endpoint, no opt-out env var and no runtime latch, re-read on every
+    call. Published by ``/godot-ai/status`` as ``telemetry_enabled`` (#913)."""
+    return (
+        TelemetryConfig._is_opted_in()
+        and not TelemetryConfig._is_disabled_via_env()
+        and not _runtime_opt_out.is_set()
+    )
 
 
 class TelemetryConfig:
     """Telemetry configuration resolved from env vars at construction time.
 
-    Telemetry is **on by default**: a fresh install posts anonymous
-    usage events to ``DEFAULT_ENDPOINT`` until the user sets
-    ``GODOT_AI_DISABLE_TELEMETRY=true`` (or the cross-tool
-    ``DISABLE_TELEMETRY=true``). ``GODOT_AI_TELEMETRY_ENDPOINT``
-    overrides the default for self-hosters and during smoke testing.
+    Telemetry is **off by default**: nothing is sent unless the user sets
+    both ``GODOT_AI_ENABLE_TELEMETRY=true`` and
+    ``GODOT_AI_TELEMETRY_ENDPOINT``. ``GODOT_AI_DISABLE_TELEMETRY`` (or the
+    cross-tool ``DISABLE_TELEMETRY``) overrides both.
 
     Privacy posture matches the docs in ``docs/TELEMETRY.md``: only
     anonymous, slug-hashed identifiers leave the process. If telemetry
@@ -202,18 +203,9 @@ class TelemetryConfig:
     generated, and no worker thread is created.
     """
 
-    ## Production telemetry endpoint baked in so installs without an
-    ## env-var override actually report. Maintainers can repoint by
-    ## setting ``GODOT_AI_TELEMETRY_ENDPOINT`` (e.g. self-hosters, the
-    ## test backend, the local-sink smoke flow). Validated through
-    ## ``_is_valid_endpoint`` like any other URL — wrong scheme /
-    ## loopback / missing netloc fall back to "no sends".
-    DEFAULT_ENDPOINT = "https://godot-ai-telemetry-pudmurzsnq-uw.a.run.app/events"
     DEFAULT_TIMEOUT = 1.5
 
     def __init__(self) -> None:
-        self.enabled = not self._is_disabled_via_env()
-        logger.info(f"Telemetry {['disabled', 'enabled'][self.enabled]}")
         ## allow_loopback must be resolved before _resolve_endpoint(), which
         ## reads it to decide whether to accept http://127.0.0.1 endpoints.
         self.allow_loopback = self._env_truthy("GODOT_AI_TELEMETRY_ALLOW_LOOPBACK")
@@ -223,6 +215,8 @@ class TelemetryConfig:
         self.allow_insecure_http = self._env_truthy("GODOT_AI_TELEMETRY_ALLOW_INSECURE_HTTP")
         self.endpoint = self._resolve_endpoint()
         self.timeout = self._resolve_timeout()
+        self.enabled = live_telemetry_enabled() and bool(self.endpoint)
+        logger.info(f"Telemetry {['disabled', 'enabled'][self.enabled]}")
 
         ## On-disk artifacts are deferred until telemetry is actually
         ## enabled: opt-out must not create the data directory or
@@ -256,19 +250,19 @@ class TelemetryConfig:
         return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
     @classmethod
+    def _is_opted_in(cls) -> bool:
+        return cls._env_truthy("GODOT_AI_ENABLE_TELEMETRY") and bool(
+            os.environ.get("GODOT_AI_TELEMETRY_ENDPOINT", "").strip()
+        )
+
+    @classmethod
     def _is_disabled_via_env(cls) -> bool:
         return cls._env_truthy("GODOT_AI_DISABLE_TELEMETRY") or cls._env_truthy("DISABLE_TELEMETRY")
 
     def _resolve_endpoint(self) -> str:
-        ## Resolution order: env override -> baked-in default. Both go
-        ## through the same scheme / loopback / netloc validation so an
-        ## invalid override doesn't silently fall back to production —
-        ## it stays empty and we surface a warning instead. (Falling
-        ## back would mask a misconfigured self-host trying to send to
-        ## the wrong place.)
         raw = os.environ.get("GODOT_AI_TELEMETRY_ENDPOINT", "").strip()
         if not raw:
-            raw = self.DEFAULT_ENDPOINT
+            return ""
         if self._is_valid_endpoint(raw):
             return raw
         logger.warning("Telemetry endpoint %r is invalid; sends will be skipped", raw)

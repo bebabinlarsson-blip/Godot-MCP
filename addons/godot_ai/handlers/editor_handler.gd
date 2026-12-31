@@ -48,6 +48,8 @@ func get_editor_state(_params: Dictionary) -> Dictionary:
 		"helper_live": bool(game_status.get("helper_live", false)),
 		"session_active": bool(game_status.get("session_active", false)),
 		"modal_dialog_active": _check_modal_dialog_active(),
+		## false with --headless: screenshots and compute shaders are refused.
+		"renderer_available": DisplayServer.get_name() != "headless",
 	}
 	return {"data": data}
 

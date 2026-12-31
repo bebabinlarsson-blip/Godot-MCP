@@ -135,10 +135,12 @@ func create_shader(params: Dictionary) -> Dictionary:
 	if path.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "path is required")
 
-	if not path.begins_with("res://"):
-		path = "res://" + path.trim_prefix("/")
+	path = McpPathValidator.as_res(path)
 	if not path.ends_with(".gdshader"):
 		path += ".gdshader"
+	var path_err = McpPathValidator.write_error(path, "path")
+	if path_err != null:
+		return path_err
 
 	var dir_path := path.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir_path):
@@ -182,10 +184,13 @@ func apply_preset(params: Dictionary) -> Dictionary:
 
 	if shader_path.is_empty():
 		shader_path = "res://shaders/%s.gdshader" % preset
-	elif not shader_path.begins_with("res://"):
-		shader_path = "res://" + shader_path.trim_prefix("/")
+	else:
+		shader_path = McpPathValidator.as_res(shader_path)
 	if not shader_path.ends_with(".gdshader"):
 		shader_path += ".gdshader"
+	var shader_path_err = McpPathValidator.write_error(shader_path, "shader_path")
+	if shader_path_err != null:
+		return shader_path_err
 
 	var dir_path := shader_path.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir_path):
@@ -239,6 +244,9 @@ func set_param(params: Dictionary) -> Dictionary:
 	var value: Variant = params.get("value")
 	var target_node_path: String = params.get("target_node_path", "")
 	var material_path: String = params.get("material_path", "")
+	var material_path_err = McpPathValidator.read_error(material_path, "material_path")
+	if material_path_err != null:
+		return material_path_err
 
 	if param_name.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "param is required")
@@ -271,6 +279,9 @@ func set_param(params: Dictionary) -> Dictionary:
 func get_params(params: Dictionary) -> Dictionary:
 	var target_node_path: String = params.get("target_node_path", "")
 	var material_path: String = params.get("material_path", "")
+	var material_path_err = McpPathValidator.read_error(material_path, "material_path")
+	if material_path_err != null:
+		return material_path_err
 
 	var mat: ShaderMaterial = null
 	if not material_path.is_empty():

@@ -16,14 +16,21 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 
 func create_pck(params: Dictionary) -> Dictionary:
 	var pck_path: String = params.get("pck_path", "")
+	pck_path = McpPathValidator.as_res(pck_path)
+	var pck_path_err = McpPathValidator.write_error(pck_path, "pck_path")
+	if pck_path_err != null:
+		return pck_path_err
 	var files: Array = params.get("files", [])
 	var alignment: int = int(params.get("alignment", 32))
 
 	if pck_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "pck_path is required")
 
-	if not pck_path.begins_with("res://") and not pck_path.begins_with("user://"):
-		pck_path = "res://" + pck_path
+
+	for f in files:
+		var source_err = McpPathValidator.read_error(McpPathValidator.as_res(str(f)), "files")
+		if source_err != null:
+			return source_err
 
 	var packer := PCKPacker.new()
 	var err := packer.pck_start(pck_path, alignment)
@@ -33,8 +40,7 @@ func create_pck(params: Dictionary) -> Dictionary:
 	var packed_count := 0
 	for f in files:
 		var file_str: String = str(f)
-		if not file_str.begins_with("res://"):
-			file_str = "res://" + file_str
+		file_str = McpPathValidator.as_res(file_str)
 		if FileAccess.file_exists(file_str):
 			var add_err: int = packer.add_file(file_str, file_str)
 			if add_err == OK:
@@ -53,13 +59,15 @@ func create_pck(params: Dictionary) -> Dictionary:
 
 func load_pck(params: Dictionary) -> Dictionary:
 	var pck_path: String = params.get("pck_path", "")
+	pck_path = McpPathValidator.as_res(pck_path)
+	var pck_path_err = McpPathValidator.read_error(pck_path, "pck_path")
+	if pck_path_err != null:
+		return pck_path_err
 	var replace_files: bool = params.get("replace_files", true)
 
 	if pck_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "pck_path is required")
 
-	if not pck_path.begins_with("res://") and not pck_path.begins_with("user://"):
-		pck_path = "res://" + pck_path
 
 	var loaded := ProjectSettings.load_resource_pack(pck_path, replace_files)
 	return {
@@ -71,12 +79,14 @@ func load_pck(params: Dictionary) -> Dictionary:
 
 func inspect_pck(params: Dictionary) -> Dictionary:
 	var pck_path: String = params.get("pck_path", "")
+	pck_path = McpPathValidator.as_res(pck_path)
+	var pck_path_err = McpPathValidator.read_error(pck_path, "pck_path")
+	if pck_path_err != null:
+		return pck_path_err
 
 	if pck_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "pck_path is required")
 
-	if not pck_path.begins_with("res://") and not pck_path.begins_with("user://"):
-		pck_path = "res://" + pck_path
 
 	var exists := FileAccess.file_exists(pck_path)
 	var file_size := 0

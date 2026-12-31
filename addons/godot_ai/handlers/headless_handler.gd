@@ -30,6 +30,9 @@ func get_engine_info(params: Dictionary = {}) -> Dictionary:
 
 func run_script(params: Dictionary) -> Dictionary:
 	var script_path: String = params.get("script_path", "")
+	var script_path_err = McpPathValidator.read_error(script_path, "script_path")
+	if script_path_err != null:
+		return script_path_err
 	var inline_code: String = params.get("inline_code", "")
 	if script_path.is_empty() == inline_code.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Provide either script_path or inline_code")
@@ -54,6 +57,9 @@ func run_script(params: Dictionary) -> Dictionary:
 
 func run_headless_scene(params: Dictionary) -> Dictionary:
 	var scene_path: String = params.get("scene_path", "")
+	var scene_path_err = McpPathValidator.read_error(scene_path, "scene_path")
+	if scene_path_err != null:
+		return scene_path_err
 	if not ResourceLoader.exists(scene_path, "PackedScene"):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Scene not found: %s" % scene_path)
 	return _run_godot_deferred(

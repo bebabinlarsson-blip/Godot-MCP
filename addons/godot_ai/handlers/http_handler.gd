@@ -126,6 +126,10 @@ static func _run_send_request_deferred(connection, request_id: String, params: D
 func download_file(params: Dictionary) -> Dictionary:
 	var url: String = params.get("url", "")
 	var target_path: String = params.get("target_path", "")
+	target_path = McpPathValidator.as_res(target_path)
+	var target_path_err = McpPathValidator.write_error(target_path, "target_path")
+	if target_path_err != null:
+		return target_path_err
 
 	if url.is_empty() or target_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "url and target_path are required")
@@ -139,8 +143,6 @@ func download_file(params: Dictionary) -> Dictionary:
 	if not is_finite(timeout) or timeout <= 0.0:
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "timeout must be a positive finite number")
 
-	if not target_path.begins_with("res://") and not target_path.begins_with("user://"):
-		target_path = "res://" + target_path
 	params["target_path"] = target_path
 	var deferred: Dictionary = McpDispatcher.DEFERRED_RESPONSE.duplicate()
 	deferred["_deferred_timeout_ms"] = int(ceil((timeout + 4.5) * 1000.0))

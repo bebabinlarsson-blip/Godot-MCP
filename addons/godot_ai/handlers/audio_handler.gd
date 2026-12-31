@@ -372,10 +372,12 @@ func generate_procedural_sfx(params: Dictionary) -> Dictionary:
 	var dest_path: String = params.get("dest_path", "")
 	if dest_path.is_empty():
 		dest_path = "res://audio/%s.wav" % preset
-	if not dest_path.begins_with("res://"):
-		dest_path = "res://" + dest_path
+	dest_path = McpPathValidator.as_res(dest_path)
 	if not dest_path.ends_with(".wav"):
 		dest_path += ".wav"
+	var dest_path_err = McpPathValidator.write_error(dest_path, "dest_path")
+	if dest_path_err != null:
+		return dest_path_err
 
 	var sample_rate: int = int(params.get("sample_rate", 22050))
 	var duration: float = float(params.get("duration", 0.0))
@@ -649,7 +651,7 @@ func scaffold_sound_manager(params: Dictionary) -> Dictionary:
 	var default_bus: String = params.get("bus", "SFX")
 	var register_autoload: bool = bool(params.get("register_autoload", true))
 
-	var path_err = McpPathValidator.path_error(script_path, "script_path")
+	var path_err = McpPathValidator.path_error(script_path, "script_path", true)
 	if path_err != null:
 		return path_err
 
@@ -978,6 +980,9 @@ func bus_add_effect(params: Dictionary) -> Dictionary:
 
 func bus_save_layout(params: Dictionary = {}) -> Dictionary:
 	var path: String = params.get("path", "res://default_bus_layout.tres")
+	var path_err = McpPathValidator.write_error(path, "path")
+	if path_err != null:
+		return path_err
 	if not path.begins_with("res://"):
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Path must begin with res://")
 

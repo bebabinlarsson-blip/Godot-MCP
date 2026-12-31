@@ -20,15 +20,14 @@ source .venv/bin/activate
 ```powershell
 git clone https://github.com/hi-godot/godot-ai.git
 cd godot-ai
-.\script\setup-dev.ps1       # creates .venv, installs deps, builds plugin junction, installs git hooks
+.\script\setup-dev.ps1       # creates .venv, installs deps, installs git hooks
 .venv\Scripts\Activate.ps1
 ```
 
-> **Plugin link is built locally, not tracked in git.** `test_project/addons/godot_ai`
-> is a symlink (Unix) or directory junction (Windows) into `addons/godot_ai`,
-> created fresh by `setup-dev`. A clone without running `setup-dev` has no link and
-> Godot won't find the plugin. The Windows flavor uses `mklink /J`, which works
-> without admin rights and without Windows Developer Mode.
+> **No Godot project ships with the repository.** Create one and link
+> `addons/godot_ai` into it: see "Editor project" in [AGENTS.md](../AGENTS.md).
+> To test every tool against a real editor, run
+> `GODOT_BIN=/path/to/godot python script/live-sweep`.
 
 > **One-time per clone:** `setup-dev` installs a `post-checkout` git hook
 > (from `script/githooks/`) into `.git/hooks/`. The hook auto-builds the plugin
@@ -76,8 +75,7 @@ script/ci-find-regression-range
 ### Self-update tests
 
 For changes that touch self-update, the migration bridge, or plugin
-disable/enable, run `test_project/tests/test_update_installer.gd` via
-`test_run` and the three real-editor scenarios in
+disable/enable, run the three real-editor scenarios in
 `tests/integration/test_self_update_upgrade_paths.py` with `GODOT_BIN` set
 (they skip otherwise). The path they cover is specified in
 [self-update.md](self-update.md).

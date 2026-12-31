@@ -25,7 +25,7 @@ def _fixture(root: Path) -> None:
         ),
         "addons/godot_ai/utils/update_manager.gd": ("var _plugin\nvar _dock\nvar _unrelated\n"),
         "addons/godot_ai/utils/client_job_owner.gd": "",
-        "addons/godot_ai/mcp_dock.gd": (
+        "addons/godot_ai/godot_mcp_dock.gd": (
             "var _client_status_refresh_thread\n"
             "static var _orphaned_client_action_threads := []\nvar _unrelated\n"
             "func start():\n    var worker := Thread.new()\n"

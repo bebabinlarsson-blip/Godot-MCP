@@ -19,6 +19,10 @@ func create_system_font(params: Dictionary) -> Dictionary:
 	var italic: bool = params.get("italic", false)
 	var weight: int = int(params.get("weight", 400))
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	var font := SystemFont.new()
 	var names_packed := PackedStringArray()
@@ -29,8 +33,6 @@ func create_system_font(params: Dictionary) -> Dictionary:
 	font.font_weight = weight
 
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(font, save_path)
 		if err != OK:
 			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save SystemFont to: %s" % save_path)
@@ -46,13 +48,19 @@ func create_system_font(params: Dictionary) -> Dictionary:
 
 func create_font_variation(params: Dictionary) -> Dictionary:
 	var base_font_path: String = params.get("base_font_path", "")
+	base_font_path = McpPathValidator.as_res(base_font_path)
+	var base_font_path_err = McpPathValidator.read_error(base_font_path, "base_font_path")
+	if base_font_path_err != null:
+		return base_font_path_err
 	var variation_embolden: float = float(params.get("variation_embolden", 0.0))
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	if base_font_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "base_font_path is required")
-	if not base_font_path.begins_with("res://"):
-		base_font_path = "res://" + base_font_path
 
 	if not ResourceLoader.exists(base_font_path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Base font file not found: %s" % base_font_path)
@@ -66,8 +74,6 @@ func create_font_variation(params: Dictionary) -> Dictionary:
 	variation.variation_embolden = variation_embolden
 
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(variation, save_path)
 		if err != OK:
 			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save FontVariation to: %s" % save_path)
@@ -82,6 +88,10 @@ func create_font_variation(params: Dictionary) -> Dictionary:
 
 func create_label_settings(params: Dictionary) -> Dictionary:
 	var font_path: String = params.get("font_path", "")
+	font_path = McpPathValidator.as_res(font_path)
+	var font_path_err = McpPathValidator.read_error(font_path, "font_path")
+	if font_path_err != null:
+		return font_path_err
 	var font_size: int = int(params.get("font_size", 16))
 	var font_color_str: String = params.get("font_color", "#ffffff")
 	var outline_size: int = int(params.get("outline_size", 0))
@@ -89,6 +99,10 @@ func create_label_settings(params: Dictionary) -> Dictionary:
 	var shadow_size: int = int(params.get("shadow_size", 0))
 	var shadow_color_str: String = params.get("shadow_color", "#000000")
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	var settings := LabelSettings.new()
 	settings.font_size = font_size
@@ -99,16 +113,12 @@ func create_label_settings(params: Dictionary) -> Dictionary:
 	settings.shadow_color = Color.from_string(shadow_color_str, Color.BLACK)
 
 	if not font_path.is_empty():
-		if not font_path.begins_with("res://"):
-			font_path = "res://" + font_path
 		if ResourceLoader.exists(font_path):
 			var font_res = load(font_path)
 			if font_res is Font:
 				settings.font = font_res
 
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(settings, save_path)
 		if err != OK:
 			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save LabelSettings to: %s" % save_path)
@@ -122,10 +132,12 @@ func create_label_settings(params: Dictionary) -> Dictionary:
 
 func get_font_info(params: Dictionary) -> Dictionary:
 	var font_path: String = params.get("font_path", "")
+	font_path = McpPathValidator.as_res(font_path)
+	var font_path_err = McpPathValidator.read_error(font_path, "font_path")
+	if font_path_err != null:
+		return font_path_err
 	if font_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "font_path is required")
-	if not font_path.begins_with("res://"):
-		font_path = "res://" + font_path
 
 	if not ResourceLoader.exists(font_path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Font file not found: %s" % font_path)

@@ -16,8 +16,10 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 
 func capture_viewport(params: Dictionary) -> Dictionary:
 	var target_path: String = params.get("target_path", "res://screenshot.png")
-	if not target_path.begins_with("res://") and not target_path.begins_with("user://"):
-		target_path = "res://" + target_path
+	target_path = McpPathValidator.as_res(target_path)
+	var target_path_err = McpPathValidator.write_error(target_path, "target_path")
+	if target_path_err != null:
+		return target_path_err
 
 	var vp_path: String = params.get("viewport_path", "")
 	var target_vp: Viewport = null
@@ -55,6 +57,9 @@ func capture_viewport(params: Dictionary) -> Dictionary:
 
 func configure_movie_writer(params: Dictionary) -> Dictionary:
 	var movie_file: String = params.get("movie_file", "res://movie.avi")
+	var movie_file_err = McpPathValidator.write_error(movie_file, "movie_file")
+	if movie_file_err != null:
+		return movie_file_err
 	var fps: int = int(params.get("fps", 60))
 	var quality: float = float(params.get("quality", 0.8))
 

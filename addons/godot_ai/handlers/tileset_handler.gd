@@ -194,6 +194,9 @@ func get_atlas_image(params: Dictionary) -> Dictionary:
 func create_from_texture(params: Dictionary) -> Dictionary:
 	var texture_path: String = params.get("texture_path", "")
 	var save_path: String = params.get("save_path", "")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	if texture_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Parameter 'texture_path' is required")
 	if save_path.is_empty():
@@ -316,6 +319,9 @@ func create_collision_polygon(params: Dictionary) -> Dictionary:
 	var poly_idx := tile_data.get_collision_polygons_count(physics_layer) - 1
 	tile_data.set_collision_polygon_points(physics_layer, poly_idx, poly_points)
 
+	var write_err = McpPathValidator.write_error(ts.resource_path, "tileset_path")
+	if write_err != null:
+		return write_err
 	var save_err := ResourceSaver.save(ts, tileset_path)
 	if save_err != OK:
 		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save TileSet changes: %s" % error_string(save_err))
@@ -441,6 +447,9 @@ func scaffold_terrain_bitmasks(params: Dictionary) -> Dictionary:
 			tile_data.set_terrain_peering_bit(int(b), terrain_id)
 		configured_count += 1
 
+	var write_err = McpPathValidator.write_error(ts.resource_path, "tileset_path")
+	if write_err != null:
+		return write_err
 	var save_err := ResourceSaver.save(ts, tileset_path)
 	if save_err != OK:
 		return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save TileSet terrain configuration: %s" % error_string(save_err))

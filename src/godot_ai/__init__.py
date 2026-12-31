@@ -181,12 +181,18 @@ def main(argv: Sequence[str] | None = None) -> None:
 
         attach_main(effective_argv[1:])
         return
+    if effective_argv[:1] == ["offscreen"]:
+        from godot_ai.offscreen import main as offscreen_main
+
+        raise SystemExit(offscreen_main(effective_argv[1:]))
 
     parser = argparse.ArgumentParser(
         description="Godot AI server",
         epilog=(
             "Client-owned bridge: godot-ai attach [--port PORT] [--ws-port PORT] "
-            "[--exclude-domains LIST]. Run 'godot-ai attach --help' for details."
+            "[--exclude-domains LIST]. Run 'godot-ai attach --help' for details. "
+            "Godot with a renderer but no visible window (Windows): "
+            "godot-ai offscreen <godot> --editor --path <project>"
         ),
     )
     parser.add_argument(

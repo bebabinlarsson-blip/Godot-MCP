@@ -54,7 +54,7 @@ different server the whole time.
 
 Every shell `script/ci-*` runner verifies the editor before its first tool
 mutation. With no explicit pin, exactly one session must be connected and its
-normalized `project_path` must match this checkout's `test_project/`. This also
+normalized `project_path` must match the runner's project directory (`PROJECT_DIR`). This also
 catches a wrong `MCP_SERVER_URL` that happens to lead to one unrelated editor.
 Once selected, the runner pins every subsequent non-session-management tool
 call to that session so a later connection cannot change the target.
@@ -121,13 +121,16 @@ an actionable failure, never a bypass of the process ownership checks.
    GODOT_BIN=/absolute/path/to/Godot pytest -v \
      tests/integration/test_self_update_upgrade_paths.py
    ```
-3. Open `test_project/` in Godot. Skip if one is already running (see above). Both forms occupy the shell, so background them or use a second terminal — you need this one for steps 4–5:
+3. Run the live sweep (headless, temporary project, nothing to open by hand):
    ```bash
-   # macOS GUI
-   /Applications/Godot_mono.app/Contents/MacOS/Godot --editor --path test_project/ &
+   GODOT_BIN=/absolute/path/to/Godot python script/live-sweep
+   ```
+4. For a manual smoke, open an editor project ("Editor project" in AGENTS.md):
+   ```bash
+   godot --editor --path ~/godot-ai-project &
    # headless (CI, containers, no display)
    GODOT_AI_ALLOW_HEADLESS=1 GODOT_AI_DISABLE_TELEMETRY=true \
-     godot --headless --path test_project --editor >/tmp/godot-editor.log 2>&1 &
+     godot --headless --path ~/godot-ai-project --editor >/tmp/godot-editor.log 2>&1 &
    ```
    The headless form needs `GODOT_AI_ALLOW_HEADLESS=1`: without it the plugin
    logs `MCP | plugin disabled in headless mode`, starts no server, and nothing
@@ -135,16 +138,14 @@ an actionable failure, never a bypass of the process ownership checks.
    `GODOT_AI_DISABLE_TELEMETRY=true` keeps a local headless run out of
    production telemetry, as `script/_ci_env.sh` does for the CI runners.
    Note the job's PID; `kill` it when you're done, and check `/tmp/godot-editor.log` if the plugin never connects.
-4. `session_activate` the test_project session if multiple editors are connected
-5. `test_run` via MCP — all GDScript tests pass (0 failures). `script/ci-godot-tests` does 3–5 in one command.
+5. `session_activate` that session if several editors are connected.
 6. **Live smoke test** new/changed features against the real editor:
    - Call each new tool and verify the response makes sense
    - For write tools: verify the change is visible in the editor, and verify undo works (Ctrl+Z in Godot)
    - For read tools: compare response against what you see in the editor
    - Check `editor_state` to confirm readiness field is present
 7. If the change touches self-update, the migration bridge, or plugin
-   disable/enable, the updater row in step 2 and
-   `test_project/tests/test_update_installer.gd` in step 5 are the required
+   disable/enable, the updater row in step 2 is the required
    automated coverage ([self-update.md](self-update.md)). Also complete the
    visible-editor checks below for lifecycle and update changes.
 8. Only commit when all of the above are green
@@ -238,15 +239,12 @@ evidence, but does not verify an unpublished candidate.
 
 ## Testing against Godot
 
-1. Open `test_project/` in Godot, enable plugin in Project Settings > Plugins
-2. Open a scene (e.g. `main.tscn`)
+1. Open your editor project in Godot, enable plugin in Project Settings > Plugins
+2. Open or create a scene
 3. Plugin starts the server automatically; logs should show `Session connected`
 4. In the dock, use **Configure** for your MCP client, then restart that client
    so it launches the authenticated `godot-ai attach` stdio bridge. Do not add
    the backend's bare `/mcp` URL directly.
 
-**Worktree gotcha**: each working tree (main checkout or git worktree) has its own
-`test_project/addons/godot_ai` symlink pointing to *that tree's* `plugin/`. If you
-edit a worktree's plugin but Godot is running on the main repo's `test_project/`,
-your changes won't appear there. Use `script/open-godot-here` to launch Godot on the
-current working tree's `test_project/`.
+**Worktree gotcha**: the editor runs whichever `addons/godot_ai` its project links. Check the
+link before blaming your change.

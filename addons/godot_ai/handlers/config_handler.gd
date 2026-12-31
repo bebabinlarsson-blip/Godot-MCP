@@ -16,10 +16,12 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 
 func config_read(params: Dictionary) -> Dictionary:
 	var file_path: String = params.get("file_path", "")
+	file_path = McpPathValidator.as_res(file_path)
+	var file_path_err = McpPathValidator.read_error(file_path, "file_path")
+	if file_path_err != null:
+		return file_path_err
 	if file_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "file_path is required")
-	if not file_path.begins_with("res://") and not file_path.begins_with("user://"):
-		file_path = "res://" + file_path
 
 	var cfg := ConfigFile.new()
 	var err := cfg.load(file_path)
@@ -52,14 +54,16 @@ func config_read(params: Dictionary) -> Dictionary:
 
 func config_write(params: Dictionary) -> Dictionary:
 	var file_path: String = params.get("file_path", "")
+	file_path = McpPathValidator.as_res(file_path)
+	var file_path_err = McpPathValidator.write_error(file_path, "file_path")
+	if file_path_err != null:
+		return file_path_err
 	var section: String = params.get("section", "")
 	var key: String = params.get("key", "")
 
 	if file_path.is_empty() or section.is_empty() or key.is_empty() or not params.has("value"):
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "file_path, section, key, and value are required")
 
-	if not file_path.begins_with("res://") and not file_path.begins_with("user://"):
-		file_path = "res://" + file_path
 
 	var cfg := ConfigFile.new()
 	if FileAccess.file_exists(file_path):

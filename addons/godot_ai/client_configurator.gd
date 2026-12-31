@@ -199,7 +199,7 @@ static func ensure_settings_registered() -> void:
 	_register_bool_setting(es, SETTING_STARTUP_TRACE, false)
 	_register_bool_setting(es, SETTING_KEEP_SERVER_ON_EXIT, false)
 	_register_string_setting(es, McpSettings.SETTING_EXCLUDED_DOMAINS, "")
-	_register_bool_setting(es, McpSettings.SETTING_TELEMETRY_ENABLED, true)
+	_register_bool_setting(es, McpSettings.SETTING_TELEMETRY_ENABLED, false)
 	_register_string_setting(es, McpSettings.SETTING_ALLOW_HOSTS, "")
 	_register_bool_setting(es, McpSettings.SETTING_AUTO_CONFIGURE_CLIENTS, true)
 	_register_client_scope_setting(es)
@@ -1211,13 +1211,13 @@ static func _post_state_path_hint(client: Client, resolved_scope: String) -> Str
 ## `godot-ai` entry from every scope the descriptor can write to, including a
 ## `.mcp.json` resolved against the CLI's working directory, which need not be
 ## this project's folder. The manual-command panel that spells those removes
-## out is only shown when Configure FAILS (`mcp_dock.gd`), so on the success
+## out is only shown when Configure FAILS (the dock), so on the success
 ## path — the one where the sweep actually ran — this note is its only
 ## disclosure. Empty for descriptors without a scope token: their single
 ## implicit pass removes exactly the entry the register is about to rewrite,
 ## which needs no warning (the same rule `_sweep_caveat` applies).
 ##
-## "attempted", not "cleared": `CliStrategy.configure` discards every
+## It names what ran, not that it worked: `CliStrategy.configure` discards every
 ## pre-cleanup result, and `mcp remove` exits non-zero for an absent entry as
 ## well as for a real failure, so a timed-out or failed remove leaves the scope
 ## untouched while the register still returns ok. The note names what ran,
@@ -1228,7 +1228,7 @@ static func configure_sweep_note(id: String) -> String:
 		return ""
 	if client.cli_unregister_template.is_empty() or not CliStrategy.uses_scope_token(client):
 		return ""
-	return "attempted to clear %s from %s" % [
+	return "Replaces older %s entries (%s)." % [
 		SERVER_NAME, ", ".join(CliStrategy.cleanup_scopes(client)),
 	]
 
@@ -1708,7 +1708,7 @@ static func addons_dir_is_symlink() -> bool:
 	return _is_symlink(ProjectSettings.globalize_path("res://addons/godot_ai"))
 
 
-## Mirrors the idiom used in `mcp_dock.gd::_resolve_plugin_symlink_target` —
+## Mirrors the idiom used in `_resolve_plugin_symlink_target` —
 ## open the parent dir and ask Godot via `DirAccess.is_link()`, which
 ## handles symlinks on POSIX and reparse points on Windows natively.
 static func _is_symlink(path: String) -> bool:

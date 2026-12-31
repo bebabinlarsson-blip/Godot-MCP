@@ -17,6 +17,10 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 func create_visual_shader(params: Dictionary) -> Dictionary:
 	var shader_type: String = params.get("shader_type", "spatial").to_lower()
 	var save_path: String = params.get("save_path", "")
+	save_path = McpPathValidator.as_res(save_path)
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	var vs := VisualShader.new()
 	if shader_type == "canvas_item":
@@ -31,8 +35,6 @@ func create_visual_shader(params: Dictionary) -> Dictionary:
 		vs.set_mode(Shader.MODE_SPATIAL)
 
 	if not save_path.is_empty():
-		if not save_path.begins_with("res://"):
-			save_path = "res://" + save_path
 		var err := ResourceSaver.save(vs, save_path)
 		if err != OK:
 			return ErrorCodes.make(ErrorCodes.INTERNAL_ERROR, "Failed to save VisualShader to: %s" % save_path)
@@ -46,14 +48,16 @@ func create_visual_shader(params: Dictionary) -> Dictionary:
 
 func add_node(params: Dictionary) -> Dictionary:
 	var shader_path: String = params.get("shader_path", "")
+	shader_path = McpPathValidator.as_res(shader_path)
+	var shader_path_err = McpPathValidator.write_error(shader_path, "shader_path")
+	if shader_path_err != null:
+		return shader_path_err
 	var node_type: String = params.get("node_type", "VisualShaderNodeColorConstant")
 	var shader_type_enum: int = int(params.get("shader_type_enum", 1))
 	var pos_array: Array = params.get("position", [0, 0])
 
 	if shader_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "shader_path is required")
-	if not shader_path.begins_with("res://"):
-		shader_path = "res://" + shader_path
 
 	if not ResourceLoader.exists(shader_path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Shader file not found: %s" % shader_path)
@@ -90,6 +94,10 @@ func add_node(params: Dictionary) -> Dictionary:
 
 func connect_nodes(params: Dictionary) -> Dictionary:
 	var shader_path: String = params.get("shader_path", "")
+	shader_path = McpPathValidator.as_res(shader_path)
+	var shader_path_err = McpPathValidator.write_error(shader_path, "shader_path")
+	if shader_path_err != null:
+		return shader_path_err
 	var shader_type_enum: int = int(params.get("shader_type_enum", 1))
 	var from_node: int = int(params.get("from_node", 0))
 	var from_port: int = int(params.get("from_port", 0))
@@ -98,8 +106,6 @@ func connect_nodes(params: Dictionary) -> Dictionary:
 
 	if shader_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "shader_path is required")
-	if not shader_path.begins_with("res://"):
-		shader_path = "res://" + shader_path
 
 	if not ResourceLoader.exists(shader_path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Shader file not found: %s" % shader_path)
@@ -128,12 +134,14 @@ func connect_nodes(params: Dictionary) -> Dictionary:
 
 func get_graph(params: Dictionary) -> Dictionary:
 	var shader_path: String = params.get("shader_path", "")
+	shader_path = McpPathValidator.as_res(shader_path)
+	var shader_path_err = McpPathValidator.read_error(shader_path, "shader_path")
+	if shader_path_err != null:
+		return shader_path_err
 	var shader_type_enum: int = int(params.get("shader_type_enum", 1))
 
 	if shader_path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "shader_path is required")
-	if not shader_path.begins_with("res://"):
-		shader_path = "res://" + shader_path
 
 	if not ResourceLoader.exists(shader_path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Shader file not found: %s" % shader_path)

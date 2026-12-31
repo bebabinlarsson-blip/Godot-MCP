@@ -17,6 +17,9 @@ func _init(undo_redo: EditorUndoRedoManager = null, connection: McpConnection = 
 
 func start_load(params: Dictionary) -> Dictionary:
 	var path: String = params.get("path", "")
+	var path_err = McpPathValidator.read_error(path, "path")
+	if path_err != null:
+		return path_err
 	if path.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "path must be specified")
 
@@ -87,6 +90,9 @@ func get_resource(params: Dictionary) -> Dictionary:
 
 func scaffold_loading_screen(params: Dictionary) -> Dictionary:
 	var save_path: String = params.get("save_path", "res://scripts/loading_screen.gd")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 
 	var script_content := """extends Control
 

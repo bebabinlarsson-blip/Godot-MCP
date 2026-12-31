@@ -111,16 +111,18 @@ func scaffold_decal(params: Dictionary) -> Dictionary:
 	if parent == null:
 		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND, "Parent node not found: %s" % parent_path)
 
+	var albedo_path := McpPathValidator.as_res(str(params.get("texture_albedo", "")))
+	var albedo_err = McpPathValidator.read_error(albedo_path, "texture_albedo")
+	if albedo_err != null:
+		return albedo_err
+
 	var decal := Decal.new()
 	decal.name = params.get("name", "Decal")
 	if params.has("size") and params["size"] is Array and params["size"].size() >= 3:
 		var s: Array = params["size"]
 		decal.size = Vector3(float(s[0]), float(s[1]), float(s[2]))
 
-	var albedo_path: String = params.get("texture_albedo", "")
 	if not albedo_path.is_empty():
-		if not albedo_path.begins_with("res://"):
-			albedo_path = "res://" + albedo_path
 		var tex := ResourceLoader.load(albedo_path)
 		if tex is Texture2D:
 			decal.texture_albedo = tex

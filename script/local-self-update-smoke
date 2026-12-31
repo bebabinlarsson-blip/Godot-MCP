@@ -555,7 +555,7 @@ def prepare_project(
         client_launch_command=client_launch_command,
         preserve_port_settings=preserve_port_settings,
     )
-    patch_vnext_hot_reload_trigger(vnext_root / "mcp_dock.gd")
+    patch_vnext_hot_reload_trigger(vnext_root / "godot_mcp_dock.gd")
     patch_vnext_topology_change(vnext_root)
 
     bundle_dir = project_dir / SMOKE_DIR
@@ -1150,16 +1150,15 @@ def patch_local_update_banner(path: Path, next_version: str) -> None:
 
 
 def patch_vnext_hot_reload_trigger(path: Path) -> None:
-    """Inject a typed Dict + Array onto McpDock so the vNext hot-reload
+    """Inject a typed Dict + Array onto the dock so the vNext hot-reload
     actually exercises the field-storage crash class (issue #245).
 
-    Anchored to a stable plain field (`_last_connected`) — anchoring to
+    Anchored to a stable plain field (`_connected`) — anchoring to
     a recently-moved field would silently miss the regression rather
-    than failing loudly. (`_last_log_count` moved into the LogViewer
-    subpanel as part of audit-v2 #360 and is no longer on McpDock.)
+    than failing loudly.
     """
     text = path.read_text(encoding="utf-8")
-    field_marker = "var _last_connected := false\n"
+    field_marker = "var _connected := false\n"
     if field_marker not in text:
         raise HarnessError(f"Could not find self-update field marker in {path}")
     text = text.replace(
@@ -1170,14 +1169,17 @@ def patch_vnext_hot_reload_trigger(path: Path) -> None:
         ),
         1,
     )
-    # Production Dock is now an inert, replaceable view and intentionally has
-    # no teardown hook. Add a vNext-only hook: if Godot binds the newly parsed
-    # method to the old live instance during the overwrite window, freeing the
-    # old Dock still prints the crash-class canary.
-    text += (
-        "\n\nfunc _exit_tree() -> void:\n"
+    # Print from the vNext teardown hook: if Godot binds the newly parsed method
+    # to the old live instance during the overwrite window, freeing the old Dock
+    # still prints the crash-class canary.
+    text = replace_once(
+        path,
+        text,
+        "func _exit_tree() -> void:\n",
+        "func _exit_tree() -> void:\n"
         + '\tprint("MCP | [self-update-smoke vnext _exit_tree] keys=%d values=%d" % '
-        + "[_self_update_smoke_trigger.keys().size(), _self_update_smoke_array_trigger.size()])\n"
+        + "[_self_update_smoke_trigger.keys().size(), _self_update_smoke_array_trigger.size()])\n",
+        "self-update smoke teardown canary",
     )
     path.write_text(text, encoding="utf-8")
 
@@ -1216,9 +1218,9 @@ func marker() -> String:
 
     # Anchor the topology-change preload onto a stable presentation dependency
     # in the Dock. UpdateManager moved to the composition root in v4.
-    dock_path = addon_dir / "mcp_dock.gd"
+    dock_path = addon_dir / "godot_mcp_dock.gd"
     text = dock_path.read_text(encoding="utf-8")
-    marker = 'const LogViewerScript := preload("res://addons/godot_ai/dock_panels/log_viewer.gd")\n'
+    marker = 'const ToolCatalog := preload("res://addons/godot_ai/tool_catalog.gd")\n'
     text = replace_once(
         dock_path,
         text,
@@ -1600,7 +1602,7 @@ def prepare_v3_crossing_project(
             client_launch_command=client_command,
             preserve_port_settings=preserve_port_settings,
         )
-        patch_vnext_hot_reload_trigger(second_tree / "mcp_dock.gd")
+        patch_vnext_hot_reload_trigger(second_tree / "godot_mcp_dock.gd")
         patch_vnext_topology_change(second_tree)
         second_bundle = project_dir / SMOKE_DIR
         second_bundle.mkdir()

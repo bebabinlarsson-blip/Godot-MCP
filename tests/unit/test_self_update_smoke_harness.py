@@ -274,7 +274,7 @@ def test_self_update_smoke_harness_prepares_fixture(tmp_path: Path) -> None:
     with zipfile.ZipFile(zip_path) as zf:
         names = set(zf.namelist())
         assert "addons/godot_ai/plugin.cfg" in names
-        assert "addons/godot_ai/mcp_dock.gd" in names
+        assert "addons/godot_ai/godot_mcp_dock.gd" in names
         assert "addons/godot_ai/utils/update_manager.gd" in names
         assert "addons/godot_ai/utils/self_update_smoke_base.gd" in names
         assert "addons/godot_ai/utils/self_update_smoke_base.gd.uid" in names
@@ -282,7 +282,7 @@ def test_self_update_smoke_harness_prepares_fixture(tmp_path: Path) -> None:
         assert "addons/godot_ai/utils/self_update_smoke_child.gd.uid" in names
         vnext_cfg = zf.read("addons/godot_ai/plugin.cfg").decode()
         vnext_plugin = zf.read("addons/godot_ai/plugin.gd").decode()
-        vnext_dock = zf.read("addons/godot_ai/mcp_dock.gd").decode()
+        vnext_dock = zf.read("addons/godot_ai/godot_mcp_dock.gd").decode()
         vnext_manager = zf.read("addons/godot_ai/utils/update_manager.gd").decode()
         vnext_configurator = (
             zf.read("addons/godot_ai/client_configurator.gd").decode().replace("\r\n", "\n")
@@ -1123,7 +1123,9 @@ def test_v3_chain_signs_onward_bundle_without_changing_single_hop(
     assert (result["work"] / ".gdignore").is_file()
     assert not (result["work"] / "smoke-release-key.pem").exists()
     assert not (target / "utils/self_update_smoke_base.gd").exists()
-    assert "_self_update_smoke_trigger" not in (target / "mcp_dock.gd").read_text(encoding="utf-8")
+    assert "_self_update_smoke_trigger" not in (target / "godot_mcp_dock.gd").read_text(
+        encoding="utf-8"
+    )
     if next_version is None:
         assert result["second_bundle"] is None
         assert "SELF_UPDATE_SMOKE_NEXT_VERSION" not in manager

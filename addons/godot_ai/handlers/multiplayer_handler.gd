@@ -18,6 +18,9 @@ func _init(undo_redo: EditorUndoRedoManager, connection: McpConnection = null) -
 
 func scaffold_network_manager(params: Dictionary) -> Dictionary:
 	var save_path: String = params.get("save_path", "res://scripts/network_manager.gd")
+	var save_path_err = McpPathValidator.write_error(save_path, "save_path")
+	if save_path_err != null:
+		return save_path_err
 	var default_port: int = int(params.get("default_port", 8910))
 	var max_clients: int = int(params.get("max_clients", 32))
 	var as_autoload: bool = bool(params.get("as_autoload", false))

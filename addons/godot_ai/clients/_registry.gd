@@ -7,7 +7,7 @@ extends RefCounted
 ##
 ## Paths, not preloads (#736): a preload array pulled all client descriptor
 ## scripts into the boot-time compile closure of everything that preloads
-## this registry (plugin.gd via client_configurator.gd and mcp_dock.gd),
+## this registry (plugin.gd via client_configurator.gd and godot_mcp_dock.gd),
 ## stalling "Initializing plugins" on every editor boot. Descriptors are
 ## only needed when the dock refreshes client statuses or a client_*
 ## command runs, so they load lazily on first registry access.

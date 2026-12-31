@@ -25,7 +25,9 @@ from tests.conftest import create_test_server
 
 ## Every tool and op the last release before the merge listed.
 OLD_SURFACE = json.loads(
-    (Path(__file__).parent.parent / "fixtures" / "tool_surface_5_0_45.json").read_text(encoding="utf-8")
+    (Path(__file__).parent.parent / "fixtures" / "tool_surface_5_0_45.json").read_text(
+        encoding="utf-8"
+    )
 )
 ## Belonged to the removed remote-access feature; there is no replacement.
 REMOVED_TOOLS = {"cloud_manage"}

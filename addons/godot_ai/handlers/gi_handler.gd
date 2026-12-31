@@ -28,6 +28,10 @@ func create_decal(params: Dictionary) -> Dictionary:
 	var size_arr: Array = params.get("size", [2.0, 2.0, 2.0])
 	var texture_albedo_path: String = params.get("texture_albedo", "")
 
+	var albedo_err = McpPathValidator.read_error(texture_albedo_path, "texture_albedo")
+	if albedo_err != null:
+		return albedo_err
+
 	var decal := Decal.new()
 	decal.name = name_str
 	if size_arr.size() >= 3:
@@ -64,6 +68,9 @@ func configure_decal(params: Dictionary) -> Dictionary:
 
 	for key in ["texture_albedo", "texture_normal", "texture_orm"]:
 		var texture_path := str(params.get(key, ""))
+		var texture_err = McpPathValidator.read_error(texture_path, key)
+		if texture_err != null:
+			return texture_err
 		if not texture_path.is_empty() and ResourceLoader.exists(texture_path):
 			changes[key] = load(texture_path)
 

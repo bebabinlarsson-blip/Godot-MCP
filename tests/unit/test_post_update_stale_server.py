@@ -108,7 +108,6 @@ def test_lifecycle_worker_uses_the_main_thread_capability_path_snapshot() -> Non
     assert activation.index("_set_endpoint_policy(resolved_policy)") < activation.index(
         "_lifecycle.configure(_capture_lifecycle_plan())"
     )
-    assert 'str(_endpoint_policy.get("capability_path", ""))' in plugin
     assert 'str(_plan.get("capability_path", ""))' in read
     assert lifecycle.count("var capability := _read_capability(port)") == 4
     assert "var final_capability := _read_capability(port)" in lifecycle
