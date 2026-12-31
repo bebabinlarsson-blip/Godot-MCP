@@ -12,9 +12,10 @@ Some files changed after the other runs. Nothing was shown on screen: editors ra
 | Renderer ops, headless (`RENDERER_REQUIRED`) | passed | passed | passed |
 | Handler tests and the other CI editor steps | passed | passed | passed |
 | Fresh install rehearsal (local ZIP and wheel) | passed | passed | passed |
+| Fresh install driven by the real Claude Code 2.1.358 | not run | connected and built a scene | passed, including a clean close |
 | Upgrade from the published 5.0.45 | not run | passed, see note 2 | not run |
 
-Python tests (not tied to a Godot version): 2287 passed, 31 skipped, without the
+Python tests (not tied to a Godot version): 2288 passed, 31 skipped, without the
 editor tests. The sweep calls all 456 published operations. Godot 4.6 refuses the plugin and leaves the project unchanged.
 
 The renderer ops are `editor_screenshot` (viewport and game), `capture_viewport`,
@@ -38,6 +39,7 @@ editor window, not only the 3D view.
   on Linux.
 - macOS and Linux editors with a renderer, and `godot-ai offscreen` there
   (it uses a Windows hidden desktop).
-- Download of the published 5.1.0 release files, which do not exist yet.
+- The download from the release page. This page was written before publishing, so
+  the fresh installs above used locally built release files.
 - Upgrade from 5.0.45 on 4.7 and 4.9-dev1.
 - Recording a movie with the movie writer. Only its configuration was run.
