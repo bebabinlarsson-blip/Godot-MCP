@@ -19,7 +19,7 @@ from fastmcp.client.transports.base import TransportOptions
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.server.providers.proxy import ProxyProvider
 from mcp import ClientSession
-from mcp.shared.exceptions import MCPError
+from mcp.shared.exceptions import ConnectionClosedError, MCPError
 from mcp.types import INTERNAL_ERROR, CallToolRequestParams, CallToolResult, TextContent
 
 from godot_ai.attach.ensure import LOOPBACK_TLS, AttachStartupError, BackendStatus
@@ -298,6 +298,7 @@ def _is_transport_failure(exc: BaseException) -> bool:
         anyio.BrokenResourceError,
         anyio.EndOfStream,
         httpx2.HTTPStatusError,
+        ConnectionClosedError,  # a stopping backend ends the reply stream without an answer
     )
     return bool(_trace_failures()) or any(
         isinstance(item, transport_types) for item in _exception_chain(exc)

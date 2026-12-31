@@ -420,6 +420,28 @@ func _begin_launch_race_recovery(reason: String, message: String) -> bool:
 	return true
 
 
+## Re-probe a port whose occupant did not prove itself, on the launch-race
+## budget. Returns false once the budget is spent, so the caller blocks with
+## the plain message.
+func _begin_occupied_recheck(reason: String, message: String, target: Dictionary) -> bool:
+	var limit := LAUNCH_RACE_RECOVERY_DELAYS_SECONDS.size()
+	if _launch_race_recovery_attempts >= limit:
+		return false
+	var delay := LAUNCH_RACE_RECOVERY_DELAYS_SECONDS[_launch_race_recovery_attempts]
+	_launch_race_recovery_attempts += 1
+	_block(
+		reason,
+		"%s Checking again in %ds (attempt %d of %d)." % [
+			message, int(delay), _launch_race_recovery_attempts, limit,
+		],
+		target,
+	)
+	_launch_race_recovery_pending_episode = int(_episode.get("id", 0))
+	if bool(_plan.get("automatic_effects", true)):
+		_recover_launch_race_after(delay, _launch_race_recovery_pending_episode)
+	return true
+
+
 ## The scheduled launch-race re-probe. Only the episode that lost the race,
 ## and only while its attempt is still pending, may start it: a dock Restart
 ## in between supersedes the timer.
@@ -500,22 +522,28 @@ func _complete_probe(result: Dictionary) -> void:
 			launch_plan["baseline_instance_id"] = str(result.get("baseline_instance_id", ""))
 			_request_effect(LAUNCH, launch_plan)
 		_:
-			_block(
-				str(result.get("reason", "occupied")),
-				str(result.get("message", "The configured endpoint is unavailable.")),
-				result.get("target", {}),
-			)
+			var reason := str(result.get("reason", "occupied"))
+			var message := str(result.get("message", "The configured endpoint is unavailable."))
+			var target: Dictionary = result.get("target", {})
+			## An AI client that starts together with the editor may have bound
+			## the port without answering yet, so look again before giving up.
+			if reason in ["occupied", "ws_occupied"] and _process_grant == null and not target.has("hint"):
+				if _begin_occupied_recheck(reason, message, target):
+					return
+			_block(reason, message, target)
 
 
 func _complete_launch(result: Dictionary) -> void:
 	if not bool(result.get("ok", false)):
 		## The process usually died before its identity could be captured
 		## because it refused to start; it says why in its startup report.
-		_block(
-			str(result.get("reason", "launch_failed")),
+		var reason := str(result.get("reason", "launch_failed"))
+		var message := (
 			str(result.get("message", "Server launch failed."))
-			+ startup_report_summary(str(_plan.get("startup_report", ""))),
+			+ startup_report_summary(str(_plan.get("startup_report", "")))
 		)
+		if reason != "launch_port_taken" or not _begin_launch_race_recovery(reason, message):
+			_block(reason, message)
 		return
 	var pid := int(result.get("pid", 0))
 	var fingerprint := str(result.get("fingerprint", ""))
@@ -939,12 +967,20 @@ func _effect_launch(payload: Dictionary) -> Dictionary:
 	var exact_grant := PortResolver.capture_process_kill_grant(pid, true, attempts)
 	var fingerprint_deadline := capture_started + LAUNCH_FINGERPRINT_TIMEOUT_MS
 	while exact_grant.is_empty() and Time.get_ticks_msec() < fingerprint_deadline:
+		## Seen dead twice in a row: more reads will not bring it back.
+		if attempts.slice(-2) == ["not_alive", "not_alive"]:
+			break
 		OS.delay_msec(100)
 		exact_grant = PortResolver.capture_process_kill_grant(pid, true, attempts)
 	var fingerprint := str(exact_grant.get("fingerprint", ""))
+	var reason := ""
+	if fingerprint.is_empty():
+		## A starting server holds the port before it listens on it.
+		var taken := PortResolver.is_port_in_use(port) or not PortResolver.can_bind_local_port(port)
+		reason = "launch_port_taken" if taken else "launch_unproven"
 	return {
 		"ok": not fingerprint.is_empty(),
-		"reason": "launch_unproven" if fingerprint.is_empty() else "",
+		"reason": reason,
 		"message": (
 			_launch_unproven_message(pid, attempts, Time.get_ticks_msec() - capture_started)
 			if fingerprint.is_empty()
@@ -1046,6 +1082,17 @@ func _effect_prove(payload: Dictionary) -> Dictionary:
 		str(capability.get("http", "")) != str(payload.get("http_capability", ""))
 		or str(capability.get("websocket", "")) != str(payload.get("ws_capability", ""))
 	):
+		## A record that is neither ours nor the one from before this launch is
+		## another client's new server. Adopt it once it answers instead of
+		## waiting for our own process to give up.
+		if _authenticated_status_matches_record(
+			_probe_with_capability(port, capability, int(payload.timeout_ms)), capability
+		):
+			return {
+				"ok": false,
+				"reason": "launch_port_taken",
+				"message": "Another godot-ai server started on port %d first." % port,
+			}
 		return {"pending": true, "reason": "capability_pair"}
 	var live := _probe_with_capability(port, capability, int(payload.timeout_ms))
 	if not _authenticated_status_matches_record(live, capability):

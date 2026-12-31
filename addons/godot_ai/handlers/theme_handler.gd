@@ -388,7 +388,7 @@ func apply_theme(params: Dictionary) -> Dictionary:
 		return ErrorCodes.make(ErrorCodes.MISSING_REQUIRED_PARAM, "Missing required param: node_path")
 
 	var theme_path: String = params.get("theme_path", "")
-	var theme: Theme = null
+	var theme = null  ## untyped: a non-Theme resource must reach the type check
 	if not theme_path.is_empty():
 		var path_err := _validate_res_path(theme_path, ".tres")
 		if path_err != null:
@@ -639,7 +639,7 @@ func _load_theme_from_params(params: Dictionary) -> Dictionary:
 		return err
 	if not ResourceLoader.exists(theme_path):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "Theme not found: %s" % theme_path)
-	var theme: Theme = ResourceLoader.load(theme_path)
+	var theme = ResourceLoader.load(theme_path)
 	if theme == null or not theme is Theme:
 		return ErrorCodes.make(ErrorCodes.WRONG_TYPE, "Resource at %s is not a Theme" % theme_path)
 	return {"theme": theme, "path": theme_path}

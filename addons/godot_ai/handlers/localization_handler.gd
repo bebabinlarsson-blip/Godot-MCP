@@ -171,6 +171,9 @@ func set_locale(params: Dictionary) -> Dictionary:
 	var old_locale: String = TranslationServer.get_locale()
 	TranslationServer.set_locale(locale)
 	var new_locale: String = TranslationServer.get_locale()
+	if new_locale.is_empty():
+		TranslationServer.set_locale(old_locale)
+		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Not a locale code: %s" % locale)
 
 	return {
 		"data": {

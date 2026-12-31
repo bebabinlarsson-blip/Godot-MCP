@@ -34,6 +34,9 @@ func generate_surface_mesh(params: Dictionary) -> Dictionary:
 	st.begin(prim_type)
 
 	var vertices: Array = params.get("vertices", [])
+	for v in vertices:
+		if not (v is Array and v.size() >= 3):
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Each vertex needs 3 numbers, got %s" % JSON.stringify(v))
 	var normals: Array = params.get("normals", [])
 	var uvs: Array = params.get("uvs", [])
 	var colors: Array = params.get("colors", [])

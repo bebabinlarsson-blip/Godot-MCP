@@ -605,7 +605,7 @@ The RUNNING game: inspect its nodes and UI, press keys, move the mouse, pause, s
       Simulate hardware or action input with duration and automatic clean release.
       For actions, executes a timed sequence and releases after duration seconds.
 - run_playtest_suite(steps, timeout=10.0)
-      Run a playtest inside the game, timed in physics ticks, and return assertion results.
+      Playtest. Step keys: action, wait, eval, assert_node_property, assert_expression.
 ```
 
 ### `ui_manage`

@@ -18,6 +18,16 @@ func _init(undo_redo: EditorUndoRedoManager) -> void:
 	_undo_redo = undo_redo
 
 
+## GridMap keys cells by int16 and silently wraps anything outside it.
+func _cell_range_error(item: int, low: Vector3i, high: Vector3i) -> Variant:
+	if item < -1:
+		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "item must be -1 (erase) or higher, got %d" % item)
+	for axis in 3:
+		if low[axis] < -32768 or high[axis] > 32767:
+			return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE, "Cell coordinates must be in -32768..32767")
+	return null
+
+
 ## Set a single cell item. item = -1 erases the cell.
 ## params: {path, item, map_x, map_y, map_z, orientation=0}
 ## Returns: {map_x, map_y, map_z, item, orientation, undoable}
@@ -31,6 +41,9 @@ func set_item(params: Dictionary) -> Dictionary:
 	if orientation < 0 or orientation > 24:
 		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE,
 			"orientation must be in 0..24 (GridMap baked rotations), got %d" % orientation)
+	var range_err = _cell_range_error(item, pos, pos)
+	if range_err != null:
+		return range_err
 	var prev := _capture_cell_state(node, pos)
 	_undo_redo.create_action("MCP: GridMap set_item")
 	_undo_redo.add_do_method(node, "set_cell_item", pos, item, orientation)
@@ -61,6 +74,9 @@ func fill(params: Dictionary) -> Dictionary:
 	if cell_count > MAX_FILL_CELLS:
 		return ErrorCodes.make(ErrorCodes.VALUE_OUT_OF_RANGE,
 			"Region too large: %d cells exceeds max %d" % [cell_count, MAX_FILL_CELLS])
+	var range_err = _cell_range_error(item, Vector3i(rx, ry, rz), Vector3i(rx + rw - 1, ry + rh - 1, rz + rd - 1))
+	if range_err != null:
+		return range_err
 	var snapshot: Array[Dictionary] = []
 	for x in range(rx, rx + rw):
 		for y in range(ry, ry + rh):

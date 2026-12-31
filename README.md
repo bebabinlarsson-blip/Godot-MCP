@@ -34,7 +34,7 @@ To stop it from connecting apps by itself, turn off **Settings > Connect AI apps
 |---|---|
 | 4.8 stable | Every published operation is run against it before a release. |
 | 4.9 | Only a development build exists (4.9-dev1). Every published operation is run against that build. Later 4.9 builds may change things. |
-| 4.7 | Oldest supported version. Covered by the automatic tests, not by the full tool run. |
+| 4.7 | Oldest supported version. Every published operation is run against it before a release. |
 
 ## What it can do
 
@@ -101,7 +101,7 @@ More in [docs/headless.md](docs/headless.md).
 
 The server accepts connections from your own computer only, needs a secret that is new for every start, and refuses requests that come from web pages. Opening it to your own network is possible under **Settings > Allow other computers**, and is off by default. The AI can run code in your project, so use it with projects and AI apps you trust, and keep your project in version control.
 
-No usage data is sent anywhere. See [docs/TELEMETRY.md](docs/TELEMETRY.md).
+No usage data is sent unless you turn it on yourself. See [docs/TELEMETRY.md](docs/TELEMETRY.md).
 
 ## Coming from version 5.0
 

@@ -449,11 +449,16 @@ func _reply_game_command_error(request_id: String, message: String, code := Erro
 	EngineDebugger.send_message("mcp:game_command_error", [request_id, message, code])
 
 
+func _node_not_found(param: String, path: String) -> Dictionary:
+	return {"sent": false, "code": ErrorCodes.NODE_NOT_FOUND,
+		"error": "Node not found in the running game (%s): %s" % [param, path]}
+
+
 func _game_get_scene_tree(params: Dictionary) -> Dictionary:
 	var depth := maxi(0, int(params.get("depth", 10)))
 	var root := _resolve_runtime_node(str(params.get("root_path", "")))
 	if root == null:
-		return {"root": "", "nodes": [], "total_count": 0, "not_found": params.get("root_path", "")}
+		return _node_not_found("root_path", str(params.get("root_path", "")))
 
 	var nodes: Array[Dictionary] = []
 	_collect_runtime_nodes(root, 0, depth, nodes)
@@ -482,7 +487,7 @@ func _game_get_node_info(params: Dictionary) -> Dictionary:
 	var path := str(params.get("path", ""))
 	var node := _resolve_runtime_node(path)
 	if node == null:
-		return {"sent": false, "code": ErrorCodes.NODE_NOT_FOUND, "error": "Node not found in the running game: %s" % path}
+		return _node_not_found("path", path)
 
 	var info := {
 		"path": _runtime_path(node),
@@ -506,7 +511,7 @@ func _game_get_ui_elements(params: Dictionary) -> Dictionary:
 	var root_path := str(params.get("root_path", ""))
 	var root := _resolve_runtime_node(root_path)
 	if root == null:
-		return {"root": "", "elements": [], "total_count": 0, "not_found": root_path}
+		return _node_not_found("root_path", root_path)
 
 	var elements: Array[Dictionary] = []
 	_collect_ui_elements(root, 0, max_depth, include_hidden, include_disabled, elements)
@@ -760,6 +765,8 @@ func _game_input_state(params: Dictionary) -> Dictionary:
 	var states := {}
 	for action in actions:
 		var name := str(action)
+		if not InputMap.has_action(name):
+			return {"sent": false, "code": ErrorCodes.INVALID_PARAMS, "error": "Unknown action: %s" % name}
 		states[name] = Input.is_action_pressed(name)
 	return {"actions": states}
 
@@ -968,6 +975,12 @@ func _run_playtest_suite(request_id: String, params: Dictionary) -> void:
 	if not (raw_steps is Array) or raw_steps.is_empty():
 		_reply_playtest_suite_error(request_id, "Parameter 'steps' must be a non-empty array")
 		return
+
+	var known := ["action", "wait", "wait_seconds", "eval", "assert_node_property", "assert_expression"]
+	for step in raw_steps:
+		if not (step is Dictionary and known.any(func(key): return step.has(key))):
+			_reply_playtest_suite_error(request_id, "Every step needs one of %s, got %s" % [", ".join(known), JSON.stringify(step)])
+			return
 
 	var timeout: float = float(params.get("timeout", 10.0))
 	if timeout <= 0.0: timeout = 10.0
@@ -1179,6 +1192,10 @@ func _run_playtest_suite(request_id: String, params: Dictionary) -> void:
 				var eval_root2 = tree.root if tree != null else self
 				var res = expr_eval.execute([], eval_root2)
 				details.append({"step_index": i, "type": "eval", "code": code_str, "result": _variant_to_json(res)})
+			else:
+				overall_passed = false
+				details.append({"step_index": i, "type": "eval", "code": code_str, "status": "failed",
+					"error": "Expression parse error: %s" % expr_eval.get_error_text()})
 
 	var total_time := (Time.get_ticks_msec() - start_msec) / 1000.0
 	var summary := {
@@ -1192,7 +1209,7 @@ func _run_playtest_suite(request_id: String, params: Dictionary) -> void:
 		"details": details,
 	}
 	if assertions_total == 0:
-		summary["note"] = "Nothing was asserted: the steps ran, but 'passed' says nothing about game behaviour. Add assert_node, assert_property or assert_expression steps."
+		summary["note"] = "Nothing was asserted: the steps ran, but 'passed' says nothing about game behaviour. Add assert_node_property or assert_expression steps."
 	_reply_playtest_suite_ok(request_id, summary)
 
 

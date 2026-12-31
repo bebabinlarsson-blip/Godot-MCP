@@ -157,6 +157,9 @@ func reimport(params: Dictionary) -> Dictionary:
 			reimported.append(path)
 		else:
 			skipped_non_imported.append(path)
+	if reimported.is_empty() and skipped_non_imported.is_empty():
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND,
+			"Nothing reimported, paths: %s" % ", ".join(not_found))
 	if not reimported.is_empty():
 		efs.reimport_files(PackedStringArray(reimported))
 

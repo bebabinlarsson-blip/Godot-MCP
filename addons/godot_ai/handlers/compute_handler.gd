@@ -59,6 +59,12 @@ void main() {
 		var fs = editor_interface.get_resource_filesystem()
 		if fs != null:
 			fs.update_file(shader_path)
+			# compute_run loads the imported RDShaderFile, not the source text.
+			if fs.get_filesystem_path(shader_path.get_base_dir()) != null:
+				fs.reimport_files(PackedStringArray([shader_path]))
+			elif not fs.is_scanning():
+				# Godot 4.7 ignores update_file() in a folder it has not scanned yet.
+				fs.scan()
 
 	return {
 		"data": {
@@ -108,7 +114,9 @@ func run_compute(params: Dictionary) -> Dictionary:
 	if raw_floats.is_empty():
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "input_buffer needs at least one number")
 
-	var shader_file = load(shader_path)
+	var shader_file = load(shader_path) if ResourceLoader.exists(shader_path) else null
+	if shader_file == null and shader_path.get_extension() == "glsl" and FileAccess.file_exists(shader_path) and not FileAccess.file_exists(shader_path + ".import"):
+		return ErrorCodes.make(ErrorCodes.EDITOR_NOT_READY, "%s is not imported yet. Call compute_run again in a moment." % shader_path)
 	if shader_file == null or not (shader_file is RDShaderFile):
 		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND, "RDShaderFile not found or invalid at %s" % shader_path)
 

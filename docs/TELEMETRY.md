@@ -8,8 +8,8 @@ export GODOT_AI_ENABLE_TELEMETRY=true
 export GODOT_AI_TELEMETRY_ENDPOINT=https://telemetry.example.com/events
 ```
 
-A server started by the editor plugin also needs the "Telemetry" checkbox in the
-dock's settings (off by default). All telemetry code lives in
+A server started by the editor plugin also needs the
+`godot_ai/telemetry_enabled` editor setting turned on (off by default). All telemetry code lives in
 `src/godot_ai/telemetry.py` and `addons/godot_ai/telemetry.gd`; the rest of this
 document describes what is sent once you turn it on.
 
@@ -81,18 +81,17 @@ Allowlist (mirrored in `addons/godot_ai/telemetry.gd` and
 Telemetry is off until you turn it on (see the top of this document). If you
 turned it on, either of the following turns it off again.
 
-### Via the editor UI
+### Via the editor setting
 
-Open the "Clients & Settings" popup from the Godot AI dock, go to the
-"Settings" tab, and uncheck the "Telemetry" checkbox. Click "Apply &
-Restart Server" to apply the change. The preference is persisted in
-EditorSettings and survives across editor restarts.
+Turn off `godot_ai/telemetry_enabled` in the editor settings, then press
+**Restart server** under the **Settings** tab of the Godot MCP dock. The
+preference survives editor restarts.
 
 The preference reaches both server-spawn paths: plugin-spawned servers get
 `GODOT_AI_DISABLE_TELEMETRY` injected into their environment at spawn time,
 and client-owned `godot-ai attach` entries carry `--disable-telemetry` on
 their argv (the bridge sets the same env var for itself and any backend it
-spawns). Attach entries written before the toggle changed read as
+spawns). Attach entries written before the setting changed read as
 `configured_mismatch` — re-run Configure so the client relaunches the bridge
 with the current preference.
 
@@ -101,7 +100,7 @@ with the current preference.
 Spawn-time environment injection only covers servers the plugin started. A
 server it *adopted* — a hand-started dev server, a CI backend, an attach-owned
 process — never saw the env var, and the editor cannot write another process's
-environment. Applying the checkbox therefore also sends a `telemetry_opt_out`
+environment. The plugin therefore also sends a `telemetry_opt_out`
 event over the WebSocket the plugin is already authenticated on (issue #913).
 The receiving server stops sending immediately.
 
@@ -118,7 +117,7 @@ Four properties of that channel, since it is a privacy contract:
   editors the most restrictive preference wins: one editor can never turn
   telemetry back on for another.
 - **Latching, not persistent.** The opt-out holds for the rest of that
-  process's life and is written nowhere. Re-checking the box takes effect when
+  process's life and is written nowhere. Turning the setting on again takes effect when
   the server is replaced; a replacement reads the env var / EditorSetting at
   spawn as it always has.
 - **Re-asserted on every connect,** so a reconnect after a plugin reload — or a

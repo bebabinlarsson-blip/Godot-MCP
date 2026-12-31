@@ -203,6 +203,7 @@ CASES = [
         {"path": "/Main", "signal": "boo", "target": "/Main", "method": "on_boo"},
     ),
     ("editor_manage", "selection_set", {"paths": ["/Main/Spr"]}),
+    ("@refuse", "NODE_NOT_FOUND", ("editor_manage", "selection_set", {"paths": ["/Nope"]})),
     ("editor_manage", "selection_get", {}),
     ("editor_manage", "monitors_get", {}),
     ("editor_manage", "eval", {"code": "1+1"}),
@@ -233,6 +234,7 @@ CASES = [
     ("filesystem_manage", "delete", {"path": "res://d/c2.txt"}),
     ("filesystem_manage", "scan", {}),
     ("filesystem_manage", "reimport", {"paths": ["res://icon.png"]}),
+    ("@refuse", "RESOURCE_NOT_FOUND", ("filesystem_manage", "reimport", {"paths": ["res://no"]})),
     ("filesystem_manage", "search", {"name": "icon"}),
     (
         "filesystem_manage",
@@ -609,6 +611,11 @@ CASES = [
         "bus_add_effect_class",
         {"bus_name": "X1", "effect_class": "AudioEffectDelay"},
     ),
+    (
+        "@refuse",
+        "Unknown AudioEffect",
+        ("audio_manage", "bus_add_effect_class", {"bus_name": "X1", "effect_class": ""}),
+    ),
     ("audio_manage", "bus_list_effects", {"bus_name": "X1"}),
     (
         "audio_manage",
@@ -927,6 +934,7 @@ CASES = [
     ),
     ("project_manage", "locale_list", {}),
     ("project_manage", "locale_set", {"locale": "en"}),
+    ("@refuse", "Not a locale", ("project_manage", "locale_set", {"locale": "__"})),
     ("project_manage", "locale_translate", {"message": "START"}),
     ("project_manage", "locale_extract_strings", {}),
     (
@@ -1013,6 +1021,23 @@ CASES = [
     ),
     ("path_manage", "scaffold_path", {"parent_path": "/Main", "type": "Path2D", "name": "Pa"}),
     ("path_manage", "generate_spline", {"save_path": "res://r/spl.tres"}),
+    ("@refuse", "INVALID_PARAMS", ("path_manage", "create_curve_2d", {"points": ["x"]})),
+    ("@refuse", "INVALID_PARAMS", ("path_manage", "create_curve_3d", {"points": ["x"]})),
+    ("@refuse", "INVALID_PARAMS", ("mesh_manage", "generate_surface_mesh", {"vertices": ["x"]})),
+    (
+        "@refuse",
+        "WRONG_TYPE",
+        (
+            "ui_manage",
+            "theme_set_color",
+            {
+                "theme_path": "res://r/pc2.tres",
+                "class_name": "Label",
+                "name": "font_color",
+                "value": "#ff0000",
+            },
+        ),
+    ),
     ("system_manage", "hash_file", {"file_path": "res://icon.png"}),
     ("system_manage", "hash_string", {"content": "a"}),
     ("system_manage", "generate_random_bytes", {}),
@@ -1026,6 +1051,11 @@ CASES = [
     ("editor_manage", "plugin_list", {}),
     ("editor_manage", "plugin_scaffold", {}),
     ("editor_manage", "plugin_set_enabled", {"plugin_name": "my_custom_addon", "enabled": False}),
+    (
+        "@refuse",
+        "RESOURCE_NOT_FOUND",
+        ("editor_manage", "plugin_set_enabled", {"plugin_name": "nope"}),
+    ),
     ("export_manage", "create_pck", {"pck_path": "res://r/x.pck", "files": ["res://icon.png"]}),
     ("export_manage", "inspect_pck", {"pck_path": "res://r/x.pck"}),
     # The editor never loads packs, so this must say so instead of answering ok.
@@ -1132,7 +1162,7 @@ CASES = [
     (
         "shader_manage",
         "visual_connect_nodes",
-        {"shader_path": "res://r/vs.tres", "from_node": 1, "to_node": 0},
+        {"shader_path": "res://r/vs.tres", "from_node": "@NODE", "to_node": 0},
     ),
     ("shader_manage", "visual_get_graph", {"shader_path": "res://r/vs.tres"}),
     ("sprite_manage", "create_sprite_frames", {"save_path": "res://r/sf.tres"}),
@@ -1285,6 +1315,24 @@ CASES = [
         {"path": "/Main/GM", "property": "mesh_library", "value": "res://r/ml.tres"},
     ),
     ("tilemap_manage", "gridmap_list_library_items", {"path": "/Main/GM"}),
+    (
+        "@refuse",
+        "VALUE_OUT_OF_RANGE",
+        (
+            "tilemap_manage",
+            "gridmap_set_item",
+            {"item": -9, "map_x": 0, "map_y": 0, "map_z": 0, "path": "/Main/GM"},
+        ),
+    ),
+    (
+        "@refuse",
+        "VALUE_OUT_OF_RANGE",
+        (
+            "tilemap_manage",
+            "gridmap_set_item",
+            {"item": 0, "map_x": -999999, "map_y": 0, "map_z": 0, "path": "/Main/GM"},
+        ),
+    ),
     (
         "tilemap_manage",
         "gridmap_set_item",
@@ -1488,6 +1536,10 @@ CASES = [
     ),
     ("@refuse", "NODE_NOT_FOUND", ("game_manage", "get_node_info", {"path": "/root/Nope"})),
     ("game_manage", "get_ui_elements", {}),
+    *(
+        ("@refuse", "NODE_NOT_FOUND", ("game_manage", op, {"root_path": "/Nope"}))
+        for op in ("get_scene_tree", "get_ui_elements")
+    ),
     ("game_manage", "suspend", {}),
     ("game_manage", "debug_status", {}),
     ("game_manage", "next_frame", {}),
@@ -1498,6 +1550,7 @@ CASES = [
     ("game_manage", "input_gamepad", {}),
     ("game_manage", "input_action", {"action": "fire"}),
     ("game_manage", "input_state", {"actions": ["fire"]}),
+    ("@refuse", "Unknown action", ("game_manage", "input_state", {"actions": ["nope"]})),
     ("game_manage", "input_action", {"action": "fire", "pressed": False}),
     (
         "game_manage",
@@ -1511,7 +1564,8 @@ CASES = [
     ),
     ("game_manage", "simulate_input", {"action": "fire", "duration": 0.1}),
     ("game_manage", "simulate_input", {"key": "A", "duration": 0.1}),
-    ("game_manage", "run_playtest_suite", {"steps": [{"type": "wait", "duration": 0.1}]}),
+    ("game_manage", "run_playtest_suite", {"steps": [{"wait": 0.1}]}),
+    ("@refuse", "Every step needs", ("game_manage", "run_playtest_suite", {"steps": ["x"]})),
     ("editor_manage", "game_eval", {"code": "return get_tree().current_scene.name"}),
     ("editor_screenshot", None, {"source": "game"}),
     ("logs_read", None, {"source": "game"}),

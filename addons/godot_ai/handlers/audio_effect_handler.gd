@@ -34,7 +34,8 @@ func add_effect_to_bus(params: Dictionary) -> Dictionary:
 	if not effect_class.begins_with("AudioEffect"):
 		effect_class = "AudioEffect" + effect_class
 
-	if not ClassDB.class_exists(effect_class):
+	## The bare base class can be instantiated, and crashes the editor's audio thread.
+	if effect_class == "AudioEffect" or not ClassDB.class_exists(effect_class):
 		return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Unknown AudioEffect class: %s" % effect_class)
 
 	var effect_obj = ClassDB.instantiate(effect_class)

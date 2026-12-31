@@ -26,6 +26,11 @@ env:
 
 jobs:
   live-sweep:
+    name: live-sweep (Godot ${{ matrix.godot-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        godot-version: ["4.7.0", "4.8.0"]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -38,7 +43,7 @@ jobs:
           cache: pip
       - uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2.5.0
         with:
-          version: 4.8.0
+          version: ${{ matrix.godot-version }}
           use-dotnet: false
       - run: pip install -e ".[dev]"
       - run: GODOT_BIN=godot python script/live-sweep

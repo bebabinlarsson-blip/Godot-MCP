@@ -136,6 +136,8 @@ def stop_own_process(process: subprocess.Popen) -> None:
 
 
 def fill(value, replacements: dict[str, str]):
+    if value == "@NODE":
+        return int(replacements["@NODE"])
     if isinstance(value, str):
         for old, new in replacements.items():
             value = value.replace(old, new)
@@ -227,6 +229,9 @@ class Sweep:
             if (tool, op) == ("session_manage", "list"):
                 found = re.search(r'"session_id"\s*:\s*"([^"]+)"', text)
                 self.replacements["@SID"] = found.group(1) if found else ""
+            if op == "visual_add_node":  # the first id differs between Godot versions
+                found = re.search(r'"node_id"\s*:\s*(\d+)', text)
+                self.replacements["@NODE"] = found.group(1) if found else "-1"
             wanted = sweep.EXPECTED.get((tool, op))
             if wanted and not ok and wanted in text:
                 self.results.append((tool, op, "refused", ""))

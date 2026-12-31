@@ -5,7 +5,7 @@ this file at the release's exact source commit, and its "What's Changed"
 section lists every merged pull request; this file keeps the part worth
 reading. Release engineering: [docs/releasing.md](docs/releasing.md).
 
-## 5.1.0 (@@DATE@@)
+## 5.1.0 (2027-01-01)
 
 ### Changed
 
@@ -32,10 +32,10 @@ reading. Release engineering: [docs/releasing.md](docs/releasing.md).
 - Undoing a delete and then saving lost the child nodes.
 - Reparenting or duplicating a node could copy the inside of instanced scenes into the open scene.
 - A 2D screenshot taken right after opening a scene was 2 x 2 pixels.
-- About a quarter of the tool calls in a full run failed in 5.0.45. The new run is described in [docs/verification.md](docs/verification.md).
-
+- About a quarter of the tool calls in a full run failed in 5.0.45. The new run is described in [docs/verification-5.1.0.md](docs/verification-5.1.0.md).
 - On some Windows 11 computers the server never started, because Windows did not list every port in use.
 - After the server or the editor restarts, the AI app reconnects by itself. Before, it could stay on "Port is occupied".
+- Opening Godot and the AI app at the same moment could leave the plugin stuck on "port is occupied".
 - A long session could run Windows out of network ports, because every call opened a new connection.
 - A script error in `game_manage` `game_eval` no longer freezes the running game.
 - Exports and PCK files that could not be made were reported as made.

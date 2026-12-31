@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from mcp.shared.exceptions import MCPError
+from mcp.shared.exceptions import ConnectionClosedError, MCPError
 from mcp.types import TextContent
 
 from godot_ai import __version__
@@ -101,7 +101,14 @@ async def test_tools_call_retries_once_after_connect_timeout() -> None:
     assert calls == 2
 
 
-async def test_ambiguous_tools_call_is_not_replayed() -> None:
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx2.ReadError("reset", request=httpx2.Request("POST", "http://x")),
+        ConnectionClosedError(code=-32000, message="SSE stream ended without a response"),
+    ],
+)
+async def test_ambiguous_tools_call_is_not_replayed(failure: Exception) -> None:
     calls = 0
 
     async def ensure() -> BackendStatus:
@@ -110,7 +117,7 @@ async def test_ambiguous_tools_call_is_not_replayed() -> None:
     async def call_next(_context: Any) -> ToolResult:
         nonlocal calls
         calls += 1
-        raise httpx2.ReadError("reset", request=httpx2.Request("POST", "http://x"))
+        raise failure
 
     result = await AttachRecoveryMiddleware(ensure).on_call_tool(_context(), call_next)
     mcp_result = result.to_mcp_result()

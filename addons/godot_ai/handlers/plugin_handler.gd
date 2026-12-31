@@ -86,6 +86,14 @@ func set_plugin_enabled(params: Dictionary) -> Dictionary:
 
 	var enabled: bool = bool(params.get("enabled", true))
 
+	## A deleted plugin may still be listed, so disabling a listed one stays allowed.
+	var listed := false
+	for p in ProjectSettings.get_setting("editor_plugins/enabled", PackedStringArray()):
+		listed = listed or p == plugin_id or p.ends_with("/" + plugin_id + "/plugin.cfg")
+	if not FileAccess.file_exists("res://addons/" + plugin_id + "/plugin.cfg") and (enabled or not listed):
+		return ErrorCodes.make(ErrorCodes.RESOURCE_NOT_FOUND,
+			"No plugin at res://addons/%s/plugin.cfg" % plugin_id)
+
 	if Engine.has_singleton("EditorInterface"):
 		var ei := Engine.get_singleton("EditorInterface")
 		if ei.has_method("set_plugin_enabled"):

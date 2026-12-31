@@ -321,7 +321,7 @@ async def game_run_playtest_suite(
     steps: list[dict[str, Any]],
     timeout: float = 10.0,
 ) -> dict:
-    """Run a playtest inside the game, timed in physics ticks, and return assertion results."""
+    """Playtest. Step keys: action, wait, eval, assert_node_property, assert_expression."""
     if not isinstance(steps, list) or not steps:
         raise _invalid_params("Parameter 'steps' must be a non-empty list")
     suite_timeout = max(1.0, float(timeout))

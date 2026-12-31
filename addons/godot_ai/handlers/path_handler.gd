@@ -25,6 +25,10 @@ func create_curve_2d(params: Dictionary) -> Dictionary:
 		return save_path_err
 
 	for p in raw_points:
+		var xyz = p.get("position") if p is Dictionary else p
+		if not (xyz is Array and xyz.size() >= 2):
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+				"Each point needs 2 numbers, as an array or as {position}, got %s" % JSON.stringify(p))
 		var pos := Vector2.ZERO
 		var in_h := Vector2.ZERO
 		var out_h := Vector2.ZERO
@@ -66,6 +70,10 @@ func create_curve_3d(params: Dictionary) -> Dictionary:
 		return save_path_err
 
 	for p in raw_points:
+		var xyz = p.get("position") if p is Dictionary else p
+		if not (xyz is Array and xyz.size() >= 3):
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS,
+				"Each point needs 3 numbers, as an array or as {position}, got %s" % JSON.stringify(p))
 		var pos := Vector3.ZERO
 		var in_h := Vector3.ZERO
 		var out_h := Vector3.ZERO

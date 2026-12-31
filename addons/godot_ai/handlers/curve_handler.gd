@@ -64,6 +64,8 @@ func create_curve_2d(params: Dictionary) -> Dictionary:
 			if i < out_tangents.size() and out_tangents[i] is Array and out_tangents[i].size() >= 2:
 				out_tan = Vector2(float(out_tangents[i][0]), float(out_tangents[i][1]))
 			curve.add_point(pos, in_tan, out_tan)
+		else:
+			return ErrorCodes.make(ErrorCodes.INVALID_PARAMS, "Each point needs 2 numbers, got %s" % JSON.stringify(pt))
 
 	var save_path: String = params.get("save_path", "")
 	var save_path_err = McpPathValidator.write_error(save_path, "save_path")

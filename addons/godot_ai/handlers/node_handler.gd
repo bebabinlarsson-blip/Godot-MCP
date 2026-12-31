@@ -623,18 +623,24 @@ func set_selection(params: Dictionary) -> Dictionary:
 	var scene_root: Node = _scene_check.scene_root
 
 	var selection := EditorInterface.get_selection()
-	selection.clear()
-
+	var nodes: Array[Node] = []
 	var selected: Array[String] = []
 	var not_found: Array[String] = []
 	for path_variant in paths:
 		var path: String = str(path_variant)
 		var node := McpScenePath.resolve(path, scene_root)
 		if node:
-			selection.add_node(node)
+			nodes.append(node)
 			selected.append(path)
 		else:
 			not_found.append(path)
+
+	if nodes.is_empty() and not not_found.is_empty():
+		return ErrorCodes.make(ErrorCodes.NODE_NOT_FOUND,
+			"Nothing selected, no node at paths: %s" % ", ".join(not_found))
+	selection.clear()
+	for node in nodes:
+		selection.add_node(node)
 
 	return {
 		"data": {
