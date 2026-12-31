@@ -36,6 +36,8 @@ reading. Release engineering: [docs/releasing.md](docs/releasing.md).
 - On some Windows 11 computers the server never started, because Windows did not list every port in use.
 - After the server or the editor restarts, the AI app reconnects by itself. Before, it could stay on "Port is occupied".
 - Opening Godot and the AI app at the same moment could leave the plugin stuck on "port is occupied".
+- Closing Godot on a busy Windows computer could leave its server running for two more minutes.
+- Claude Code cut the descriptions of the largest tools, so it never saw some of their operations. Operations are now described in the `op` parameter, which is not cut.
 - A long session could run Windows out of network ports, because every call opened a new connection.
 - A script error in `game_manage` `game_eval` no longer freezes the running game.
 - Exports and PCK files that could not be made were reported as made.

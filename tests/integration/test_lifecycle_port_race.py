@@ -33,6 +33,22 @@ func answer(manager, effect: String, result: Dictionary) -> Dictionary:
         "rechecks": manager.recover_launch_race(int(manager._episode.id)),
     }
 
+## The editor closes, but Windows never proved whose the launched process is.
+func stop_without_proof() -> Dictionary:
+    var manager := Lifecycle.new()
+    manager.configure({"automatic_effects": false})
+    manager.start_server()
+    var windows := OS.get_name() == "Windows"
+    var pid := OS.create_process("ping", ["-n", "60", "127.0.0.1"]) if windows else 0
+    var running := OS.is_process_running(pid) if windows else true
+    manager._spawned_pid = pid
+    manager.teardown_for_editor_exit()
+    OS.delay_msec(500)
+    return {
+        "reason": "left_running",
+        "rechecks": running and not (windows and OS.is_process_running(pid)),
+    }
+
 func run() -> void:
     var rows := {}
     for reason in ["occupied", "ws_occupied", "incompatible"]:
@@ -51,6 +67,7 @@ func run() -> void:
         manager.start_server()
         manager.complete_effect(int(manager._episode.id), Lifecycle.PROBE, {"outcome": "free"})
         rows[reason] = [answer(manager, Lifecycle.LAUNCH, {"ok": false, "reason": reason})]
+    rows["left_running"] = [stop_without_proof()]
     FileAccess.open("res://rows.json", FileAccess.WRITE).store_string(JSON.stringify(rows))
     get_tree().quit()
 """
@@ -76,6 +93,8 @@ def test_taken_port_is_checked_again_a_limited_number_of_times(tmp_path: Path) -
         "incompatible": [False],
         "launch_port_taken": [True],
         "launch_unproven": [False],
+        # True: the launched process ran and was stopped with the editor.
+        "left_running": [True],
     }
     # Every answer, retried or not, tells the dock why the server is not ready.
     assert all(row["reason"] == reason for reason, found in rows.items() for row in found)

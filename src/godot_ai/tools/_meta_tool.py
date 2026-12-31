@@ -37,6 +37,7 @@ from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin, get_type_hints
 
 from fastmcp import Context, FastMCP
+from pydantic import Field
 
 from godot_ai.godot_client.client import GodotCommandError
 from godot_ai.protocol.errors import ErrorCode
@@ -91,6 +92,7 @@ class ManageSpec:
     forms: dict[str, str | None]
     returns_image: bool = False
     aliases: dict[str, str] = field(default_factory=dict)
+    ops_text: str = ""
 
 
 @functools.cache
@@ -291,7 +293,10 @@ def publish_manage_tools(mcp: FastMCP, exclude: Collection[str] = ()) -> None:
         heads, bullets, tails = texts[tool_name]
         summary = SUMMARIES.get(domain_for(tool_name))
         parts = [summary] if summary else heads
-        parts.append("Ops:\n" + "\n".join(bullets.values()))
+        ## Claude Code cuts a tool description at 4096 characters and leaves the
+        ## schema whole, so the long list of ops belongs to the ``op`` parameter.
+        parts.append("Each operation and its parameters are described at ``op``.")
+        spec.ops_text = "Ops:\n" + "\n".join(bullets.values())
         parts.extend(tails)
         spec.description = "\n\n".join(part for part in parts if part)
         _publish(mcp, spec)
@@ -323,7 +328,7 @@ def _publish(mcp: FastMCP, spec: ManageSpec) -> None:
     ## FastMCP exposes the enum and validates op values at the schema boundary.
     manage.__annotations__ = {
         "ctx": Context,
-        "op": op_schema_type,
+        "op": Annotated[op_schema_type, Field(description=spec.ops_text)],
         "params": dict[str, Any] | None,
         "session_id": str,
         "return": dict,

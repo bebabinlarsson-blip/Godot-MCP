@@ -82,6 +82,8 @@ var _next_episode_id := 0
 var _plan: Dictionary = {}
 var _transport
 var _process_grant
+## Written by the launch worker; read only after that thread is joined.
+var _spawned_pid := 0
 var _replacement_authorization
 var _effect: Dictionary = {}
 
@@ -261,7 +263,7 @@ func teardown_for_editor_exit(live_snapshot: Dictionary = {}) -> void:
 	## it. Recover that exact PID+fingerprint result before deciding whether
 	## there is an owned child to stop or intentionally detach.
 	_adopt_cancelled_launch(_cancel_effect())
-	if _process_grant == null:
+	if _process_grant == null and not _spawned_process_running():
 		_detach_to_dormant("adopted server left running")
 		return
 	if bool(_plan.get("keep_alive", false)):
@@ -271,7 +273,21 @@ func teardown_for_editor_exit(live_snapshot: Dictionary = {}) -> void:
 	if active_lease_count(live) > 0:
 		_detach_to_dormant("active attach lease")
 		return
-	stop_server(true)
+	if _process_grant != null:
+		stop_server(true)
+	if _spawned_process_running():
+		OS.execute("taskkill", ["/PID", str(_spawned_pid), "/T", "/F"])
+		print("MCP | stopped launched server by its process handle (PID %d)" % _spawned_pid)
+	if _process_grant == null and str(_episode.get("state")) != DORMANT:
+		_detach_to_dormant("unproven launch stopped")
+
+
+## Whether the process this editor launched is still there. Godot keeps the
+## Windows handle of what it created, so that PID cannot be reused and needs no
+## PowerShell proof, which can fail on a busy PC. Elsewhere the server itself
+## exits with its owner editor.
+func _spawned_process_running() -> bool:
+	return OS.get_name() == "Windows" and _spawned_pid > 1 and OS.is_process_running(_spawned_pid)
 
 
 func detach_server(reason := "server left running") -> void:
@@ -280,6 +296,7 @@ func detach_server(reason := "server left running") -> void:
 
 func _detach_to_dormant(reason: String) -> void:
 	_cancel_effect()
+	_spawned_pid = 0
 	_process_grant = null
 	_transport = null
 	_replacement_authorization = null
@@ -959,6 +976,7 @@ func _effect_launch(payload: Dictionary) -> Dictionary:
 	var pid := int(spawned.pid)
 	if pid <= 1:
 		return {"ok": false, "reason": "launch_failed", "message": "The server process could not be launched."}
+	_spawned_pid = pid
 	## OS.create_process can return before POSIX exec replaces the child image.
 	## Capture only after the command is branded and its exact fingerprint is
 	## stable across two reads; otherwise a legitimate exec looks like PID reuse.

@@ -278,7 +278,8 @@ def main() -> int:
         _stop_editor(editor, editor_stdout, auth_token)
         if not _wait_for_ports_to_close((8000, 9500), 10):
             raise RuntimeError(
-                "Godot exited, but its plugin-owned server kept ports 8000/9500 open"
+                "Godot exited, but its plugin-owned server kept ports 8000/9500 open:\n"
+                + _editor_output(editor_stdout_log, editor_log)[-12000:]
             )
         editor_output = _editor_output(editor_stdout_log, editor_log)
         if "SCRIPT ERROR:" in editor_output or "Parse Error" in editor_output:

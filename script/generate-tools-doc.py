@@ -52,8 +52,7 @@ def _first_paragraph(text: str) -> str:
 
 
 def _ops_block(text: str) -> str:
-    block = re.search(r"^Ops:\n(.*?)(?=^\S|\Z)", inspect.cleandoc(text), re.DOTALL | re.MULTILINE)
-    return inspect.cleandoc("\n" + block.group(1)).rstrip() if block else ""
+    return inspect.cleandoc(text.removeprefix("Ops:")).rstrip()
 
 
 async def _surface():
@@ -84,7 +83,8 @@ def render() -> tuple[str, str]:
     out.append("\n## Grouped tools\n")
     for tool in groups:
         out.append(f"### `{tool.name}`\n\n{_first_paragraph(tool.description)}\n")
-        out.append(f"```text\n{_ops_block(tool.description)}\n```\n")
+        ops_text = tool.parameters["properties"]["op"]["description"]
+        out.append(f"```text\n{_ops_block(ops_text)}\n```\n")
     out.append("## Resources\n\nRead-only addresses for clients that support MCP resources.\n")
     out.append("| Address | Content |\n|---|---|")
     out += [f"| `{uri}` | {_first_paragraph(text or '')} |" for uri, text in resources]

@@ -162,10 +162,12 @@ def main() -> None:
             "XDG_CONFIG_HOME",
             "XDG_DATA_HOME",
             "XDG_CACHE_HOME",
-            "UV_CACHE_DIR",
         ):
             env[name] = str(root / "home" / name.lower())
             Path(env[name]).mkdir(parents=True)
+        ## Unset, as on a new PC: the plugin ignores it for its own server, and the AI
+        ## app must find the packages that server already downloaded.
+        env.pop("UV_CACHE_DIR", None)
         env.pop("GODOT_AI_VENV_PYTHON", None)
         env.pop("PYTHONPATH", None)
         env["GODOT_AI_ALLOW_HEADLESS"] = "1"
@@ -235,7 +237,10 @@ def main() -> None:
         )
 
         # uv caches one file per project page it asked an index for.
-        queried = {p.stem for p in Path(env["UV_CACHE_DIR"]).glob("simple-v*/**/*.rkyv")}
+        uv_cache = Path(env["LOCALAPPDATA"], "uv", "cache")
+        if os.name != "nt":
+            uv_cache = Path(env["XDG_CACHE_HOME"], "uv")
+        queried = {p.stem for p in uv_cache.glob("simple-v*/**/*.rkyv")}
         if "fastmcp" not in queried:
             raise SystemExit("FAIL: cannot read uv's index cache, PyPI check proves nothing")
         if queried & {"godot-ai", "godot_ai"}:

@@ -48,7 +48,8 @@ def test_editor_state_description_teaches_code_mode_call_signature():
 
 def test_scene_and_node_descriptions_explain_persistence_and_subresources():
     """Scene and node descriptions should explain persistence semantics."""
-    scene_description = _registered_tool("scene_manage").description
+    scene_tool = _registered_tool("scene_manage")
+    scene_description = scene_tool.parameters["properties"]["op"]["description"]
     node_description = _registered_tool("node_set_property").description
 
     assert "later node_create/node_set_property mutations remain" in scene_description

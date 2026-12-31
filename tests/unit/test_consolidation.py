@@ -43,10 +43,15 @@ def test_tool_list_fits_clients_with_a_low_tool_limit(tools):
     assert len(tools) <= 50
 
 
+def test_no_description_is_cut_by_claude_code(tools):
+    """Claude Code 2.1 shows the first 4096 characters of a tool description."""
+    assert {n: len(t.description) for n, t in tools.items() if len(t.description) > 4096} == {}
+
+
 def test_every_op_is_described_with_its_real_parameters(tools):
     problems = []
     for tool_name, handlers in MANAGE_TOOL_HANDLERS.items():
-        description = tools[tool_name].description
+        description = tools[tool_name].parameters["properties"]["op"]["description"]
         for op, handler in handlers.items():
             bullet = re.search(rf"^  - {op}\((.*?)\)\s*$", description, re.M | re.S)
             if bullet is None:
